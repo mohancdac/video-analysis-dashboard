@@ -1,0 +1,221 @@
+# 🎬 Video Evidence Promotion & Regulatory Tracking System
+
+[![Python Version](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688.svg)](https://fastapi.tiangolo.com)
+[![Streamlit](https://img.shields.io/badge/Streamlit-1.30+-FF4B4B.svg)](https://streamlit.io)
+[![Next.js](https://img.shields.io/badge/Next.js-15-black)](https://nextjs.org/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-336791.svg)](https://www.postgresql.org/)
+[![Docker](https://img.shields.io/badge/Docker-Enabled-2496ED.svg)](https://www.docker.com/)
+
+An enterprise-grade digital forensics and regulatory compliance investigation platform designed to identify, record, analyze, and document illegal online betting/gambling platforms and illicit financial transactions (fiat, UPI, crypto).
+
+---
+
+## 🏗️ High-Level Architecture
+
+The platform operates as a decoupled microservice stack:
+
+```mermaid
+graph TD
+    User([Investigator / User])
+    
+    subgraph Presentation Layer
+        UI_Streamlit["Streamlit Dashboard<br/>(:8501)"]
+        UI_NextJS["Next.js React Frontend<br/>(:3000)"]
+    end
+    
+    subgraph Processing Engine
+        API["FastAPI Backend (:8000)<br/>(api.py)"]
+        Crawler["Playwright Stealth Crawler<br/>(crawler.py)"]
+        CV_Engine["Frame Extraction & OCR<br/>(extractframes.py)"]
+        AI_Engine["Gemini Vision & Heuristic Scoring<br/>(engine/)"]
+    end
+    
+    subgraph Data & Storage
+        DB[(PostgreSQL Database)]
+        FS[/"File Storage<br/>(uploads/, outputs/)"/]
+    end
+
+    User --> UI_Streamlit
+    User -.-> UI_NextJS
+    
+    UI_Streamlit -->|REST API| API
+    UI_NextJS -->|REST API| API
+    
+    API --> Crawler
+    API --> CV_Engine
+    API --> DB
+    
+    Crawler -->|Browser Recordings| FS
+    CV_Engine -->|Extracted Frames| FS
+    CV_Engine --> AI_Engine
+    AI_Engine -->|Verdicts & Attribution| DB
+```
+
+---
+
+## ✨ Key Capabilities
+
+1. **Automated Stealth Crawling & Session Recording**:
+   - Automated navigation using `playwright` with stealth plugins to bypass anti-bot protections.
+   - Seed account authentication with automatic OTP pause/resume handling.
+   - Dismisses promotional popups, banners, and modals.
+   - Records full-HD screen capture of user journeys into MP4/WebM.
+
+2. **Computer Vision & Coordinate-Aware OCR**:
+   - Scene-change detection using PyAV (`av`) and OpenCV (`cv2`).
+   - Coordinate-aware OCR via `pytesseract.image_to_data()` to draw visual bounding boxes around sensitive terms:
+     - 🟢 **Financial**: Banking, UPI, deposit, withdrawal, crypto networks.
+     - 🔵 **Gaming**: Casino, sportsbook, odds, roulette, slots.
+     - 🔴 **Authentication**: Login, register, OTP, password, KYC.
+     - 🟡 **Legal / Social**: Terms, license entities (Curacao/Malta), Telegram, WhatsApp.
+   - Automated QR code detection and UPI payment gateway intent extraction via `pyzbar`.
+
+3. **Forensic AI & Transaction Attribution**:
+   - **Google Gemini Vision LLM**: Generates natural-language evidence summaries for key proof frames.
+   - **Heuristic Scoring**: Categorizes domain evidence (Betting vs. Non-Betting, Fiat vs. Crypto).
+   - **Payment Attribution**: Maps suspicious UPI handles, bank IFSCs, and crypto deposit addresses (TRC20, ERC20, BTC).
+
+4. **Multi-Format Evidence Reports**:
+   - Generates downloadable forensic evidence packages in **PDF**, **Microsoft Word (.docx)**, **HTML5 (standalone with base64 screenshots)**, and structured **JSON**.
+
+---
+
+## 📁 Repository Structure
+
+```text
+video-analysis-dashboard/
+├── .dockerignore                 # Docker context exclusion rules
+├── .gitignore                    # Git rules (excludes videos, DBs, and credentials)
+├── docker-compose.yml            # PostgreSQL container definition
+├── Dockerfile                    # Container definition for backend
+├── requirements.txt              # Python dependencies
+├── README.md                     # Main project guide
+├── ARCHITECTURE.md               # Technical architectural reference
+│
+├── api.py                        # FastAPI REST API endpoints
+├── dashboard.py                  # Streamlit forensic analytics dashboard
+├── database.py                   # SQLAlchemy engine & session factory
+├── models.py                     # Database tables & schemas
+├── crawler.py                    # Playwright crawler with stealth & OTP support
+├── extractframes.py              # Frame extraction & OCR engine
+├── integration.py                # External system sync
+│
+├── engine/                       # Core scoring & reporting modules
+│   ├── betting_classifier.py     # Betting signal scoring
+│   ├── crypto_support.py         # Crypto network detection
+│   ├── scoring.py                # Multi-domain heuristic scoring
+│   ├── transaction_attribution.py# Fiat & payment gateway attribution
+│   ├── llm_summary.py            # Gemini Vision LLM integration
+│   ├── final_verdict.py          # Summary compilation
+│   ├── generate_evidence_report.py # PDF report builder
+│   ├── generate_docx_report.py   # Word document generator
+│   └── generate_html_report.py   # HTML evidence generator
+│
+├── rules/                        # Detection patterns & credentials
+│   ├── bettingSignals.json       # Betting keywords & weighted scoring
+│   ├── transactionSignals.json   # Banking & crypto detection rules
+│   ├── seed_accounts.example.csv # Sanitized credential template
+│   └── seed_accounts.csv         # (Local only, ignored by Git)
+│
+├── docs/                         # User guides & documentation
+│   ├── PROJECT_USER_GUIDE.md     # Comprehensive user & technical manual
+│   ├── PROJECT_USER_GUIDE.docx   # Word version
+│   ├── PROJECT_USER_GUIDE.pdf    # PDF version
+│   └── PROGRESS_REPORT.md        # Sprint & progress log
+│
+├── scripts/                      # Setup & migration scripts
+│   ├── init_db.py                # Schema initialization
+│   ├── create_user_guide_docs.py # Compiles Markdown docs to PDF/DOCX
+│   ├── generate_keywords_md.py   # Signal documentation generator
+│   └── generate_python_lists.py  # Export signals to Python lists
+│
+├── tests/                        # Automated tests
+│   ├── test_crawler.py           # Crawler unit & mock tests
+│   └── test_otp_flow.py          # OTP integration tests
+│
+├── frontend/                     # Next.js React enterprise frontend
+│
+└── uploads/                      # Local video uploads (Git ignored)
+└── temp_videos/                  # Local crawler captures (Git ignored)
+└── outputs/                      # Local extracted frames & proofs (Git ignored)
+```
+
+---
+
+## 🚀 Quick Start Guide
+
+### 1. Prerequisites
+- **Operating System**: Linux (Ubuntu 22.04+ recommended), macOS, or Windows WSL2
+- **Python**: 3.10, 3.11, or 3.12
+- **Docker & Docker Compose**: For PostgreSQL
+- **Tesseract OCR**: 
+  ```bash
+  sudo apt install tesseract-ocr libzbar0
+  ```
+
+### 2. Installation
+```bash
+# Clone the repository
+git clone https://github.com/your-org/video-analysis-dashboard.git
+cd video-analysis-dashboard
+
+# Create and activate virtual environment
+python3 -m venv venv
+source venv/bin/activate
+
+# Install dependencies
+pip install -r requirements.txt
+playwright install chromium
+```
+
+### 3. Configure Credentials & Environment
+1. **Seed Accounts Template**:
+   ```bash
+   cp rules/seed_accounts.example.csv rules/seed_accounts.csv
+   # Edit rules/seed_accounts.csv with your test credentials (never committed to git)
+   ```
+2. **Google Gemini API Key** (Optional, for Vision LLM summaries):
+   ```bash
+   export GEMINI_API_KEY="AIzaSyYourActualGeminiApiKey"
+   ```
+
+---
+
+## 🏃 Running the Services
+
+### Terminal 1: Launch Database (PostgreSQL)
+```bash
+docker-compose up -d
+
+# Initialize database tables
+python scripts/init_db.py
+```
+
+### Terminal 2: Launch FastAPI Backend (Port 8000)
+```bash
+source venv/bin/activate
+uvicorn api:app --host 0.0.0.0 --port 8000 --reload
+```
+* Interactive API Documentation: [http://localhost:8000/docs](http://localhost:8000/docs)
+
+### Terminal 3: Launch Streamlit Dashboard (Port 8501)
+```bash
+source venv/bin/activate
+streamlit run dashboard.py
+```
+* Web Dashboard: [http://localhost:8501](http://localhost:8501)
+
+*(Optional) Launch Next.js React Frontend (Port 3000)*:
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+---
+
+## 🔒 Security & Privacy Guidelines
+* **Never commit `rules/seed_accounts.csv`**: Contains active test accounts and passwords.
+* **Keep Video Files Local**: All raw screen captures in `uploads/` and `temp_videos/` are ignored by `.gitignore` to prevent repository bloat.
+* **Database Binaries**: SQLite `.db` files are ignored; production state should live in managed PostgreSQL.

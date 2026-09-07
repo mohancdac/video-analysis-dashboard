@@ -1,0 +1,3 @@
+# The client needs exactly one third-party package. Everything else is the standard library,
+# which keeps what has to be installed on someone else's desktop to a minimum.
+requests>=2.31

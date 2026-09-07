@@ -1,0 +1,45 @@
+# The pull API OCR desktops claim work from.
+#
+#   sudo cp deploy/telegram-crawler-ocr-api.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now telegram-crawler-ocr-api
+#   journalctl -u telegram-crawler-ocr-api -f
+#
+# Bound to loopback and proxied by nginx under /ocr/, so it inherits the TLS already
+# terminated for the console. Worker tokens cross the wire on every claim; over plain HTTP
+# they would be readable by anyone on the segment, which is the same argument that put the
+# console behind TLS in the first place.
+
+[Unit]
+Description=Telegram channel crawler — OCR pull API
+Documentation=file:///home/vedant/Documents/crawler/telegram-channel-crawler/deploy/README.md
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=vedant
+Group=vedant
+WorkingDirectory=/home/vedant/Documents/crawler/telegram-channel-crawler
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONPATH=/home/vedant/Documents/crawler/telegram-channel-crawler
+
+# 127.0.0.1 only. This must never be reachable directly: a desktop hitting it without going
+# through nginx would send its bearer token in clear text.
+ExecStart=/home/vedant/Documents/crawler/telegram-channel-crawler/.venv/bin/uvicorn \
+    crawler.presentation.api.ocr_api:app \
+    --host 127.0.0.1 \
+    --port 8600 \
+    --log-level warning
+
+Restart=always
+RestartSec=5
+
+# Unlike the console, nothing here spawns detached children, so the default kill behaviour is
+# correct — there is no crawl to orphan.
+TimeoutStopSec=15
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

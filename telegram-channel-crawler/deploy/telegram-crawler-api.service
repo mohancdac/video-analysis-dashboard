@@ -1,0 +1,53 @@
+# The console and the API. One uvicorn serves both: FastAPI mounts the built React bundle
+# at `/` and its own endpoints under `/api/`, so the page and its API share an origin.
+#
+# Since Streamlit came off the LAN this is the console. If it is down, nobody can sign in.
+#
+#   sudo cp deploy/telegram-crawler-api.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now telegram-crawler-api
+#   journalctl -u telegram-crawler-api -f
+#
+# Bound to loopback and proxied by nginx under /api/, so it inherits the TLS already
+# terminated for the console. Bearer tokens cross the wire on every call; over plain HTTP
+# they would be readable by anyone on the segment, which is the same argument that put the
+# console behind TLS in the first place.
+
+[Unit]
+Description=Telegram channel crawler — investigation console and API
+Documentation=file:///home/vedant/Documents/crawler/telegram-channel-crawler/deploy/README.md
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=vedant
+Group=vedant
+WorkingDirectory=/home/vedant/Documents/crawler/telegram-channel-crawler
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONPATH=/home/vedant/Documents/crawler/telegram-channel-crawler
+
+# 127.0.0.1 only. This must never be reachable directly: a caller hitting it without going
+# through nginx would send its bearer token -- or an analyst's password -- in clear text.
+#
+# Single worker, and that is load-bearing rather than a default left alone. The interactive
+# Telegram login holds a live Telethon client in a module global between `begin_login` and
+# `complete_login`, so a login started on one worker cannot be finished on another. Adding
+# `--workers` would break account sign-in and nothing else, which is the worst way to find out.
+ExecStart=/home/vedant/Documents/crawler/telegram-channel-crawler/.venv/bin/uvicorn \
+    crawler.presentation.api.app:app \
+    --host 127.0.0.1 \
+    --port 8601 \
+    --log-level warning
+
+Restart=always
+RestartSec=5
+
+# Unlike the console, nothing here spawns detached children, so the default kill behaviour is
+# correct — there is no crawl to orphan.
+TimeoutStopSec=15
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

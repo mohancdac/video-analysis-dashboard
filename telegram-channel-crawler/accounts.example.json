@@ -1,0 +1,11 @@
+[
+  {
+    "name": "acct1",
+    "phone": "+910000000000",
+    "session_name": "crawler_session",
+    "api_id": 123456,
+    "api_hash": "your_own_api_hash_from_my_telegram_org",
+    "resolves_per_hour": 10,
+    "_comment": "api_id/api_hash are per-number for risk isolation. Omit both to fall back to the shared .env credentials. resolves_per_hour caps this number's username resolutions/hour (the flood-prone op) — set it low for a fresh/risky number, higher for an aged trusted one; omit to fall back to config.RESOLVES_PER_HOUR."
+  }
+]

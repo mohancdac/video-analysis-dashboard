@@ -1,0 +1,259 @@
+"""Complaints filed from outside: recording them, reporting their state, serving their reports.
+
+The complaint-tracking tool is operated by analysts. It sends a complaint number and the
+channels named in it, polls until they are worked, and pulls a report per channel. The same
+complaints are an analyst's work queue inside the console.
+
+**Channels enter the crawl through `SeedRepository.queue` and nowhere else.** That is the one
+path a human-chosen target takes, shared with the Seeds page and the Investigation launcher.
+The reason is written at that function and was learned expensively: a caller that skipped its
+`upsert_observation` sent a live invite hash down the username path and killed a real analyst
+request. `tests/test_launch_investigation.py` walks the AST of every caller to keep it one
+implementation.
+"""
+
+from datetime import datetime, timezone
+
+from crawler.application import channel_report
+from crawler.domain.extraction.seeds import parse_target
+from crawler.domain.policy import complaints as policy
+from crawler.domain.policy import frontier
+from crawler.domain.policy.permissions import Action, require
+
+
+class ComplaintError(Exception):
+    """The filing itself is malformed: a bad number, or too many channels at once.
+
+    Distinct from a channel we could not read. A bad target is one `rejected` row in an
+    otherwise accepted complaint; refusing the whole filing because one line was wrong would
+    lose the nine that were right.
+    """
+
+
+def file_complaint(actor, run, *, complaint_number, channels, note=None,
+                   complaints, seeds, registry=None, audit=None):
+    """Record a complaint and queue the channels it names. Returns (case, targets).
+
+    Filing the same number again adds channels to it. A target already present is returned
+    with what is known and is NOT queued again -- except one whose resolve failed, which is
+    the case `policy.should_requeue` exists for: the queue gives up after
+    `MAX_QUEUE_ATTEMPTS` and after that nothing anywhere tries again, so without this a
+    complaint stays incomplete for ever with one row reading `failed`.
+    """
+    require(actor, Action.COMPLAINT_FILE)
+
+    if not policy.is_complaint_number(complaint_number):
+        raise ComplaintError("A complaint number is a positive integer assigned by the "
+                             "complaint-tracking tool.")
+    named = list(channels or ())
+    if not named:
+        raise ComplaintError("A complaint must name at least one channel.")
+    if len(named) > policy.MAX_CHANNELS_PER_REQUEST:
+        raise ComplaintError(
+            f"{len(named)} channels in one filing; the limit is "
+            f"{policy.MAX_CHANNELS_PER_REQUEST}. More than that would spend days of the "
+            f"resolve budget, which caps the whole crawl.")
+    if note and len(note) > policy.MAX_NOTE:
+        raise ComplaintError(f"The note is longer than {policy.MAX_NOTE} characters.")
+
+    case = complaints.remember(complaint_number, filed_by=_who(actor), note=note)
+
+    known = {row["raw_text"]: row for row in complaints.targets(complaint_number)}
+    results = []
+    for raw in named:
+        results.append(_accept(raw, complaint_number, known, complaints=complaints,
+                               seeds=seeds, registry=registry, actor=actor, run=run))
+
+    if audit is not None:
+        audit.record(actor, Action.COMPLAINT_FILE, outcome="ok", run=run,
+                     target_platform="telegram", target_key=str(complaint_number),
+                     detail={"channels": len(named),
+                             "queued": sum(1 for r in results if r["queued"]),
+                             "rejected": sum(1 for r in results
+                                             if r["state"] == policy.REJECTED),
+                             "submissions": case.get("submissions")})
+    return case, results
+
+
+def _accept(raw, complaint_number, known, *, complaints, seeds, registry, actor, run):
+    """Record one named channel and queue it if it is new or its resolve failed."""
+    raw = (raw or "").strip()
+    existing = known.get(raw)
+    if existing is not None:
+        state = state_of(existing)
+        if not policy.should_requeue(state):
+            return {"raw": raw, "kind": existing.get("kind"),
+                    "identifier": existing.get("identifier"),
+                    "channel_id": existing.get("channel_id"),
+                    "state": state, "queued": False, "reason": existing.get("rejected_reason")}
+
+    try:
+        target = parse_target(raw)
+    except ValueError as exc:
+        complaints.add_target(complaint_number, raw_text=raw, rejected_reason=str(exc))
+        return {"raw": raw, "kind": None, "identifier": None, "channel_id": None,
+                "state": policy.REJECTED, "queued": False, "reason": str(exc)}
+
+    # `parse_target` also accepts a bare channel id and Telegram's in-app t.me/c/ link. Those
+    # need no resolve at all -- the number IS the channel -- so they are recorded against it
+    # directly and nothing is queued for identity.
+    if getattr(target, "channel_id", None):
+        complaints.add_target(complaint_number, raw_text=raw, kind="CHANNEL_ID",
+                              identifier=str(target.channel_id),
+                              channel_id=target.channel_id)
+        return {"raw": raw, "kind": "CHANNEL_ID", "identifier": str(target.channel_id),
+                "channel_id": target.channel_id, "state": policy.CRAWLING,
+                "queued": False, "reason": None}
+
+    seed = target.seed
+    complaints.add_target(complaint_number, raw_text=raw, kind=seed.kind,
+                          identifier=seed.identifier)
+
+    # ANALYST_REQUEST: somebody filed a complaint about this channel and is waiting on it.
+    # The cost is written down in docs/complaint-intake-plan.md -- a read at 30 passes 27 to
+    # everything it discovers, ahead of the whole pending resolve queue.
+    queued = seeds.queue(seed, origin=frontier.ANALYST_REQUEST)
+    if registry is not None:
+        registry.remember(seed, actor=actor, campaign=run,
+                          note=f"complaint {complaint_number}")
+
+    return {"raw": raw, "kind": seed.kind, "identifier": seed.identifier,
+            "channel_id": None, "state": policy.QUEUED, "queued": bool(queued),
+            "reason": None}
+
+
+def state_of(row):
+    """The state of one target row from `ComplaintRepository.targets`.
+
+    Kept here rather than in the repository because it is a reading of the facts, not a way of
+    fetching them, and it must be the same reading everywhere: the status endpoint, the report
+    gate and the re-queue decision all ask this question and must not answer it differently.
+    """
+    settled = row.get("settled")
+    if row.get("rejected_reason"):
+        return policy.REJECTED
+    task = ({"status": row["task_status"], "task_type": row.get("task_type")}
+            if row.get("task_status") else None)
+    channel = ({"last_crawled": row.get("last_crawled")}
+               if row.get("channel_id") and row.get("title") is not None else None)
+    return policy.state_for(parsed=True, channel=channel, open_task=task, settled=settled)
+
+
+def complaint_status(actor, *, complaint_number, complaints):
+    """The complaint, every channel it names, and where each has got to. None if unknown."""
+    require(actor, Action.COMPLAINT_READ)
+
+    case = complaints.case(complaint_number)
+    if case is None:
+        return None
+
+    rows, counts = [], {}
+    for row in complaints.targets(complaint_number):
+        state = state_of(row)
+        counts[state] = counts.get(state, 0) + 1
+        rows.append({**row, "state": state,
+                     "report_available": policy.report_available(state),
+                     "needs_review": policy.unreachable_needs_review(
+                         state, row.get("settled"))})
+    return {"case": case, "targets": rows, "counts": counts}
+
+
+def complaint_register(actor, *, complaints, limit=200):
+    """Every complaint, newest first. The console's work queue reads this."""
+    require(actor, Action.VIEW_COMPLAINTS)
+    return complaints.register(limit=limit)
+
+
+class NotNamed(Exception):
+    """This complaint does not name this channel."""
+
+
+class NotReady(Exception):
+    """The channel has not been read yet, so there is nothing honest to report.
+
+    Carries the state so the caller can say what it is waiting for rather than only that it
+    is not ready.
+    """
+
+    def __init__(self, state):
+        self.state = state
+        super().__init__(f"the channel is {state}; no report can be issued yet")
+
+
+def check_reportable(actor, *, complaint_number, channel_id, complaints):
+    """Raise unless a report for this channel may be issued under this complaint.
+
+    Two refusals, deliberately different:
+
+    **`NotNamed`** is the permission. `COMPLAINT_READ` is scoped to the channels a complaint
+    names, which is what stops the token becoming a general report-generation credential --
+    the reason `REPORT_GENERATE` itself stays withheld from services.
+
+    **`NotReady`** is the honesty rule. A report for a channel nobody has read has every
+    section empty, and that is indistinguishable from a channel investigated and found clean.
+    These documents get handed on.
+
+    **One pass over the targets answers both.** This briefly asked a separate
+    `names_channel` query first, which was a second copy of the same COALESCE across
+    `observations`, `channels.username` and `channel_aliases` -- and two copies of a rule that
+    decides a permission is two things that can come to disagree about who may read a report.
+    Caught by a mutation that removed one check and left the test passing on the other.
+    """
+    require(actor, Action.COMPLAINT_READ)
+
+    for row in complaints.targets(complaint_number):
+        if row.get("channel_id") == channel_id:
+            state = state_of(row)
+            if not policy.report_available(state):
+                raise NotReady(state)
+            return state
+    raise NotNamed(f"complaint {complaint_number} does not name channel {channel_id}")
+
+
+def complaint_report(actor, run, *, complaint_number, channel_id, complaints,
+                     build_case, audit=None):
+    """The channel report as HTML, for a channel this complaint names.
+
+    **`build_case` is a callable, not a case file, and that is the point.** Assembling one is
+    a dozen queries and a contact sheet; a caller asking about a channel outside its complaint
+    must be refused before any of that runs. Taking the case as a value would have put the
+    expensive half in front of the gate, where a later caller reaches it by forgetting a line.
+
+    **It does not go through `generate_channel_report`.** That function requires
+    `REPORT_GENERATE`, which a service deliberately does not hold: an ordinary report is the
+    document a named person hands to a recipient. This one is issued for a named reason
+    instead -- the complaint, which is printed on the document and recorded in the audit row.
+    The format is not a second definition: the HTML comes from `build_report_html`, the same
+    string the console's PDF is printed from, so the two carry the same sections in the same
+    order.
+    """
+    check_reportable(actor, complaint_number=complaint_number, channel_id=channel_id,
+                     complaints=complaints)
+
+    case = build_case()
+    meta = {
+        "run": run,
+        "generated_by": _who(actor),
+        "generated_at": datetime.now(timezone.utc),
+        "format_version": channel_report.FORMAT_VERSION,
+        "issued_for": f"complaint {complaint_number}",
+    }
+    document = channel_report.build_report_html(case, meta)
+
+    if audit is not None:
+        # What left, not what was in it. The complaint number is the reason this document
+        # exists and the field that makes the row answerable a year later; the body is a
+        # second copy of the evidence and has no business in an audit row.
+        audit.record(
+            actor, Action.COMPLAINT_READ, outcome="ok", run=run,
+            target_platform="telegram", target_key=str(channel_id),
+            detail={"complaint_number": complaint_number,
+                    "format": "html",
+                    "format_version": channel_report.FORMAT_VERSION,
+                    "bytes": len(document.encode("utf-8")),
+                    "messages": len(case.get("messages") or [])})
+    return document
+
+
+def _who(actor):
+    return getattr(actor, "username", None) or "unknown"

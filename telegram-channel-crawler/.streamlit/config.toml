@@ -1,0 +1,25 @@
+# Streamlit settings that should hold everywhere — on a developer's machine and on the
+# hosted box alike. Deployment-specific settings (bind address, port, error verbosity) live
+# in `deploy/telegram-crawler-ui.service` instead, so that running `streamlit run app.py`
+# locally still behaves like a development session.
+
+[theme]
+# NOT cosmetic. Every view hardcodes near-white text — `h1..h6 { color: #f1f5f9 }` in
+# dashboard.py and investigation.py, metric values at #f8fafc, evidence text at #e2e8f0 —
+# against an assumed dark background. Streamlit's default theme follows the *viewer's* OS
+# preference, so without this an analyst on a light-mode laptop gets white text on a white
+# page: headings, metric numbers, tab labels and message evidence all invisible. It looks
+# correct on any machine that happens to be set to dark mode, which is why it survived this
+# long.
+base = "dark"
+
+[browser]
+# No telemetry off this box. The queries and channel names are case material.
+gatherUsageStats = false
+
+[client]
+# Hide the developer menu — rerun, clear cache, deploy — from everyone, not just from
+# non-localhost viewers as "auto" does. Clearing a shared cache from the toolbar affects
+# every analyst connected to the process; the Dashboard's own "Refresh Database" button is
+# the supported way to do it.
+toolbarMode = "viewer"

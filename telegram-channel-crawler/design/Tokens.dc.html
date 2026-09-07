@@ -1,0 +1,185 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin: 0; }
+    .sheet {
+      --page: #0f172a; --card: #1e293b; --line: #334155; --line-strong: #475569;
+      --head: #f8fafc; --body: #e2e8f0; --muted: #94a3b8; --faint: #64748b;
+      --accent: #3b82f6; --link: #93c5fd; --danger: #6b4046; --warning: #b45309;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .sheet h2 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase;
+                color: #64748b; font-weight: 600; margin: 0 0 12px; }
+    .sw { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
+    a { color: #93c5fd; } a:hover { color: #bfdbfe; }
+  </style>
+</helmet>
+
+<div class="sheet" style="background: #0f172a; color: #e2e8f0; padding: 32px 36px; min-height: 100%; box-sizing: border-box; font-size: 13px;">
+
+  <div style="display: flex; flex-direction: column; gap: 4px; margin-bottom: 28px;">
+    <div style="font-size: 17px; font-weight: 650; color: #f8fafc; letter-spacing: -.01em;">Design tokens</div>
+    <div style="color: #64748b; font-size: 12.5px;">Lifted from the running console, not invented. Every value below already appears in <span class="sw">crawler/presentation/streamlit/</span>.</div>
+  </div>
+
+  <!-- SURFACES -->
+  <h2>Surfaces &amp; lines</h2>
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 28px;">
+    <div style="border: 1px solid #334155; border-radius: 6px; overflow: hidden;">
+      <div style="height: 56px; background: #0f172a;"></div>
+      <div style="padding: 8px 10px; background: #1e293b; border-top: 1px solid #334155;">
+        <div style="color: #e2e8f0; font-size: 12px; font-weight: 600;">page</div>
+        <div class="sw" style="color: #64748b; font-size: 11.5px;">#0f172a</div>
+      </div>
+    </div>
+    <div style="border: 1px solid #334155; border-radius: 6px; overflow: hidden;">
+      <div style="height: 56px; background: #1e293b;"></div>
+      <div style="padding: 8px 10px; background: #1e293b; border-top: 1px solid #334155;">
+        <div style="color: #e2e8f0; font-size: 12px; font-weight: 600;">card</div>
+        <div class="sw" style="color: #64748b; font-size: 11.5px;">#1e293b</div>
+      </div>
+    </div>
+    <div style="border: 1px solid #334155; border-radius: 6px; overflow: hidden;">
+      <div style="height: 56px; background: #334155;"></div>
+      <div style="padding: 8px 10px; background: #1e293b; border-top: 1px solid #334155;">
+        <div style="color: #e2e8f0; font-size: 12px; font-weight: 600;">line</div>
+        <div class="sw" style="color: #64748b; font-size: 11.5px;">#334155</div>
+      </div>
+    </div>
+    <div style="border: 1px solid #334155; border-radius: 6px; overflow: hidden;">
+      <div style="height: 56px; background: #475569;"></div>
+      <div style="padding: 8px 10px; background: #1e293b; border-top: 1px solid #334155;">
+        <div style="color: #e2e8f0; font-size: 12px; font-weight: 600;">line-strong</div>
+        <div class="sw" style="color: #64748b; font-size: 11.5px;">#475569</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TEXT -->
+  <h2>Text</h2>
+  <div style="display: flex; flex-direction: column; gap: 0; border: 1px solid #334155; border-radius: 6px; overflow: hidden; margin-bottom: 28px;">
+    <div style="display: flex; align-items: baseline; gap: 14px; padding: 10px 14px; background: #1e293b;">
+      <span style="color: #f8fafc; font-size: 15px; font-weight: 600; width: 210px;">Heading — channel title</span>
+      <span class="sw" style="color: #64748b; font-size: 11.5px;">#f8fafc</span>
+      <span style="color: #64748b; font-size: 11.5px;">headings, metric values</span>
+    </div>
+    <div style="display: flex; align-items: baseline; gap: 14px; padding: 10px 14px; background: #1e293b; border-top: 1px solid #334155;">
+      <span style="color: #e2e8f0; font-size: 13px; width: 210px;">Body — message evidence</span>
+      <span class="sw" style="color: #64748b; font-size: 11.5px;">#e2e8f0</span>
+      <span style="color: #64748b; font-size: 11.5px;">the default</span>
+    </div>
+    <div style="display: flex; align-items: baseline; gap: 14px; padding: 10px 14px; background: #1e293b; border-top: 1px solid #334155;">
+      <span style="color: #94a3b8; font-size: 12.5px; width: 210px;">Muted — labels, captions</span>
+      <span class="sw" style="color: #64748b; font-size: 11.5px;">#94a3b8</span>
+      <span style="color: #64748b; font-size: 11.5px;">secondary information</span>
+    </div>
+    <div style="display: flex; align-items: baseline; gap: 14px; padding: 10px 14px; background: #1e293b; border-top: 1px solid #334155;">
+      <span style="color: #64748b; font-size: 12px; width: 210px;">Faint — never load-bearing</span>
+      <span class="sw" style="color: #64748b; font-size: 11.5px;">#64748b</span>
+      <span style="color: #64748b; font-size: 11.5px;">section eyebrows, hashes at rest</span>
+    </div>
+  </div>
+
+  <!-- TYPE SCALE -->
+  <h2>Type scale</h2>
+  <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 28px;">
+    <div style="display: flex; align-items: baseline; gap: 16px;"><span class="sw" style="color: #64748b; font-size: 11.5px; width: 92px;">17 / 650</span><span style="color: #f8fafc; font-size: 17px; font-weight: 650; letter-spacing: -.01em;">Page title</span></div>
+    <div style="display: flex; align-items: baseline; gap: 16px;"><span class="sw" style="color: #64748b; font-size: 11.5px; width: 92px;">15 / 600</span><span style="color: #f8fafc; font-size: 15px; font-weight: 600;">Section heading</span></div>
+    <div style="display: flex; align-items: baseline; gap: 16px;"><span class="sw" style="color: #64748b; font-size: 11.5px; width: 92px;">13 / 400</span><span style="color: #e2e8f0; font-size: 13px;">Body and table cells — the working size</span></div>
+    <div style="display: flex; align-items: baseline; gap: 16px;"><span class="sw" style="color: #64748b; font-size: 11.5px; width: 92px;">12.5 / 400</span><span style="color: #94a3b8; font-size: 12.5px;">Captions, helper text, denominators</span></div>
+    <div style="display: flex; align-items: baseline; gap: 16px;"><span class="sw" style="color: #64748b; font-size: 11.5px; width: 92px;">12 / 600 · caps</span><span style="color: #64748b; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;">Section eyebrow</span></div>
+    <div style="display: flex; align-items: baseline; gap: 16px;"><span class="sw" style="color: #64748b; font-size: 11.5px; width: 92px;">12.5 mono</span><span class="sw" style="color: #cbd5e1; font-size: 12.5px;">1060865846 · @ayush_ipl · a3f9c2…</span></div>
+  </div>
+  <div style="color: #64748b; font-size: 12.5px; margin: -14px 0 28px; line-height: 1.55; max-width: 620px;">
+    Two families, both installed everywhere: a system sans for prose and <span class="sw">ui-monospace</span> for anything an analyst may copy — channel ids, handles, hashes, wallet addresses. No webfont: the host has no internet, so a Google font would silently fall back in production and look nothing like this.
+  </div>
+
+  <!-- RISK -->
+  <h2>Risk bands — one vocabulary, already in use</h2>
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px;">
+    <div style="background: #2b1f24; border: 1px solid #55383f; border-radius: 6px; padding: 12px 14px;">
+      <div style="color: #d7a1a1; font-size: 13px; font-weight: 600;">High Risk</div>
+      <div class="sw" style="color: #d7a1a1; opacity: .65; font-size: 11px; margin-top: 6px; line-height: 1.6;">bg #2b1f24<br>border #55383f<br>text #d7a1a1</div>
+    </div>
+    <div style="background: #2a2319; border: 1px solid #544733; border-radius: 6px; padding: 12px 14px;">
+      <div style="color: #d3b489; font-size: 13px; font-weight: 600;">Medium</div>
+      <div class="sw" style="color: #d3b489; opacity: .65; font-size: 11px; margin-top: 6px; line-height: 1.6;">bg #2a2319<br>border #544733<br>text #d3b489</div>
+    </div>
+    <div style="background: #232e3c; border: 1px solid #3c4c60; border-radius: 6px; padding: 12px 14px;">
+      <div style="color: #a8b6c7; font-size: 13px; font-weight: 600;">Low / Clean</div>
+      <div class="sw" style="color: #a8b6c7; opacity: .7; font-size: 11px; margin-top: 6px; line-height: 1.6;">bg #232e3c<br>border #3c4c60<br>text #a8b6c7</div>
+    </div>
+    <div style="background: transparent; border: 1px dashed #3a4759; border-radius: 6px; padding: 12px 14px;">
+      <div style="color: #64748b; font-size: 13px; font-weight: 600;">Unassessed</div>
+      <div class="sw" style="color: #64748b; font-size: 11px; margin-top: 6px; line-height: 1.6;">no fill<br>border #3a4759 dashed<br>text #64748b</div>
+    </div>
+  </div>
+  <div style="color: #64748b; font-size: 12.5px; margin-bottom: 28px; line-height: 1.55; max-width: 620px;">
+    Low is grey, not green: a low-risk channel is not good news, it is simply not the target, and green would congratulate the reader for a miss. That leaves green meaning exactly one thing anywhere in the product &mdash; the channel is still alive.
+    <br><br>
+    Low and Unassessed are then both grey, and they must never merge &mdash; &ldquo;looked and found nothing&rdquo; and &ldquo;nobody has looked&rdquo; are different claims. They are told apart by weight, not hue: Low is filled, Unassessed is hollow and dashed. The same device marks &ldquo;Not checked&rdquo; on the liveness pill.
+  </div>
+
+  <!-- ACCENT / STATUS -->
+  <h2>Accent &amp; status</h2>
+  <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 28px;">
+    <div style="display: flex; align-items: center; gap: 9px; border: 1px solid #334155; border-radius: 6px; padding: 9px 12px; background: #1e293b;">
+      <span style="width: 15px; height: 15px; border-radius: 4px; background: #3b82f6;"></span>
+      <span style="font-size: 12.5px;">accent</span><span class="sw" style="color: #64748b; font-size: 11.5px;">#3b82f6</span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 9px; border: 1px solid #334155; border-radius: 6px; padding: 9px 12px; background: #1e293b;">
+      <span style="width: 15px; height: 15px; border-radius: 4px; background: #93c5fd;"></span>
+      <span style="font-size: 12.5px;">link</span><span class="sw" style="color: #64748b; font-size: 11.5px;">#93c5fd</span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 9px; border: 1px solid #334155; border-radius: 6px; padding: 9px 12px; background: #1e293b;">
+      <span style="width: 15px; height: 15px; border-radius: 4px; background: #d7a1a1;"></span>
+      <span style="font-size: 12.5px;">danger</span><span class="sw" style="color: #64748b; font-size: 11.5px;">#d7a1a1</span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 9px; border: 1px solid #334155; border-radius: 6px; padding: 9px 12px; background: #1e293b;">
+      <span style="width: 15px; height: 15px; border-radius: 4px; background: #d3b489;"></span>
+      <span style="font-size: 12.5px;">warning</span><span class="sw" style="color: #64748b; font-size: 11.5px;">#d3b489</span>
+    </div>
+  </div>
+
+  <!-- SPACING / RADIUS -->
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px;">
+    <div>
+      <h2>Spacing — 4px base</h2>
+      <div style="display: flex; flex-direction: column; gap: 7px;">
+        <div style="display: flex; align-items: center; gap: 12px;"><span class="sw" style="color: #64748b; font-size: 11.5px; width: 34px;">4</span><span style="height: 9px; width: 4px; background: #3b82f6; border-radius: 1px;"></span><span style="color: #64748b; font-size: 12px;">icon gap</span></div>
+        <div style="display: flex; align-items: center; gap: 12px;"><span class="sw" style="color: #64748b; font-size: 11.5px; width: 34px;">8</span><span style="height: 9px; width: 8px; background: #3b82f6; border-radius: 1px;"></span><span style="color: #64748b; font-size: 12px;">label to control</span></div>
+        <div style="display: flex; align-items: center; gap: 12px;"><span class="sw" style="color: #64748b; font-size: 11.5px; width: 34px;">12</span><span style="height: 9px; width: 12px; background: #3b82f6; border-radius: 1px;"></span><span style="color: #64748b; font-size: 12px;">within a group</span></div>
+        <div style="display: flex; align-items: center; gap: 12px;"><span class="sw" style="color: #64748b; font-size: 11.5px; width: 34px;">16</span><span style="height: 9px; width: 16px; background: #3b82f6; border-radius: 1px;"></span><span style="color: #64748b; font-size: 12px;">card padding</span></div>
+        <div style="display: flex; align-items: center; gap: 12px;"><span class="sw" style="color: #64748b; font-size: 11.5px; width: 34px;">24</span><span style="height: 9px; width: 24px; background: #3b82f6; border-radius: 1px;"></span><span style="color: #64748b; font-size: 12px;">between groups</span></div>
+        <div style="display: flex; align-items: center; gap: 12px;"><span class="sw" style="color: #64748b; font-size: 11.5px; width: 34px;">32</span><span style="height: 9px; width: 32px; background: #3b82f6; border-radius: 1px;"></span><span style="color: #64748b; font-size: 12px;">between sections</span></div>
+      </div>
+    </div>
+    <div>
+      <h2>Radius &amp; control height</h2>
+      <div style="display: flex; gap: 10px; margin-bottom: 14px;">
+        <div style="width: 60px; height: 44px; background: #1e293b; border: 1px solid #334155; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11.5px; color: #94a3b8;">4px</div>
+        <div style="width: 60px; height: 44px; background: #1e293b; border: 1px solid #475569; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 11.5px; color: #e2e8f0;">6px</div>
+        <div style="width: 60px; height: 44px; background: #1e293b; border: 1px solid #334155; border-radius: 999px; display: flex; align-items: center; justify-content: center; font-size: 11.5px; color: #94a3b8;">pill</div>
+      </div>
+      <div style="color: #64748b; font-size: 12.5px; line-height: 1.55;">
+        6px is the default — cards, inputs, buttons. 4px for chips inside a dense row. Pills only for status, where the shape itself is a signal.
+      </div>
+      <div style="margin-top: 14px; display: flex; flex-direction: column; gap: 6px;">
+        <div style="display: flex; align-items: center; gap: 10px;"><span style="height: 36px; padding: 0 14px; display: flex; align-items: center; background: #1e293b; border: 1px solid #475569; border-radius: 6px; font-size: 13px;">36px — default control</span></div>
+        <div style="display: flex; align-items: center; gap: 10px;"><span style="height: 30px; padding: 0 12px; display: flex; align-items: center; background: #1e293b; border: 1px solid #334155; border-radius: 6px; font-size: 12.5px; color: #94a3b8;">30px — compact, inside tables</span></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</x-dc>
+</body>
+</html>

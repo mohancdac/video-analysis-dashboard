@@ -1,0 +1,3386 @@
+{
+  "info": {
+    "name": "Telegram channel crawler API",
+    "description": "Every endpoint this deployment serves, generated from its own OpenAPI schema by scripts/postman_collection.py.\n\nSet `token` and `baseUrl` on the collection; every request inherits the bearer token, so there is nothing to paste per request. Path parameters are collection variables too -- set `channel_id` once and every request that needs one uses it.\n\nOptional query parameters are included but DISABLED, so each filter is one click away rather than something to look up.\n\nThe certificate is self-signed. Either add it to Postman's certificate settings, or turn off SSL verification for this host only.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://10.244.0.203",
+      "description": "No trailing slash. The API lives under /api on this host."
+    },
+    {
+      "key": "token",
+      "value": "",
+      "description": "A service token (tgc_...) or an analyst session token. POST /api/auth/login returns the second."
+    },
+    {
+      "key": "channel_id",
+      "value": "4242092444",
+      "description": "A channel to test against. @indoplaychq, risk 100."
+    },
+    {
+      "key": "complaint_number",
+      "value": "4417",
+      "description": "Any positive integer. Yours, not ours."
+    },
+    {
+      "key": "task_id",
+      "value": "1",
+      "description": "A queue task id, from GET /api/queue/waiting."
+    },
+    {
+      "key": "analyst_id",
+      "value": "1",
+      "description": "From GET /api/analysts."
+    },
+    {
+      "key": "name",
+      "value": "complaint-tracker",
+      "description": "A service client name."
+    },
+    {
+      "key": "session_name",
+      "value": "session1",
+      "description": "A crawler account's session name."
+    },
+    {
+      "key": "kind",
+      "value": "domain",
+      "description": "domain | url | wallet | phone | email | upi | apk_sha256"
+    },
+    {
+      "key": "worker_id",
+      "value": "1",
+      "description": "An OCR desktop id, from GET /api/ocr/workers."
+    },
+    {
+      "key": "launch_id",
+      "value": "",
+      "description": "From POST /api/launches."
+    },
+    {
+      "key": "job_row_id",
+      "value": "",
+      "description": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "meta",
+      "item": [
+        {
+          "name": "GET /api/fetch-options",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fetch-options",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fetch-options"
+              ],
+              "query": []
+            },
+            "description": "The vocabularies a fetch screen is built from: the narrowing options, and the stages.\n\nServed rather than copied into the client: a second list in another language drifts, and\nthe form keeps offering a filter the worker stopped honouring. `max_messages` caps a\n**numbered** pass only -- `everything` has no ceiling, which is why it is its own flag."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "health"
+              ],
+              "query": []
+            },
+            "description": "Health"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/reference",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reference",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reference"
+              ],
+              "query": []
+            },
+            "description": "Every endpoint, what it takes, and which principal may call it.\n\nBehind a credential, unlike the generated `/api/docs`. The schema names every\nadministrative write this deployment offers, and a caller who cannot authenticate has no\nbusiness reading the shape of them.\n\nServed to analysts as well as to services: the people who answer a sister project's\nintegration questions are the ones sitting in the console."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/stats",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/stats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "stats"
+              ],
+              "query": []
+            },
+            "description": "How much of each thing the corpus holds.\n\nThe denominators matter as much as the answers: \"no wallet match against 27,831\ncollected\" is a statement about the query, and \"no APK match against 0 collected\" is a\nstatement about the crawl. A caller cannot tell those apart without these numbers."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "auth",
+      "item": [
+        {
+          "name": "POST /api/auth/login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ],
+              "query": []
+            },
+            "description": "Sign an analyst in and return a session token.\n\nThe token is the same kind the console keeps in its cookie, minted by the same use case\nand revocable the same way -- an admin ending someone's sessions ends this one too, which\nwould not be true of a credential the API issued for itself.\n\n**An analyst holding a temporary password gets no session.** `authenticate` reports\n`must_change_password` and leaves acting on it to the caller, because it cannot know\nwhether the caller can show a form. Issuing the token anyway would hand out a full-power\nsession that never has to change the password, which is the whole of what the flag is\nfor; `/api/auth/password` is the way out and needs no session.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"changeme\",\n  \"password\": \"changeme\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/auth/logout",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "logout"
+              ],
+              "query": []
+            },
+            "description": "End the session the bearer token names. Idempotent, and safe with a junk token.\n\nDeliberately not behind `actor`: an expired token is exactly the one a client most wants\nto discard, and making it authenticate first would refuse the request that cleans it up.\nPresenting the token is the authorization -- there is nothing here to do to somebody\nelse's session."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/auth/me",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ],
+              "query": []
+            },
+            "description": "Who the caller is and what they may do — for a UI deciding what to draw.\n\nReaching this at all proves the token is live, so a client can use it as the \"am I still\nsigned in\" check on load and skip a separate probe."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/auth/password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "password"
+              ],
+              "query": []
+            },
+            "description": "Replace a password, given the current one. No session needed, and none is issued.\n\nUnauthenticated in the sense that no bearer token is required, and not in any other:\n`change_password` verifies the current password itself. That is what lets an analyst\nwhose temporary password blocks sign-in get themselves back in, without the endpoint\nbecoming a second way to obtain a session.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"changeme\",\n  \"current_password\": \"changeme\",\n  \"new_password\": \"changeme\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "complaints",
+      "item": [
+        {
+          "name": "POST /api/complaints",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/complaints",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "complaints"
+              ],
+              "query": []
+            },
+            "description": "Record a complaint and queue the channels it names. 202, never 200.\n\n**\"Okay\" means recorded and queued, not done.** A 200 invites the tool to ask for a report\nimmediately, receive nothing, and record that we hold nothing on the channel.\n\nFiling the same number again adds channels to it -- the normal way a complaint grows, not\nan error. A target already present comes back with its current state and is not queued\nagain, except one whose resolve failed.\n\n**A channel we cannot parse is one `rejected` row, never a 400.** Refusing the whole filing\nbecause one line was malformed loses the nine that were right, and turns our parsing\nproblem into their mystery.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"complaint_number\": 4417,\n  \"channels\": [\n    \"@mahadev_book_official\",\n    \"https://t.me/+IuLh62A9WFJkNzJl\"\n  ],\n  \"note\": \"Filed by Cyber Cell, Hyderabad.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/complaints",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/complaints",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "complaints"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "200",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Every complaint, newest first. The console's work queue reads this."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/complaints/{complaint_number}",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/complaints/{{complaint_number}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "complaints",
+                "{{complaint_number}}"
+              ],
+              "query": []
+            },
+            "description": "What the tool polls: every channel named, and where each has got to.\n\n`counts` by state as well as the list, so the tool can decide whether to poll again\nwithout walking it."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/complaints/{complaint_number}/channels/{channel_id}/report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/complaints/{{complaint_number}}/channels/{{channel_id}}/report",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "complaints",
+                "{{complaint_number}}",
+                "channels",
+                "{{channel_id}}",
+                "report"
+              ],
+              "query": []
+            },
+            "description": "The channel report as HTML, **inline** so it opens in a tab.\n\nNo `Content-Disposition`. The console's report route sets `attachment`, which makes a\nbrowser save the file instead of rendering it; their backend fetches this with its own\ntoken and shows the HTML to their analysts, so saving it would be the wrong half.\n\n**404 when the complaint does not name the channel.** That scoping is the permission, not\na lookup: it is what stops `COMPLAINT_READ` becoming a general report-generation\ncredential, which is why `REPORT_GENERATE` itself stays withheld from services.\n\n**409 when the channel has not been read yet**, carrying the state it is in. Never an\nempty report -- a document with every section empty cannot be told apart from a channel\ninvestigated and found clean, and these get handed on."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "channels",
+      "item": [
+        {
+          "name": "GET /api/channels",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/channels",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "channels"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "min_risk",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "classifier",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "restricted",
+                  "value": "False",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "targets_india",
+                  "value": "False",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "limit",
+                  "value": "50",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "offset",
+                  "value": "0",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "The roster. With `q`, matches a handle, alias, id or title; otherwise filters and pages.\n\nThe two are different questions and the response says which was answered: a search is\ncapped at 50 by the query itself and reports no total, a filtered listing pages."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/channels/{channel_id}",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/channels/{{channel_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "channels",
+                "{{channel_id}}"
+              ],
+              "query": []
+            },
+            "description": "Channel"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/channels/{channel_id}/evidence",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/channels/{{channel_id}}/evidence",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "channels",
+                "{{channel_id}}",
+                "evidence"
+              ],
+              "query": []
+            },
+            "description": "What the channel posted: websites, financial and contact identifiers, images."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/channels/{channel_id}/media",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/channels/{{channel_id}}/media",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "channels",
+                "{{channel_id}}",
+                "media"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "100",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Attachment descriptors for the most recent messages."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/channels/{channel_id}/messages",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/channels/{{channel_id}}/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "channels",
+                "{{channel_id}}",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "100",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "offset",
+                  "value": "0",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Stored posts, newest first.\n\n`text` is the message as the channel published it. Nothing here is enriched: the crawler\nkeeps a separate extraction text carrying URLs hidden in buttons, and serving that would\nshow a message the channel never posted."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/channels/{channel_id}/network",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/channels/{{channel_id}}/network",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "channels",
+                "{{channel_id}}",
+                "network"
+              ],
+              "query": [
+                {
+                  "key": "include_bots",
+                  "value": "False",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "What this channel points at, and who points back.\n\nAn outbound reference that resolved carries `target_id`; one that did not carries only\nthe handle it named, which is the honest answer, the channel may not have been crawled."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/channels/{channel_id}/peers",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/channels/{{channel_id}}/peers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "channels",
+                "{{channel_id}}",
+                "peers"
+              ],
+              "query": [
+                {
+                  "key": "peer",
+                  "value": "[]",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "What this channel shares with the named peers: operator, bot, domain, wallet or UPI ID.\n\nA shared payment identifier is the strongest evidence in the dataset that one operator\nruns several channels. Peers are named by the caller; nothing is inferred here."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/channels/{channel_id}/recheck",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/channels/{{channel_id}}/recheck",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "channels",
+                "{{channel_id}}",
+                "recheck"
+              ],
+              "query": []
+            },
+            "description": "Queue a liveness check and return the status as it stands *now*.\n\nNot what the check will find: that answer arrives when a worker gets to it. Costs one\nresolve from the shared crawl budget, so it is rate limited per service."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/channels/{channel_id}/refetch",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/channels/{{channel_id}}/refetch",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "channels",
+                "{{channel_id}}",
+                "refetch"
+              ],
+              "query": []
+            },
+            "description": "Queue a deeper fetch of one channel.\n\n`queued` is false when a fetch is already in flight for this channel. Reported rather than\nsilently succeeding: somebody who presses a button and sees nothing presses it again.\n\nThe depth is clamped by `crawl_limits`, and `depth` in the response is what was actually\nrecorded -- the task must not claim a depth the worker will not honour.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/channels/{channel_id}/rescore",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/channels/{{channel_id}}/rescore",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "channels",
+                "{{channel_id}}",
+                "rescore"
+              ],
+              "query": []
+            },
+            "description": "Re-run the classifier over the messages already stored. Spends no API budget.\n\nRewrites `risk_score` / `classifier_result` wholesale from stored evidence. It does **not**\ntouch an analyst override, which lives in its own columns precisely so that this and\n`reclassify_run` cannot erase it."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/channels/{channel_id}/risk",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/channels/{{channel_id}}/risk",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "channels",
+                "{{channel_id}}",
+                "risk"
+              ],
+              "query": []
+            },
+            "description": "Record an analyst's verdict on a channel, overruling the classifier.\n\n**Not a display setting.** The crawl frontier expands from channels whose classification is\nin the gambling set, so moving a channel into it makes every reference it ever posted\neligible to become crawl work, and moving one out makes its pending references prunable.\n\n`crawl_effect` and `queue` are returned rather than acted on silently, for the same reason\nthe page shows them: a label change quietly reshaping a 3,000-task queue is not something to\ndiscover afterwards.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"classification\": \"changeme\",\n  \"score\": 1,\n  \"reason\": \"changeme\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE /api/channels/{channel_id}/risk",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/channels/{{channel_id}}/risk",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "channels",
+                "{{channel_id}}",
+                "risk"
+              ],
+              "query": []
+            },
+            "description": "Drop the analyst override and fall back to the classifier.\n\nA channel with no override is a 409 rather than a silent success: an analyst who presses\nthis and sees nothing assumes a broken button, which is the same failure the refetch path\nreports explicitly."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "documents",
+      "item": [
+        {
+          "name": "GET /api/channels/{channel_id}/report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/channels/{{channel_id}}/report",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "channels",
+                "{{channel_id}}",
+                "report"
+              ],
+              "query": [
+                {
+                  "key": "format",
+                  "value": "pdf",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "The channel report, in one of four containers.\n\n`REPORT_GENERATE` is withheld from services deliberately: this is the document that gets\nhanded to a recipient, `FORMAT_VERSION` exists because two reports on the same channel must\nbe comparable, and those are issued by a named person.\n\n**`html` is the report, with its contact sheet.** It is the same string the PDF is printed\nfrom, so the two carry the same sections in the same order -- a report is never allowed to\ndrop a section depending on its container. Only `json` omits the images: the console's JSON\ndownload has never carried them, and adding megabytes of base64 to it would be a regression\nrather than a feature."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/exports/channels.csv",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/exports/channels.csv",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "exports",
+                "channels.csv"
+              ],
+              "query": [
+                {
+                  "key": "band",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "min_risk",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "classifier",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "restricted",
+                  "value": "False",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "targets_india",
+                  "value": "False",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "limit",
+                  "value": "5000",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "The channel roster as CSV, using the fourteen shared columns.\n\nOne definition, in `application/exports.py`. A page with extra columns appends them *after*\nthese and never between: analysts diff and concatenate these files, and a column inserted in\nthe middle makes two exports that look comparable and are not.\n\n**`band` is the Dashboard's tabs, and it is not a score filter.** It resolves through\n`risk.select_band`, the same call the tab itself makes, so the file a person downloads\nholds exactly the rows they were looking at. Two of the bands cannot be expressed as a\nscore range at all: `unassessed` is a statement about whether the channel could be *read*,\nand `banned` overlaps every band above the medium cutoff. Approximating either as\n`min_risk` would produce a file that looks right and is not.\n\nThat is also why `band` refuses to combine with `min_risk`, `classifier` or `restricted`.\nThe intersection would usually be empty and would read as a band with nothing in it, which\nis the one answer an export must never give by accident. `targets_india` does combine --\nit is the checkbox sitting beside the tabs, and it narrows a band rather than redefining\none."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/exports/iocs/{kind}.csv",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/exports/iocs/{{kind}}.csv",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "exports",
+                "iocs",
+                "{{kind}}.csv"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "limit",
+                  "value": "10000",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Every value of one identifier kind, with mention and distinct-channel counts.\n\nUnder `/api/exports/` rather than beside the JSON at `/api/iocs/{kind}`, because\n`/api/iocs/wallets.csv` matches `{kind}` as the literal string `wallets.csv` -- so the JSON\nroute answers first, reports an unknown kind, and the CSV is unreachable. Which one wins\ndepends on the order the routers were mounted in, which is not something a URL should\ndepend on."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/reports/formats",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reports/formats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reports",
+                "formats"
+              ],
+              "query": []
+            },
+            "description": "Which containers this machine can actually produce, and why not when it cannot.\n\nAsked before the button is drawn rather than after it is pressed. PDF needs a browser on\nthe box and the deployment may not have one; a link that answers 503 on click is a worse\nanswer than a control that says so up front."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "corpus",
+      "item": [
+        {
+          "name": "POST /api/domains/suppress",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/domains/suppress",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "domains",
+                "suppress"
+              ],
+              "query": []
+            },
+            "description": "Stop a domain counting toward scoring, for everyone.\n\n**Admin-only, and not a personal view filter even though it looks like one.** Suppressing\na domain changes scoring for every analyst and every future classification, which is why\n`DOMAIN_SUPPRESS` is withheld from the analyst set while the rest of the investigation\nactions are granted.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"domains\": [\n    \"t.me\"\n  ],\n  \"reason\": \"mainstream platform\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/domains/unsuppress",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/domains/unsuppress",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "domains",
+                "unsuppress"
+              ],
+              "query": []
+            },
+            "description": "Let a domain count toward scoring again.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"domains\": [\n    \"changeme\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/images/search",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/images/search?q=changeme",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "images",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "changeme",
+                  "disabled": false,
+                  "description": ""
+                },
+                {
+                  "key": "limit",
+                  "value": "100",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Substring search over OCR text.\n\nOCR is **derived, not evidence**: it is machine-read. The sha256 comes with every hit so\nthe original image can be pulled and checked."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/iocs/{kind}",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/iocs/{{kind}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "iocs",
+                "{{kind}}"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "limit",
+                  "value": "100",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "offset",
+                  "value": "0",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Every value of one identifier kind, with mention and distinct-channel counts."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/messages/search",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/messages/search?q=changeme",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "messages",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "changeme",
+                  "disabled": false,
+                  "description": ""
+                },
+                {
+                  "key": "limit",
+                  "value": "100",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Substring search over stored message text. A sequential scan — measured ~0.9s."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/search",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/search?q=changeme",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "changeme",
+                  "disabled": false,
+                  "description": ""
+                },
+                {
+                  "key": "kind",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "include_subdomains",
+                  "value": "True",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "include_message_text",
+                  "value": "False",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "full",
+                  "value": "False",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "The reverse lookup: every selector kind at once, with the tier each match came from.\n\n`full=true` returns the complete result — every section, including the empty ones and the\nones that were not searched. That is not verbosity: a search that looked across nine kinds\nand found nothing in seven is a finding, and a body listing only the hits cannot be told\napart from one where those kinds were never searched. It is also what the UI needs, which\nis how the flat form was found to be too thin to serve a page."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/search/apk",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/search/apk",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "search",
+                "apk"
+              ],
+              "query": []
+            },
+            "description": "Which channels handed out this exact APK. The file is hashed and never opened.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/search/image",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/search/image",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "search",
+                "image"
+              ],
+              "query": []
+            },
+            "description": "Which channels posted this exact image. The file is hashed and discarded.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "overview",
+      "item": [
+        {
+          "name": "GET /api/graph",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/graph",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "graph"
+              ],
+              "query": [
+                {
+                  "key": "min_risk",
+                  "value": "0",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "limit",
+                  "value": "200",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "channels_only",
+                  "value": "True",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "edge_types",
+                  "value": "forward,link,mention,whatsapp",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "The subgraph worth drawing, and how much was left out of it.\n\n`total_matching` against `len(nodes)` is the honest half: a canvas that silently draws the\ntop 200 of 4,000 looks like a small network rather than a capped view of a large one."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/overview",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/overview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "overview"
+              ],
+              "query": []
+            },
+            "description": "How many channels sit in each band, and what the dataset holds.\n\n`banned` overlaps the bands rather than replacing them, so these deliberately do not sum\nto the total: above the medium cutoff a restricted channel is genuinely high risk *and*\nbanned, and dropping it from its risk tab would lose the strongest disposition there is."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/overview/channels",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/overview/channels?band=changeme",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "overview",
+                "channels"
+              ],
+              "query": [
+                {
+                  "key": "band",
+                  "value": "changeme",
+                  "disabled": false,
+                  "description": ""
+                },
+                {
+                  "key": "targets_india",
+                  "value": "False",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "limit",
+                  "value": "200",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "offset",
+                  "value": "0",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "One band's channels, highest risk first.\n\n**Bucketed in Python, not in SQL.** The rule needs the effective verdict and whether\nTelegram restricted the channel, and writing it a second time as a WHERE clause is how a\ntab comes to disagree with its own label -- the exact failure that put an escalated\nchannel in Low Risk on this page for weeks. Reading 10,974 rows to apply\n`risk_policy.bucket` costs ~0.25 s; a second definition costs a wrong answer nobody sees.\n\n`banned` is not one of the bands: it overlaps them above the medium cutoff, so it is asked\nfor by name and returns restricted channels whatever their score."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/watchlist",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/watchlist",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "watchlist"
+              ],
+              "query": []
+            },
+            "description": "Channels named as somebody's backup or successor -- where the audience goes after a ban.\n\nThey score low or Unassessed by design, since most are still empty, so they never appear\nin the risk bands. Ranked by how dangerous the channel advertising them is."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "case",
+      "item": [
+        {
+          "name": "GET /api/blobs/{sha256}",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/blobs/{{sha256}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "blobs",
+                "{{sha256}}"
+              ],
+              "query": [
+                {
+                  "key": "box",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "One stored image, by content hash.\n\n**Not `/api/images/{sha256}`.** `/api/images/search` already exists, and which of the two\nmatched \"search\" would depend on router mount order -- the shadowing that made\n`/api/iocs/{kind}.csv` unreachable. `blobs` is the truer name anyway: the store holds\nevery attachment, not only pictures.\n\nThe hash is the whole address: the store is content-addressed, so the same picture posted\nin eleven channels is one blob and one URL. The type is **sniffed from the bytes**, never\ntaken from anything the channel declared -- trusting a declared type is how a crafted\nattachment chooses how it is rendered."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/channels/{channel_id}/cluster",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/channels/{{channel_id}}/cluster",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "channels",
+                "{{channel_id}}",
+                "cluster"
+              ],
+              "query": []
+            },
+            "description": "The community this channel sits in, and what concretely ties it to the others.\n\nA cluster on its own is a claim about references. `shared` is the evidence behind it: the\nsame operator, bot, domain, wallet or UPI ID on both sides. A shared payment identifier is\nthe strongest same-owner evidence this dataset holds."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/channels/{channel_id}/overview",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/channels/{{channel_id}}/overview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "channels",
+                "{{channel_id}}",
+                "overview"
+              ],
+              "query": []
+            },
+            "description": "The six numbers a case file opens with: members, stored posts, websites, live\nwebsites, file attachments and scored signals.\n\n**Computed here rather than in the page, and that is the point of the endpoint.** Two of\nthese are not counts of rows. \"Websites\" excludes mainstream platforms and team-suppressed\ndomains -- `extractors.is_noise_domain` plus `domain_suppressions` -- because \"this channel\npromotes 40 websites\" must not be 38 links to YouTube. \"Websites live\" counts probe\nverdicts, and an unprobed domain is not a dead one. Both rules already exist in the domain\nlayer; a screen re-deriving them in TypeScript would be a second definition, and the\ndivergence would show up as the console and the report disagreeing about the same channel.\n\n`attachments` is the `file` kind specifically -- documents and APKs -- not every payload.\nPhotos and stickers are counted separately and are a different claim."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/channels/{channel_id}/promotions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/channels/{{channel_id}}/promotions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "channels",
+                "{{channel_id}}",
+                "promotions"
+              ],
+              "query": []
+            },
+            "description": "Backup and successor claims involving this channel, in both directions.\n\nInbound is the one that matters most: a channel advertised as somebody's fallback goes\nactive the moment they are taken down, and is worth watching while it is still empty."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/channels/{channel_id}/websites",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/channels/{{channel_id}}/websites",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "channels",
+                "{{channel_id}}",
+                "websites"
+              ],
+              "query": []
+            },
+            "description": "Every website this channel linked to, with its last probe and why it may be hidden.\n\n**Hidden is not deleted.** A mainstream platform or a team-suppressed domain stays in the\ndatabase and keeps counting towards the risk score; it is simply not evidence about this\noperator. The reason travels per row so a screen can offer to show them rather than\nsilently dropping them."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/domains/suppressed",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/domains/suppressed",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "domains",
+                "suppressed"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "1000",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Domains the team has taken out of the website views, run-wide."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/websites/probe",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/websites/probe",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "websites",
+                "probe"
+              ],
+              "query": []
+            },
+            "description": "Check these websites now, and save what they answered.\n\nOne ordinary HTTP request each, sent from this machine. Saved rather than returned only,\nbecause the next person to open the channel must see the same answer instead of spending\nthe requests again.\n\n`WEBSITE_PROBE`, not `VIEW_INVESTIGATION`: a service holds the latter, and this reaches\nOUTWARD -- the request leaves this machine and puts its address in the logs of a site the\ncrawl is investigating.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targets\": [\n    \"example.com\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "control",
+      "item": [
+        {
+          "name": "GET /api/control/active",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/control/active",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "control",
+                "active"
+              ],
+              "query": []
+            },
+            "description": "Just the executing tasks, for a panel that polls.\n\nSeparate from `/api/control/overview` on purpose: the overview counts six tables and is\nnot something to run every few seconds, while \"what is running right now\" is only useful\nif it is current. A page that had to re-read everything to refresh one panel would either\npoll too slowly to be live or cost far too much."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/control/overview",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/control/overview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "control",
+                "overview"
+              ],
+              "query": []
+            },
+            "description": "Whether a crawl is actually running, and what the queue and corpus look like.\n\n**A running worker process decides `crawling`, never the CLAIMED count.** The two were\nonce combined with `or`, so a claim left behind by a dead worker reported an active crawl\nindefinitely -- the banner read \"6 tasks executing\" for eight days with nothing running.\nClaims are still reported, as claims rather than as evidence of life."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/ocr",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/ocr",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ocr"
+              ],
+              "query": []
+            },
+            "description": "The OCR queue and the desktops draining it.\n\n**Global, not per-dataset.** A blob's OCR text does not depend on which crawl downloaded\nit, so this is the one part of the operator view that is not scoped to a dataset."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/ocr/local",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/ocr/local",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ocr",
+                "local"
+              ],
+              "query": []
+            },
+            "description": "What this machine could spare for OCR, and what it is already running.\n\nServed separately from `/api/ocr` because it is a live measurement of the host — load\naverage moves between requests — while the queue and roster are database reads."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/ocr/local",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ocr/local",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ocr",
+                "local"
+              ],
+              "query": []
+            },
+            "description": "Start OCR readers on the machine serving this console.\n\nThe pull API remains the main path for desktops elsewhere; this is the case it cannot\nserve, because a browser may not start a process on the machine somebody is viewing from.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/ocr/local/stop",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/ocr/local/stop",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ocr",
+                "local",
+                "stop"
+              ],
+              "query": []
+            },
+            "description": "Stop every OCR reader running on this machine."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/ocr/local/{index}/log",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/ocr/local/{{index}}/log",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ocr",
+                "local",
+                "{{index}}",
+                "log"
+              ],
+              "query": [
+                {
+                  "key": "offset",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "A local OCR reader's output, tailed the same way a crawl worker's is.\n\n`index` is validated against the readers that are actually running rather than turned into\na path: the log name is built from it, and a number a caller supplies is never a filename."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/ocr/requeue-failed",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/ocr/requeue-failed",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ocr",
+                "requeue-failed"
+              ],
+              "query": []
+            },
+            "description": "Put images that defeated three desktops back in the queue."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/ocr/rescore",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/ocr/rescore",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ocr",
+                "rescore"
+              ],
+              "query": []
+            },
+            "description": "Fold newly-read image text into the channel scores that predate it.\n\nNo Telegram calls -- it re-reads stored evidence, now including OCR text, and re-runs the\nclassifier. Batched rather than run per result on purpose: one widely reposted creative\nbelongs to as many as 29 channels, and rescoring is idempotent, so a single pass at the end\nreaches the same answer for a fraction of the CPU.\n\nReturns the channels whose verdict actually **moved**, not just the count. A rescore that\nchanged nothing and a rescore that re-graded eleven channels are different outcomes, and\nonly one of them is worth an analyst's attention."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/ocr/workers",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ocr/workers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ocr",
+                "workers"
+              ],
+              "query": []
+            },
+            "description": "Register a desktop and issue its token.\n\nThe token is returned **once**. It is stored hashed, so it cannot be shown again, and it\nis deliberately absent from the audit entry -- a credential in an audit row is a second\ncopy of the credential.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"changeme\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/ocr/workers/{worker_id}/active",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/ocr/workers/{{worker_id}}/active",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ocr",
+                "workers",
+                "{{worker_id}}",
+                "active"
+              ],
+              "query": []
+            },
+            "description": "Set Ocr Worker Active",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_active\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/queue",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/queue",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "queue"
+              ],
+              "query": [
+                {
+                  "key": "recent",
+                  "value": "50",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "failures",
+                  "value": "200",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "The queue tally, what failed and why, and the most recent rows.\n\n**Most failures are not incidents.** A dead handle, an expired invite or an identifier\nthat was never a channel is an ordinary outcome and the crawl is right to stop. The reason\nis here so those can be told apart from a flood wait or a bug without reading a worker log.\nA blank one means the task failed before the reason was recorded."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/settings/crawl",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/settings/crawl",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "settings",
+                "crawl"
+              ],
+              "query": []
+            },
+            "description": "What every knob is set to now, and the range it may take.\n\nThe bounds come from `crawl_limits.TUNABLES`, the one place they are declared -- a form\nwith its own min and max would let somebody save a value the policy then clamps, and be\ntold a number the worker never used.\n\n**Read at worker startup.** Saving affects newly started workers; the ones already running\nkeep the values they launched with."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/telegram-accounts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/telegram-accounts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "telegram-accounts"
+              ],
+              "query": [
+                {
+                  "key": "include_removed",
+                  "value": "False",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "The crawler accounts as an operator needs them, from **both** places that know one.\n\nThe database and `process_manager` keep separate rosters and they disagree — measured on\nthis deployment, the database held five accounts and the machine had four session files,\noverlapping in three, with different display names for the same account. A page built from\neither one alone hides real accounts:\n\n- **in the database, no session here** — it holds `channel_access` rows, so it may be the\n  only account that can read a given channel, and it cannot be started on this machine.\n  Exactly that happened: the only account with read access to a live target was invisible.\n- **a session here, not in the database** — it can run, but holds no access rows, so it\n  can resolve and little else.\n\nSo this serves the union and says on every row which sides know it. `authorized` is a real\ncheck against the session file, not \"the file is there\" -- a logged-out session reads as\nfine right up until the worker dies on the login prompt."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "queue",
+      "item": [
+        {
+          "name": "POST /api/queue/clear-pending",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/queue/clear-pending",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "queue",
+                "clear-pending"
+              ],
+              "query": []
+            },
+            "description": "Empty the pending queue. Admin-only, and it discards crawl-discovered work."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/queue/pressure",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/queue/pressure",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "queue",
+                "pressure"
+              ],
+              "query": []
+            },
+            "description": "What every crawler already has waiting, so choosing one is a decision, not a guess.\n\nGrouped by the pinned account, with the shared pool as its own row rather than as one of\nthem. A pinned task never waits behind the pool and the pool never waits behind a pinned\none: they are two queues, and the client is given them as two.\n\n`requesters` travels because \"12 waiting, all one person's bulk run\" and \"12 waiting from\nsix people\" are different situations for somebody deciding whether to queue a thirteenth."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/queue/retry-failed",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/queue/retry-failed",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "queue",
+                "retry-failed"
+              ],
+              "query": []
+            },
+            "description": "Put every FAILED task back to PENDING.\n\nClears `last_error` on the way: the column means \"why this task is not done\", and a row\nthat is pending again carries no reason yet. `retry_count` answers how many attempts it\ntook, which is the question the error column was being asked to answer twice."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/queue/waiting",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/queue/waiting",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "queue",
+                "waiting"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "60",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "The jobs people are waiting on, in the order a worker would take them.\n\n**Human-requested work only.** The crawl's own backlog is thousands of rows, nobody is\nwaiting on any of them, and none of them is a row a person may act on -- mixing them in\nwould bury the handful somebody pressed a button for.\n\nEvery row carries the same answer `/api/tasks/{id}/progress` gives for one, so a client\nnever has to poll each row separately to find out why it is not moving."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/tasks/{task_id}/cancel",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{task_id}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{task_id}}",
+                "cancel"
+              ],
+              "query": []
+            },
+            "description": "Withdraw a pending task.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/tasks/{task_id}/release",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{task_id}}/release",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{task_id}}",
+                "release"
+              ],
+              "query": []
+            },
+            "description": "Take a claimed task back off the worker holding it and return it to PENDING.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/tasks/{task_id}/repoint",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{task_id}}/repoint",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{task_id}}",
+                "repoint"
+              ],
+              "query": []
+            },
+            "description": "Pin a pending task to one crawler account, or release it back to the pool.\n\n**A pin cannot fall back**, which is the point of it and also the hazard: a task pinned to\nan account that cannot take it waits forever, PENDING, with no assignment and no error.\nTwo ways to get there, both seen live -- an account at its hourly resolve cap, and an\naccount with no `channel_access` row for the channel, since an `access_hash` is issued per\naccount. The use case checks both and refuses rather than queueing a task nobody can claim.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/tasks/{task_id}/stop",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{task_id}}/stop",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{task_id}}",
+                "stop"
+              ],
+              "query": []
+            },
+            "description": "Ask the worker running this task to stop.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "crawlers",
+      "item": [
+        {
+          "name": "GET /api/crawlers",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/crawlers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "crawlers"
+              ],
+              "query": [
+                {
+                  "key": "channel_id",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "needs_resolve",
+                  "value": "False",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Every crawler account, and whether it could take a job right now.\n\n`channel_id` narrows `can_read`: an `access_hash` is per account, so an account without\none cannot address the channel even to try. `needs_resolve` decides whether a spent\nresolve budget is a blocker or merely a fact."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "progress",
+      "item": [
+        {
+          "name": "GET /api/launches",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/launches",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "launches"
+              ],
+              "query": [
+                {
+                  "key": "mine",
+                  "value": "True",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Launches of the caller's that are still going, newest first.\n\n**The answer to \"what happened to the thing I started\".** A console that keeps the launch\nid only in the page loses it on a reload, in a new tab, and on another machine -- while the\njob carries on running, unwatched, with the queue knowing all about it and the person who\nstarted it told nothing. That is the worst shape this can fail in, because nothing anywhere\nsays the work is still happening.\n\nScoped to the caller by default. Everybody else's unfinished work is the Control Center's\nquestion, not this one's."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/launches/{launch_id}",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/launches/{{launch_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "launches",
+                "{{launch_id}}"
+              ],
+              "query": []
+            },
+            "description": "Every task belonging to one launch, oldest first.\n\n**The chain, not the task the launch returned.** A launch against an unknown handle is one\nrow that becomes two or three -- resolve, then possibly join, then fetch -- so following\nonly the first would report the job finished at the moment before the actual work starts.\n\n`finished` is true only when every step is, which is the question a client polling this is\nreally asking."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/tasks/{task_id}/progress",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{task_id}}/progress",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{task_id}}",
+                "progress"
+              ],
+              "query": []
+            },
+            "description": "Where one task is. Poll this."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "seeds",
+      "item": [
+        {
+          "name": "POST /api/launches",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/launches",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "launches"
+              ],
+              "query": []
+            },
+            "description": "Queue whatever this channel still needs, and return what to watch.\n\n`kind` says which of two waits this is: a `fetch` is minutes, a `resolve` depends on the\nshared resolve budget and a fetch follows it. Reported rather than left for the caller to\ninfer, because a client showing one message for both would be wrong half the time.\n\n`created` is false when a job for this channel is already in flight, with the existing\ntask id -- so a client follows the running job instead of telling somebody who pressed a\nbutton that nothing happened.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"@mahadev_book_official\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/seeds",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/seeds",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "seeds"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "limit",
+                  "value": "500",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "The permanent seed registry, newest submission first, with the status tally.\n\n`crawl.seeds` answers a different question from `crawl_tasks`: not whether something is\nbeing worked on, but **who asked for this, when, how many times, and what became of it**.\nIt survives the dataset being reset and the channel being banned, which is exactly when\nreconstructing that history from live data fails.\n\nThe counts travel with the rows so an empty list can say which kind of empty it is: no\nseeds at all, or none matching this filter."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/seeds",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/seeds",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "seeds"
+              ],
+              "query": []
+            },
+            "description": "Register a seed and queue it.\n\nGoes through `SeedRepository.queue`, the one function a human-chosen target enters the\nqueue by. The launch panel briefly called `create_resolve_task_if_new` directly and the\ncopy was one line short -- it omitted `upsert_observation`, which is what tells the worker\nwhether a target is an invite hash or a public handle. A 16-character invite hash reads as\na perfectly ordinary username without it, and a real request died on\n`No user has \"...\" as username`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"seed\": \"@mahadev_book_official\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/targets/preflight",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/targets/preflight?target=changeme",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "targets",
+                "preflight"
+              ],
+              "query": [
+                {
+                  "key": "target",
+                  "value": "changeme",
+                  "disabled": false,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "What launching this target would cost and who could run it, before anything is spent.\n\nDeliberately **not** at `/api/launches/preflight`: that path is matched by\n`/api/launches/{launch_id}`, and which of the two won would depend on router mount order.\nThe same shadowing made `/api/iocs/{kind}.csv` unreachable for a week.\n\nFour answers, each of which the panel would otherwise have to guess at:\n\n- **whether a resolve is coming.** A fetch of a channel already on file spends no resolve\n  budget, so a spent budget is a blocker in one case and a fact in the other.\n- **who can read it.** `null` means the target is not a known channel yet, which is not\n  the same as nobody -- a resolve needs no access, so no account should be marked unable.\n- **what is already stored**, as a message-id range, so \"read older than this\" is a\n  question somebody can answer.\n- **whether the crawl has already settled it.** `resolved_non_channels` is terminal for\n  the scheduler and an analyst may override it, but being told \"it resolved to a bot in\n  July\" before waiting for the same answer is worth the round trip."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "operations",
+      "item": [
+        {
+          "name": "POST /api/reclassify",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reclassify",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reclassify"
+              ],
+              "query": []
+            },
+            "description": "Re-score every channel from stored evidence. Spends no API budget.\n\nRewrites `classifier_result` / `risk_score` wholesale. Analyst overrides live in their own\ncolumns and survive this, which is the whole reason they are stored separately."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/settings/crawl",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/settings/crawl",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "settings",
+                "crawl"
+              ],
+              "query": []
+            },
+            "description": "Persist crawl overrides.\n\n`problems` are advisory: out-of-range numbers are clamped and saved rather than rejected,\nso a caller shows them beside a success. An empty `saved` with problems present means\nnothing was recognised and nothing was written.\n\nProcess-wide rather than per-analyst, and applied to **newly started** workers.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PUT /api/telegram-accounts/{session_name}",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/telegram-accounts/{{session_name}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "telegram-accounts",
+                "{{session_name}}"
+              ],
+              "query": []
+            },
+            "description": "Create or update a crawler account.\n\n`api_hash` is stored and is deliberately absent from the audit entry: what is recorded is\n*whether* the account has its own credentials, never what they are.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"changeme\",\n  \"phone\": \"changeme\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE /api/telegram-accounts/{session_name}",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/telegram-accounts/{{session_name}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "telegram-accounts",
+                "{{session_name}}"
+              ],
+              "query": [
+                {
+                  "key": "delete_session_file",
+                  "value": "False",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Take an account out of use, on both rosters.\n\nThe database side is deactivated rather than deleted: that row owns the account's\n`channel_access`, and an `access_hash` is issued per account, so deleting it destroys the\nonly way to address some channels. `POST .../active` puts it back."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/telegram-accounts/{session_name}/login/begin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/telegram-accounts/{{session_name}}/login/begin",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "telegram-accounts",
+                "{{session_name}}",
+                "login",
+                "begin"
+              ],
+              "query": []
+            },
+            "description": "Ask Telegram to send a login code to this phone.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"changeme\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/telegram-accounts/{session_name}/login/cancel",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/telegram-accounts/{{session_name}}/login/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "telegram-accounts",
+                "{{session_name}}",
+                "login",
+                "cancel"
+              ],
+              "query": []
+            },
+            "description": "Login Cancel"
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/telegram-accounts/{session_name}/login/code",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/telegram-accounts/{{session_name}}/login/code",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "telegram-accounts",
+                "{{session_name}}",
+                "login",
+                "code"
+              ],
+              "query": []
+            },
+            "description": "Submit the code Telegram sent. Never recorded in the audit entry.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"changeme\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/telegram-accounts/{session_name}/login/password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/telegram-accounts/{{session_name}}/login/password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "telegram-accounts",
+                "{{session_name}}",
+                "login",
+                "password"
+              ],
+              "query": []
+            },
+            "description": "Submit the 2FA password. Never recorded in the audit entry.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"changeme\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/telegram-accounts/{session_name}/rate-limit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/telegram-accounts/{{session_name}}/rate-limit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "telegram-accounts",
+                "{{session_name}}",
+                "rate-limit"
+              ],
+              "query": []
+            },
+            "description": "Change one account's hourly resolve cap.\n\nRead **once at worker startup**, so an edit applies to the next start. `INVITE_CHECKS_PER_HOUR`\nis a sub-budget inside this one and cannot exceed it: above its parent it is a cap that\nnever binds, which reads as protection that is not there.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resolves_per_hour\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/telegram-accounts/{session_name}/restore",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/telegram-accounts/{{session_name}}/restore",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "telegram-accounts",
+                "{{session_name}}",
+                "restore"
+              ],
+              "query": []
+            },
+            "description": "Put a removed account back on the list and into use.\n\nThe explicit undo for the DELETE above. Signing the account in does this by itself, so\nthis exists for the case where the session is already valid and only the flag is wrong."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/workers",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/workers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "workers"
+              ],
+              "query": []
+            },
+            "description": "What every crawler worker is doing.\n\nA read, but admin-shaped: it names sessions and phone numbers. Guarded by the same\n`WORKER_START` the start endpoint uses, since anyone who may not run a worker has no use\nfor its pid."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/workers/start-all",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/workers/start-all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "workers",
+                "start-all"
+              ],
+              "query": []
+            },
+            "description": "Start All"
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/workers/stop-all",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/workers/stop-all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "workers",
+                "stop-all"
+              ],
+              "query": []
+            },
+            "description": "Stop All"
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/workers/{session_name}/log",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/workers/{{session_name}}/log",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "workers",
+                "{{session_name}}",
+                "log"
+              ],
+              "query": [
+                {
+                  "key": "offset",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "New log output since `offset`, for tailing a worker while it runs.\n\nOmit `offset` for the last few hundred lines, then send back the `offset` each response\ncarries. Reading only what has arrived since makes a poll cost the new output rather than\nthe size of the log, which after a few hours is over a megabyte per worker.\n\n`int | None`, not `int`: an explicit null has to mean \"start from the tail\". Declared as a\nbare `int` it would be a required parameter that rejects one.\n\nThe three flags are not interchangeable and a client has to show them differently.\n`rotated` means the worker restarted and this is a new file, so what came before is gone.\n`skipped` means more arrived than one response may carry and a gap was jumped. `missing`\nmeans the worker has never run here, which is not the same as having run and said nothing."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/workers/{session_name}/start",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/workers/{{session_name}}/start",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "workers",
+                "{{session_name}}",
+                "start"
+              ],
+              "query": []
+            },
+            "description": "Start one crawler worker.\n\nTracked by pidfile in `run/`, so a worker started here is visible to the console and to\nevery other reader exactly as one started from the Control Center is.\n\nA worker reads config **once at startup**, so a tuning change needs the worker restarted\nbefore it applies.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/workers/{session_name}/stop",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/workers/{{session_name}}/stop",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "workers",
+                "{{session_name}}",
+                "stop"
+              ],
+              "query": []
+            },
+            "description": "Stop Worker"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "research",
+      "item": [
+        {
+          "name": "GET /api/research/labelling/assignments",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/research/labelling/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "research",
+                "labelling",
+                "assignments"
+              ],
+              "query": []
+            },
+            "description": "Who holds how many channels, and how far each of them has got."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/research/labelling/cohort",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/research/labelling/cohort",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "research",
+                "labelling",
+                "cohort"
+              ],
+              "query": []
+            },
+            "description": "Draw the sample. Admin-only, and refuses to redraw over existing labels.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/research/labelling/next",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/research/labelling/next",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "research",
+                "labelling",
+                "next"
+              ],
+              "query": [
+                {
+                  "key": "protocol",
+                  "value": "progressive",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "The next channel to judge, opened at the first rung, with no machine verdict on it.\n\nEvery analyst walks the same cohort in the same order. There is no queue to split and\nnothing is handed out exclusively: the study wants each of them to judge every channel."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/research/labelling/posts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/research/labelling/posts?channel_id=1&rung=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "research",
+                "labelling",
+                "posts"
+              ],
+              "query": [
+                {
+                  "key": "channel_id",
+                  "value": "1",
+                  "disabled": false,
+                  "description": ""
+                },
+                {
+                  "key": "rung",
+                  "value": "1",
+                  "disabled": false,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "More of one channel, to the next rung — the reader asked to see further.\n\nDeliberately not a re-serve of the card: stepping up must not be able to change which\nchannel is on screen."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/research/labelling/progress",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/research/labelling/progress",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "research",
+                "labelling",
+                "progress"
+              ],
+              "query": []
+            },
+            "description": "Cohort size, how many are judged, each labeller's tally, the disagreement count — and\nthe criterion every labeller is answering against.\n\n**The criterion is served from `domain/policy/labelling`, never written into the page.**\nSeveral people answer this question independently, and a screen carrying its own copy of\nthe wording is a second definition of the study's central variable. The first pass over\nthis cohort was made against an unwritten criterion and produced 46 labels that contradict\nthe one now stated; that is the failure this indirection exists to prevent repeating."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/research/labelling/review",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/research/labelling/review",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "research",
+                "labelling",
+                "review"
+              ],
+              "query": [
+                {
+                  "key": "after",
+                  "value": "-1",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "A channel this analyst already judged, so they can change their mind about it.\n\n`after` is a cohort position, walked forwards by the client. A cursor rather than a page\nnumber because the set being walked is the caller's own labels, which they are editing as\nthey go."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/research/labelling/undo",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/research/labelling/undo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "research",
+                "labelling",
+                "undo"
+              ],
+              "query": []
+            },
+            "description": "Take back this analyst's most recent verdict. Only ever their own."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/research/labelling/verdict",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/research/labelling/verdict",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "research",
+                "labelling",
+                "verdict"
+              ],
+              "query": []
+            },
+            "description": "Store a verdict and release the claim. A second press on the same channel corrects it.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"channel_id\": 1,\n  \"verdict\": \"changeme\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "administration",
+      "item": [
+        {
+          "name": "GET /api/analysts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/analysts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "analysts"
+              ],
+              "query": []
+            },
+            "description": "Listing"
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/analysts",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/analysts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "analysts"
+              ],
+              "query": []
+            },
+            "description": "Create an account and return its temporary password.\n\n**Shown once and never stored in readable form.** The holder must replace it before they\nget a session at all -- `/api/auth/login` refuses a temporary password rather than issuing\na token that never has to change it.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"changeme\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/analysts/{analyst_id}/active",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/analysts/{{analyst_id}}/active",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "analysts",
+                "{{analyst_id}}",
+                "active"
+              ],
+              "query": []
+            },
+            "description": "Activate or deactivate an account.\n\nDeactivating also ends every session the analyst holds. Without that the account is\ndisabled and the person stays signed in, which is the gap `restore_session`'s re-read\nexists to close from the other side.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_active\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/analysts/{analyst_id}/password-reset",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/analysts/{{analyst_id}}/password-reset",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "analysts",
+                "{{analyst_id}}",
+                "password-reset"
+              ],
+              "query": []
+            },
+            "description": "Issue a new temporary password. Returned once; the audit row records that it happened."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/analysts/{analyst_id}/role",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/analysts/{{analyst_id}}/role",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "analysts",
+                "{{analyst_id}}",
+                "role"
+              ],
+              "query": []
+            },
+            "description": "Set Role",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"changeme\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/analysts/{analyst_id}/sessions/revoke",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/analysts/{{analyst_id}}/sessions/revoke",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "analysts",
+                "{{analyst_id}}",
+                "sessions",
+                "revoke"
+              ],
+              "query": []
+            },
+            "description": "Sign an analyst out everywhere."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/analysts/{analyst_id}/unlock",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/analysts/{{analyst_id}}/unlock",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "analysts",
+                "{{analyst_id}}",
+                "unlock"
+              ],
+              "query": []
+            },
+            "description": "Clear a lockout after too many failed sign-ins."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/services",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/services",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "services"
+              ],
+              "query": []
+            },
+            "description": "Every credential ever issued, including revoked ones. No token material."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/services",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/services",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "services"
+              ],
+              "query": []
+            },
+            "description": "Issue a credential. **The token is returned once and never stored.**\n\nIt is deliberately absent from the audit entry -- the same rule that keeps login codes,\n2FA passwords and `api_hash` out of every other one. What is recorded is that a credential\nwas issued, to what name, and when it expires.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"complaint-tracker\",\n  \"description\": \"The complaint-tracking tool.\",\n  \"lifetime_days\": 365\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/services/{name}/revoke",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/services/{{name}}/revoke",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "services",
+                "{{name}}",
+                "revoke"
+              ],
+              "query": []
+            },
+            "description": "Revoke Service",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

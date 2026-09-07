@@ -1,0 +1,22 @@
+telethon>=1.44,<2
+networkx>=3.2
+streamlit>=1.60          # st.navigation / st.Page — role-based page lists need these
+pyvis>=0.3.2
+psycopg2-binary>=2.9     # was missing: db_pg imports psycopg2
+python-dotenv>=1.0       # was missing: config imports dotenv
+python-docx>=1.1         # the Word report. PDF needs Chrome; this needs nothing but Python
+
+# Found missing on 2026-08-10 by comparing every third-party import in production code
+# against this file. All five were installed in `.venv` by hand, so nothing failed here and
+# nothing would fail until somebody built the environment from this file.
+# tests/test_requirements.py now holds the comparison in place.
+pillow>=10.0             # report thumbnails: reports.py and investigation.py import PIL
+requests>=2.31           # link_check.py probes a website. ocr_client declares its own copy.
+urllib3>=2.0             # link_check.py disables the warning for a self-signed certificate
+starlette>=0.37          # the OCR pull API
+uvicorn>=0.29            # serves that API. See deploy/telegram-crawler-ocr-api.service.
+fastapi>=0.115          # the API sister projects call. Runs on the starlette/uvicorn
+                        # already here for the OCR pull API.
+pydantic>=2.0           # request bodies on the API. Arrives with fastapi anyway, and is
+                        # declared because `api/app.py` imports it by name -- a dependency
+                        # reached through somebody else's is one a minor release can take away.

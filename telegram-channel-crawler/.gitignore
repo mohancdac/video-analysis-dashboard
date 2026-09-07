@@ -1,0 +1,132 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual Environments
+.venv/
+venv/
+env/
+ENV/
+
+# Environment Variables & Credentials (Do NOT commit keys/passwords)
+.env
+.env.local
+.env.*
+
+# Telegram Session Files
+*.session
+*.session-journal
+
+# Control Center runtime state (operator-specific, may contain phone numbers)
+accounts.json
+runtime_overrides.json
+active_run.txt
+# The OCR client builds this beside itself on first run. Anchored with a leading slash:
+# a bare name would match at every depth, which is how `media/` once hid 300 tracked lines.
+/.ocr-venv/
+
+/run/
+crawler_worker*.pid
+crawler_worker*.log
+
+# Local SQLite / Databases
+crawler.db
+crawler.db-*
+*.sqlite
+*.sqlite3
+*.db
+
+# ClickHouse Server Executable, Runtime Files & Data Directories
+clickhouse
+clickhousectl
+uuid
+status
+/data/
+/metadata/
+/store/
+/cores/
+/preprocessed_configs/
+/user_files/
+
+# Generated Crawl Outputs, Graphs & Exports
+/outputs/
+output_folder*/
+graph_canvas.html
+graph.graphml
+nodes.csv
+edges.csv
+
+# IDE & OS System Files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Claude Code (local agent config & state)
+.claude/
+CLAUDE.local.md
+
+# Downloaded channel media. Content-addressed blobs — evidence, often large, and in a
+# law-enforcement context not something to push to a remote by accident. The directory is
+# meant to move to a NAS wholesale; nothing records a path, only the content hash.
+#
+# ANCHORED with a leading slash, and it has to stay that way. A bare `media/` matches a
+# directory of that name at ANY depth, so it also silently excluded
+# `crawler/adapters/persistence/postgres/media/` — the OCR queue adapter and the `media`
+# schema DDL, 300 lines that `deps.py` and `ocr_api.py` both import. They were untracked for
+# as long as the rule was unanchored, and nothing said so: the working tree runs fine, and
+# only a fresh clone would have failed. Everything above this line that names a *top-level*
+# directory wants the same leading slash for the same reason.
+/media/
+lib/notes.txt
+
+# Case material dropped in by hand, and anything derived from it. Complaint spreadsheets
+# carry reference numbers and the targets of live investigations; a seed list extracted from
+# one is the same material rearranged. Neither is code, and a repo is the wrong place for
+# either — `git add -A` swept the first one into a commit once already.
+new_seeds.txt
+*complaint*.csv
+*complaint*.xlsx
+
+# The seed *files*. `crawl.seeds` replaced them: a text file cannot record who added a line,
+# when, whether it ever resolved, or what became of it, and `seeds_<run>.txt` silently
+# shadowed the shared copy so two runs could be seeded from different lists with nothing to
+# say so. Both files were already imported -- `crawl.seeds` holds their contents with
+# `first_added_by = 'seeds.txt'` -- and `seeds_freshrun.txt` names a run whose schema was
+# dropped in the merge. Untracked 2026-08-10, left on disk. They are lists of live targets,
+# which is the same material as the complaint spreadsheet above.
+seeds.txt
+seeds_*.txt
+
+ocr_client/crawler-console.crt
+
+ocr_client/ocr-desktop\@.service
+
+deploy/cert/crawler-console.crt
+
+# Anchored, like every other top-level rule here. A bare name matches that name at *every*
+# depth -- the mistake that hid `crawler/adapters/persistence/postgres/media/` for weeks.
+# These three are empty stray files at the root, not directories worth excluding at depth.
+/low-lying
+/have
+/export
+
+# Postgres dumps taken before a migration. 775 MB on 2026-08-21, and untracked rather than
+# ignored, so `git add -A` would have committed it.
+/migration-backup-*/
+
+# The React console. Anchored, like every other rule here — a bare directory name matches at
+# every depth, which is how `media/` once excluded an adapter package nobody noticed was
+# untracked until a README would not stage.
+/web/node_modules/
+/web/dist/
+/web/.vite/
+/web/tsconfig.tsbuildinfo
+
+# The IDE workspace file. Per-machine paths and editor settings, not project code.
+/telegram-channel-crawler.code-workspace

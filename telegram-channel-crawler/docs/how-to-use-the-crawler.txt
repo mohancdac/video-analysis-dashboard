@@ -1,0 +1,359 @@
+================================================================================
+HOW TO USE THE TELEGRAM CRAWLER
+A guide for admins. It also explains what analysts see, because you will be
+the one answering their questions.
+================================================================================
+
+
+WHAT THIS THING IS
+------------------
+
+It is a crawler and a scraper for Telegram, plus a console to read what it
+found.
+
+You give it a channel to start from. It reads that channel's recent messages.
+While reading, it picks out every other channel that gets mentioned, linked or
+forwarded. It scores the channel for how likely it is to be India-facing
+illegal gambling or betting. If the score is high enough, it goes and reads the
+channels that one pointed at. Then it does the same again from there.
+
+So it spreads outward from what you give it, and it only spreads through
+channels that look like gambling. A clean channel is still saved and still
+searchable, it just does not become a road to more channels.
+
+While it reads, it also pulls out the useful bits from every message. Websites,
+URLs, crypto wallets, UPI ids, phone numbers, email addresses, and the images
+and files that were attached. All of that gets stored so you can search it
+later.
+
+Two things worth knowing up front.
+
+The output is evidence. Analysts write reports from it and those reports get
+handed to other people. So the system tries hard never to show a confident
+answer it cannot back up. If nobody has checked something, it says "not
+checked" rather than guessing.
+
+It is slow on purpose. Telegram bans accounts that ask too many questions too
+fast. Every account has an hourly limit and the crawler stays under it. You
+cannot make it go faster by turning a number up. More accounts is the answer,
+not bigger limits.
+
+
+HOW YOU GET IN
+--------------
+
+Open the console in a browser and sign in with your username and password.
+
+An admin creates the account and gives you a temporary password. The first time
+you sign in it makes you pick a new one. If you forget it, an admin resets it
+and you go through that again.
+
+You stay signed in if you refresh the page. Closing the browser is fine too.
+
+
+THE TWO KINDS OF ACCOUNT
+------------------------
+
+ANALYST
+  Reads the data and investigates. Can look at every channel, search for
+  anything, ask for a channel to be fetched, override a risk score, and produce
+  a report. Sees five pages.
+
+ADMIN
+  Everything an analyst can do, plus running the machine. Starts and stops the
+  crawler, manages Telegram accounts, adds seeds, creates analyst accounts,
+  changes the tuning. Sees all eight pages.
+
+The three pages an analyst does not see are Seeds, Analysts and Control Center.
+
+An analyst is not blocked by hiding the page. Every action is checked again on
+the server when it is asked for. So there is no way around it by typing a URL.
+
+Everything an admin does is written to an audit log with the username and the
+time. That includes things that were refused.
+
+
+THE PAGES
+=========
+
+DASHBOARD   (analyst and admin)
+------------------------------
+
+This is the overview of everything collected so far.
+
+At the top are the counts. How many channels are known, how many are high risk,
+how many nobody has assessed yet, and how many references have been found.
+
+Under that the channels are split into tabs by risk.
+
+  High risk        scored 60 and above
+  Medium risk      scored 30 to 59
+  Low risk         scored under 30
+  Unassessed       nobody could score it, usually because it posted only images
+  Already banned   Telegram has restricted it
+
+"Unassessed" and "Low risk" are kept apart on purpose. Low risk means we looked
+and found nothing. Unassessed means we could not look properly. Those are very
+different and mixing them would be a false all clear.
+
+"Already banned" is not a risk level. A banned channel keeps whatever score it
+had. Being banned is an outcome, not evidence of how bad it was.
+
+There is also a network graph, a watchlist of channels named as backups, and
+the indicators found across everything. You can export the channel list as a
+CSV from here.
+
+
+INVESTIGATION   (analyst and admin)
+-----------------------------------
+
+This is where you work one channel properly. Search for it by handle, id or
+title, then read it.
+
+Five tabs.
+
+  Why it was flagged   the score, and the actual evidence behind it. It shows
+                       which words matched and which domains were seen. If you
+                       disagree, you can override the score here. You must type
+                       a reason. Your name and the classifier's original score
+                       are both kept, so anyone reading later sees both.
+
+  Network              the channels this one points at, and who points back.
+                       There is also a local cluster graph showing its
+                       immediate neighbourhood.
+
+  Websites             every site the channel linked to. You can check whether
+                       a site is still up from here.
+
+                       You can also take a domain out of the website lists for
+                       everyone, see the full list of what has been taken out,
+                       and put one back. It never changes any risk score. The
+                       data stays and keeps counting; it just stops cluttering
+                       the lists.
+
+  Attachments          the images and files it posted, including any text read
+                       out of the images.
+
+  Messages             the posts themselves.
+
+From this page you can also produce a report as a PDF or a Word file and check
+whether the channel is still up.
+
+"Read it again" takes you to the Fetch page with the channel already filled in.
+It does not start anything by itself. Reading a channel spends an account's
+hourly budget, so how much to read is still yours to choose on that page.
+
+
+REVERSE LOOKUP   (analyst and admin)
+------------------------------------
+
+Search for one thing and find every channel connected to it.
+
+Paste in a website, a URL, a phone number, an email, a crypto wallet, a UPI id,
+a Telegram handle or an invite link. You can also upload an image or an APK and
+it will look for that exact file.
+
+It searches every kind at once, so you do not have to say what you pasted.
+
+Results are grouped by what kind of thing matched, and each result carries its
+own list of channels. It tells you whether a match was exact or only a partial
+match, which matters if you are going to quote it in a report.
+
+If a section is empty it tells you why it is empty. "No wallet match out of
+10,799 collected" means we looked. "No APK match out of 0 collected" means we
+have not collected any, so the miss tells you nothing.
+
+You can produce a report of the search from here, and it includes the empty
+sections. A search that found nothing in seven places is a finding too.
+
+
+FETCH   (analyst and admin)
+---------------------------
+
+Ask for a channel to be read.
+
+Type a handle, a t.me link or an invite. You can say how much to read: a
+number of messages or the whole history, newest first or oldest first, between
+two dates, only messages containing a word, or only pictures or only files.
+You can also turn off downloading the attachments, which makes it much faster.
+
+Pick which crawler account should do it. The page shows you each account's
+remaining budget and whether it can already read that channel. That matters,
+because an access key is issued per account. An account that has never seen a
+channel cannot read it until it resolves it first.
+
+Once it starts you can watch the progress on the page and stop it early.
+
+One thing to warn analysts about. If you narrow the fetch, for example only
+pictures or only messages containing one word, the channel is NOT re-scored
+afterwards. That is deliberate. Scoring a channel on forty pictures would
+replace a verdict drawn from its whole history, and the channel would look
+safer the more carefully somebody looked at it.
+
+
+API   (analyst and admin)
+-------------------------
+
+Documentation for the API, for other projects that want to pull data out.
+
+It lists every endpoint, what it takes, what it gives back, and a request you
+can copy and paste. The important column is who is allowed to call it. Another
+project's token can read the corpus but cannot start a crawl or write anything.
+
+It is generated from the running code, so it cannot go out of date.
+
+
+SEEDS   (admin only)
+--------------------
+
+The permanent record of every channel anybody has nominated as a starting
+point.
+
+Add a handle, a t.me link or an invite, with an optional note. It goes into the
+queue and the crawl starts from there.
+
+This is separate from the queue on purpose. The queue says what is being worked
+on right now. Seeds says who asked for something, when, how many times, and
+what came of it. It survives the channel being banned and the dataset being
+reset, which is exactly when you would want the history.
+
+If two analysts nominate the same channel independently, that is worth knowing.
+The page tells you.
+
+
+ANALYSTS   (admin only)
+-----------------------
+
+Accounts.
+
+Create one, pick analyst or admin, and hand over the temporary password it
+shows you. It is shown once and is not recoverable, so copy it there and then.
+
+You can also deactivate an account, reset a password, unlock one that got
+locked out from too many wrong passwords, change a role, and end all of
+somebody's sessions.
+
+Deactivating an account also ends its sessions. Without that the account would
+be disabled while the person stayed signed in.
+
+This page also issues tokens for other projects that want to use the API.
+
+
+CONTROL CENTER   (admin only)
+-----------------------------
+
+Running the machine. Five tabs.
+
+  Overview            what the crawl is doing right now.
+
+  Workers & accounts  the Telegram accounts and their crawler processes.
+
+                      Add a new number here and log it in. Telegram sends the
+                      code to the number itself, in the Telegram app, not by
+                      SMS. Give each number its own API ID and hash from
+                      my.telegram.org. If you leave them blank they all share
+                      the ones in .env, and a flag against that one app takes
+                      every account down together.
+
+                      An account that says "logged out" is signed back in from
+                      the same place. So is one the database knows about but
+                      that has no session file on this machine.
+
+                      Start and stop the crawler processes, set each account's
+                      hourly limit, and watch a live log per account.
+
+                      "Remove from this list" takes an account off the list
+                      and stops any worker claiming for it.
+
+                      Nothing is deleted. The session file stays, and so does
+                      everything the account has read, including its access
+                      keys, which for most of the channels it has seen are the
+                      only way anybody can reach them. That is why removing
+                      hides rather than deletes.
+
+                      Sign the same account in again and it comes straight
+                      back, with all of it. "Show removed" finds it in the
+                      meantime, and "Put it back" is there too.
+
+                      A worker already running keeps going until it is stopped
+                      or restarted.
+
+                      Two numbers are shown per account and the difference is
+                      the point. A worker reads its limit once when it starts.
+                      If you change the limit, it applies to the next start,
+                      not to the one running now. The page says when those two
+                      disagree.
+
+  Queue               the work waiting to be done. Cancel a job, hand a stuck
+                      one back, move a job to a different account, retry
+                      everything that failed, or clear the pending queue.
+
+  OCR                 reading text out of the images that were collected.
+
+                      You can start readers on the server itself, and choose
+                      how many. It suggests a number based on how busy the
+                      machine is and holds some back for the crawl. You can go
+                      above that if you want to, it just tells you what you are
+                      giving up.
+
+                      A web page cannot start anything on your own laptop. If
+                      you want another machine reading images, register it here
+                      and run the client on that machine.
+
+                      There is also a button to apply the image text to the
+                      channel scores. This matters more than it sounds. Some
+                      channels post everything as pictures with no caption, so
+                      they score almost zero until the images are read and
+                      folded in. We have seen channels go from "Low Risk /
+                      Clean" straight to "High Risk (Gambling)" from their
+                      images alone.
+
+  Tuning              the crawl settings. Limits, delays, how deep to read,
+                      how strict to be about what it follows.
+
+                      Changes apply to workers started afterwards, not to ones
+                      already running. Restart them to apply.
+
+
+THINGS THAT CONFUSE PEOPLE
+==========================
+
+"The channel says not checked, is it up or not?"
+  Nobody has checked. Reading a channel's messages does not tell you whether it
+  is still up, because a restricted channel just returns nothing. Press the
+  check button on the Investigation page if you need to know.
+
+"I set the score to high risk but the dashboard still shows it low."
+  It should not. If it does, tell someone. Your override is meant to be used
+  everywhere, including for deciding whether to crawl what that channel points
+  at.
+
+"I asked for a fetch and nothing happened."
+  Check which account you pinned it to. If that account is at its hourly limit,
+  or has never seen that channel, it will sit and wait and nothing will say so.
+  The Fetch page shows you both of those before you pick.
+
+"Why is it so slow?"
+  The hourly limits. They exist so the accounts do not get banned. It is not a
+  hardware problem and turning the numbers up makes it worse, not faster.
+
+"Can I get the images later?"
+  No. Telegram file links expire. If the fetch did not download them at the
+  time, the only way to get them is to read the messages again.
+
+
+IF SOMETHING BREAKS
+===================
+
+Look at the worker log first. Control Center, Workers & accounts, open the log
+on the account that is misbehaving. It updates live.
+
+A worker that says "logged out" needs the Telegram account signed in again.
+Control Center, Workers & accounts, "Log in" on that account.
+
+A job stuck in the queue can be handed back or cancelled from the Queue tab.
+
+If the console itself is down, it is a service on the server and someone with
+access to that machine has to restart it.
+
+================================================================================

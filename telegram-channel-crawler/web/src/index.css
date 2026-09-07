@@ -1,0 +1,39 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /* The graph paints on a canvas, which Tailwind classes cannot reach. These re-export the
+     tokens through `theme()` so vis-network reads the same palette as everything else —
+     writing the hexes again here would be the second definition the config exists to stop. */
+  :root {
+    --graph-page:   theme('colors.graph.page');
+    --graph-card:   theme('colors.graph.node');
+    --graph-line:   theme('colors.graph.edge');
+    --graph-ink:    theme('colors.graph.label');
+    --graph-high:   theme('colors.graph.high');
+    --graph-medium: theme('colors.graph.medium');
+    --graph-low:    theme('colors.graph.low');
+    --graph-none:   theme('colors.graph.none');
+    --graph-bot:    theme('colors.graph.bot');
+    --graph-focus:  theme('colors.graph.focus');
+  }
+  html { color-scheme: dark; }
+  body {
+    @apply bg-surface-page text-ink-body font-sans;
+    font-size: 13px;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Chrome and Safari paint autofilled inputs a hard blue-white that ignores every colour
+     below. There is no property to turn that off; a long inset shadow is the only way to
+     repaint the well, and -webkit-text-fill-color the only way to reach the text. */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus {
+    -webkit-text-fill-color: theme('colors.ink.head');
+    -webkit-box-shadow: 0 0 0 1000px theme('colors.surface.page') inset;
+    caret-color: theme('colors.ink.head');
+    transition: background-color 9999s ease-in-out 0s;
+  }
+  ::selection { background: theme('colors.accent.line'); color: theme('colors.ink.head'); }
+}

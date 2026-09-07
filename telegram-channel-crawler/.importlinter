@@ -1,0 +1,152 @@
+# Architectural contracts, enforced by import-linter (`lint-imports`).
+#
+# Python has no equivalent of separate SPM modules or frameworks, so nothing in the
+# language stops a domain module importing psycopg2. These contracts are the substitute
+# for that compiler check. A failure here means the layering is wrong, not the contract.
+#
+# Run:  lint-imports          (or: .venv/bin/lint-imports)
+
+[importlinter]
+root_packages =
+    crawler
+    ocr_client
+include_external_packages = True
+
+
+# ---------------------------------------------------------------- the dependency rule
+[importlinter:contract:layers]
+name = Layers point inward
+type = layers
+layers =
+    crawler.presentation
+    crawler.adapters
+    crawler.application
+    crawler.domain
+# presentation sits above adapters rather than beside it: Streamlit reruns the whole
+# script on every interaction, so constructing every read model up front in a
+# composition root and threading it down costs more than it protects. Views may reach
+# a query service directly; nothing in adapters may reach back up into a view.
+
+
+# ---------------------------------------------------------------- domain purity
+[importlinter:contract:domain-pure]
+name = Domain depends on nothing but the standard library
+type = forbidden
+source_modules =
+    crawler.domain
+forbidden_modules =
+    crawler.adapters
+    crawler.application
+    crawler.presentation
+    psycopg2
+    telethon
+    streamlit
+    requests
+    clickhouse_connect
+    networkx
+    pyvis
+    dotenv
+
+
+# ---------------------------------------------------------------- application purity
+[importlinter:contract:application-has-no-io]
+name = Use cases do no I/O of their own
+type = forbidden
+source_modules =
+    crawler.application
+forbidden_modules =
+    psycopg2
+    telethon
+    streamlit
+    requests
+    clickhouse_connect
+# A use case receives repositories and clients; it never opens a connection. This is
+# what keeps use-case tests fast and keeps a run/schema from being picked up ambiently
+# instead of being passed in.
+
+
+# ---------------------------------------------------------------- the migration ratchet
+[importlinter:contract:core-does-not-use-legacy-modules]
+name = Core must not reach back into the flat legacy modules
+type = forbidden
+source_modules =
+    crawler.domain
+    crawler.application
+forbidden_modules =
+    db_pg
+    db_ch
+    config
+    worker
+    app
+    account_manager
+    process_manager
+    rescore_channels
+    detect_backups
+    export_graph
+# The flat modules stay authoritative until their contents move into `crawler`. Adapters
+# and presentation may still use them during the migration; domain and application may
+# not, so the core cannot inherit the old coupling. `config` is on this list on purpose:
+# it rewrites its own module globals from runtime_overrides.json, which makes it shared
+# mutable state — settings reach a use case as arguments instead.
+#
+# `extractors`, `ui_common` and `link_check` were on this list and have been removed: they
+# are no longer flat legacy modules to be kept out of the core, they are now
+# crawler.domain.extraction.extractors, crawler.presentation.streamlit.evidence and
+# crawler.adapters.link_check — part of the core. The contracts above cover them from here.
+
+
+[importlinter:contract:ocr-client-ships-alone]
+name = The OCR desktop client ships on its own
+type = forbidden
+source_modules =
+    ocr_client
+forbidden_modules =
+    crawler
+    db_pg
+    db_ch
+    config
+    worker
+    app
+    account_manager
+    process_manager
+    psycopg2
+    streamlit
+# The client is a zip copied onto a machine somebody else administers. It must stay runnable
+# with `requests` and the standard library and nothing else — one accidental `import config`
+# for a constant would make the artifact undeliverable, and the failure would only show up on
+# the desktop rather than here. Postgres and Streamlit are named explicitly because they are
+# the two most tempting things to reach for and the two heaviest to install.
+
+
+# ---------------------------------------------------------------- the view ratchet
+[importlinter:contract:views-hold-no-data-access]
+name = A view reads through a query service, never the database
+type = forbidden
+source_modules =
+    crawler.presentation.streamlit.views
+forbidden_modules =
+    db_pg
+    psycopg2
+    crawler.adapters.persistence
+allow_indirect_imports = True
+# The narrower half of the layers contract above. Presentation as a whole may reach
+# adapters -- `deps.py` is the composition root and must -- but a *view* may not. A query
+# written inside a page is a query no other caller can ever have: not an API endpoint,
+# not a script, not the front end that replaces this one. It also cannot be tested
+# without a database, which is why 61 of them have no test at all.
+#
+# **Written as a ratchet, and the ratchet has run out.** It started with ten forgiven
+# imports across three views -- 61 raw queries between them -- listed in an
+# `ignore_imports` worklist so the contract stayed GREEN while the debt was visible and a
+# *new* violation still broke the build. All three views are done, so the worklist is
+# gone and this is now a plain rule: no view opens a cursor.
+#
+# `deps.py`, `login.py`, `api/ocr_api.py` and `cli/bootstrap_admin.py` are deliberately
+# outside the source module: each is an entry point that assembles repositories, which is
+# the job this contract pushes work towards rather than away from.
+#
+# `allow_indirect_imports` is the design, not a relaxation. Without it every view that
+# imports `deps` is reported, because `deps` imports fourteen repositories -- so the
+# correct path and the wrong one produce identical failures and the report is unreadable.
+# Direct only: a view may not name a repository, `db_pg` or `psycopg2` itself. Reaching
+# one through the composition root is the architecture.

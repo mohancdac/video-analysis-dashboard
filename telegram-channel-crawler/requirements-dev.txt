@@ -1,0 +1,6 @@
+-r requirements.txt
+
+pytest>=8.0
+import-linter>=2.0      # enforces the layer contracts in .importlinter
+pyflakes>=3.0           # undefined names only — see tests/test_no_undefined_names.py
+httpx2>=2.12            # starlette.testclient — exercises the API without a server

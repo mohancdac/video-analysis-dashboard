@@ -1,0 +1,16 @@
+{
+  "artboards": [
+    { "file": "Main.dc.html",       "x": 0,    "y": 0,    "w": 1000, "h": 740, "title": "Login" },
+    { "file": "Tokens.dc.html",     "x": 1100, "y": 0,    "w": 900,  "h": 1180 },
+    { "file": "Progress.dc.html",   "x": 2100, "y": 0,    "w": 940,  "h": 1180 },
+    { "file": "Components.dc.html", "x": 0,    "y": 880,  "w": 1000, "h": 1500 },
+    { "file": "Evidence.dc.html",   "x": 1100, "y": 1300, "w": 900,  "h": 1080 }
+  ],
+  "annotations": [
+    { "id": "start-here", "x": 0, "y": -150, "w": 460,
+      "text": "Start here — the login screen.\nUse the State chip above the artboard to step through every message the API can answer with." },
+    { "id": "rules", "x": 1100, "y": 1180, "w": 460,
+      "text": "These three carry rules, not just styling. Simplifying any of them loses a finding — the reasons are written on the artboard." }
+  ],
+  "launch": { "view": "canvas" }
+}

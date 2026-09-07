@@ -1,0 +1,83 @@
+"""DDL for the `complaints` schema: complaints filed from outside, and the channels they name.
+
+**Why this is global rather than part of the dataset.** A complaint is a statement from outside
+about the world -- somebody filed it, naming these channels, on this date. That does not stop
+being true when `reset_run` empties `public`, and reconstructing "which channels did complaint
+4417 name" from live data fails exactly when it matters most: after a named channel has been
+banned and has dropped out of the corpus. Same argument as `crawl.seeds`.
+
+**There is deliberately no `state` column.** A target's state is derived on read from the queue
+and the channel row -- see `domain/policy/complaints.state_for`. Storing it would be a second
+copy of a fact those tables already hold, and it would go stale the moment a worker finished
+something, with nothing to say so. `rejected_reason` is the one exception, and it is not the
+same kind of thing: it records a decision taken at intake that nothing downstream can
+reconstruct, because a rejected target was never queued and left no trace anywhere else.
+
+Additive only, same as `crawl/schema.py`, `media/schema.py`, `intel/schema.py` and
+`research/schema.py`.
+"""
+
+DDL = """
+CREATE SCHEMA IF NOT EXISTS complaints;
+
+CREATE TABLE IF NOT EXISTS complaints.cases (
+    -- THEIR number, a plain positive integer assigned by the complaint-tracking tool. We do
+    -- not invent a format and do not validate one we made up; the only rule is that it is a
+    -- number and it is theirs.
+    complaint_number  BIGINT PRIMARY KEY CHECK (complaint_number > 0),
+
+    -- `svc:<name>`, taken from the bearer token and never from a field in the body. A caller
+    -- that names itself is a caller that can name somebody else.
+    filed_by          TEXT NOT NULL,
+
+    received_at       TIMESTAMP NOT NULL DEFAULT NOW(),
+
+    -- A complaint grows: more channels arrive against the same number as the filing officer
+    -- learns more. That is the normal way this is used, not an error, so the re-filing is
+    -- counted rather than refused -- the same reading `crawl.seeds.times_submitted` takes.
+    last_added_at     TIMESTAMP NOT NULL DEFAULT NOW(),
+    submissions       INT NOT NULL DEFAULT 1,
+
+    note              TEXT
+);
+
+CREATE TABLE IF NOT EXISTS complaints.targets (
+    complaint_number  BIGINT NOT NULL
+        REFERENCES complaints.cases (complaint_number) ON DELETE CASCADE,
+
+    -- Exactly what they sent, before normalisation. An identifier we normalised wrongly is
+    -- unrecoverable without it, and their tool will quote its own string back at us when it
+    -- asks what became of a channel.
+    raw_text          TEXT NOT NULL,
+
+    kind              TEXT,      -- PUBLIC_USERNAME | PRIVATE_INVITE | CHANNEL_ID
+    identifier        TEXT,      -- normalised; NULL when parse_target refused it
+    channel_id        BIGINT,    -- written when the resolve lands
+
+    -- Set only at intake, and only for a target we could not parse. Everything else about a
+    -- target's fate is derived; this is the one outcome that leaves no trace elsewhere,
+    -- because a rejected target was never queued.
+    rejected_reason   TEXT,
+
+    added_at          TIMESTAMP NOT NULL DEFAULT NOW(),
+
+    -- One row per named target per complaint, so re-filing is idempotent and a channel named
+    -- twice in one complaint is one row.
+    PRIMARY KEY (complaint_number, raw_text)
+);
+
+-- "Which complaints name this channel" -- asked by the console when an analyst opens a case
+-- file, and by the report route to check that a complaint may see a channel at all.
+CREATE INDEX IF NOT EXISTS complaints_targets_channel_idx
+    ON complaints.targets (channel_id) WHERE channel_id IS NOT NULL;
+
+-- "What is still outstanding" -- the console's work queue reads by complaint.
+CREATE INDEX IF NOT EXISTS complaints_targets_case_idx
+    ON complaints.targets (complaint_number);
+"""
+
+
+def ensure_schema(conn):
+    """Create the complaints schema and its two tables if they are not already there."""
+    with conn.cursor() as cur:
+        cur.execute(DDL)

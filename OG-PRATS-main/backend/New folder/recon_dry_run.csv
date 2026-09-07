@@ -1,0 +1,514 @@
+﻿timestamp,category,complaint_number,value,detail
+2026-08-18T03:35:37.602248+00:00,missing_complaint,1-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,10-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,100-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,101-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,11-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,12-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,13-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,14-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,15-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,16-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,165-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,17-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,170-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,171-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,172-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,173-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,176-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,177-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,178-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,18-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,19-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,2-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,20-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,21-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,22-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,23-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,24-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,25-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,26-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,27-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,28-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,29-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,3-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,30-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,31-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,32-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,33-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,34-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,36-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,37-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,38-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,39-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,4-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,40-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,41-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,42-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,43-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,44-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,45-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,46-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,47-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,48-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,49-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,5-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,50-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,51-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,53-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,54-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,55-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,56-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,58-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,59-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,6-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,61-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,63-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,64-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,65-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,66-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,67-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,68-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,69-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,7-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,70-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,71-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,72-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,73-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,74-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,75-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,76-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,77-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,78-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,79-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,8-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,80-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,81-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,82-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,83-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,84-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,85-2027,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,86-2028,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,87-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,88-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,89-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,9-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,90-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,91-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,92-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,93-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,94-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,95-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,96-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,97-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,98-2026,,
+2026-08-18T03:35:37.602248+00:00,missing_complaint,99-2026,,
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,3-2026,Ajmera Lakeside Paradise,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,4-2026,dafaxbets,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,7-2026,ODDSPLAY,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,11-2026,Vone Chingari,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,13-2026,Kalshi,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,15-2026,https://t.me/daddy_predictss,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,16-2026,@ok_win_diu_tashan_tc_lottery_7,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,16-2026,@tc_lottery_66_CHICKENROAD,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,16-2026,@colour_prediction_okwin,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,16-2026,@sikkim_game_prediction_vip,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,16-2026,@sikkim_Bdg_win,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,16-2026,@Tc_82_Big_Mumbai_7_Bg678,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,16-2026,@avitor_lottery_in777,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,16-2026,@govt_sarkari_jobs_update_quiz_gk,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,16-2026,@BdgWin_Vip_Prediction_Daman_Hack,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,16-2026,@raja_game_51game,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,16-2026,@colour_trading_crypto_treding,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,16-2026,https://t.me/+ZaYdP_uiyT1iMzE1,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,16-2026,https://t.me/+TX_XYCr1DEBkM2Jl,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,21-2026,https://mail.mgovcloud.in/zm/reUrlCheck.do?url=https%3A%2F%2Ft.me%2FREDDYAANA_RADDY&uvd=080112e9015ca3ac25376b168e96917b1b00008830465a3d147562836cb0bdd31de30f192b47d3a2943fce06b6b6d0cec278e05032baafdaaef65930603424f,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,21-2026,https://t.me/+N3lhH0mv5Z4zOGI1,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,21-2026,https://mail.mgovcloud.in/zm/reUrlCheck.do?,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,21-2026,url=https%3A%2F%2Ft.me%2FReddy_Online_Book_Trusted&uvd=080112f3013fe6fc36480e4e468887d3d700000ec2174bd64b4054864482902b56edc97613a313409e043b2f9066f6b4cc173a26b533df632f51f8b31be63bae35d1bbaf5e6b1fcfb71a4baa609c12b8f3,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,21-2026,https://mail.mgovcloud.in/zm/reUrlCheck.do?url=https%3A%2F%2Ft.me%2FMAHADAVBOOK_MHADEV&uvd=080112ec015f9806df8b57bf1c241a94d20000673b897c127bf03283d313e549084da4a67a5e25da2e616702577fc1bbba60b697b6a9b4bd816b28f4bf72,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,21-2026,https://t.me/MAHADAVBOOK_MHADEV,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,23-2026,FreeFire Max https://play.google.com/store/apps/details?id=com.dts.freefiremax,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,24-2026,https://t.me/+uyOS-Sre3yU3OTBh,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,24-2026,https://t.me/+TBb0En7-2Rc4OTk1,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,37-2026,https://t.me/+WkNfk-ceIHo1NTBl,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,37-2026,https://t.me/+hcDXMev4RDhkNDM9,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,37-2026,https://t.me/+d9rsj_4CaKFkOWNl,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,37-2026,https://t.me/+uyOS-Sre3yU3OTBh,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,37-2026,https://t.me/+pBxfkqBK-XA1OWZl,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,39-2026,[For Technical Asses​ment by CDAC] Fwd: O​nline Casino aur Bet​ting Advertisements ​par Sakht Niyantran ​Lagane Hetu Nivedan​,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,42-2026,btsuprt.org,website
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,44-2026,https://t.me/+uyOS-Sre3yU3OTBh,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,44-2026,https://t.me/+TBb0En7-2Rc4OTk1,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,51-2026,easylottery.in,website
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,52-2026,https://t.me/+WkNfk-ceIHo1NTBl,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,52-2026,https://t.me/+hcDXMev4RDhkNDM9,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,52-2026,https://t.me/+d9rsj_4CaKFkOWNl,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,52-2026,https://t.me/+uyOS-Sre3yU3OTBh,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,54-2026,https://www.facebook.com/share/v/18HSBtZrhG/,website
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,55-2026,https://t.me/+WkNfk-ceIHo1NTBl,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,55-2026,https://t.me/+hcDXMev4RDhkNDM9,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,55-2026,https://t.me/+d9rsj_4CaKFkOWNl,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,55-2026,https://t.me/+uyOS-Sre3yU3OTBh,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,61-2026,https://t.me/+WkNfk-ceIHo1NTBl,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,61-2026,https://t.me/+hcDXMev4RDhkNDM9,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,61-2026,https://t.me/+d9rsj_4CaKFkOWNl,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,61-2026,https://t.me/+uyOS-Sre3yU3OTBh,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,pikashowapk-download.com.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,pikashowapks.com.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,pikashowapks.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,pikashowapp.co.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,pikashowapp.ind.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,pikashowapp.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,pikashowapp.org.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,pikashow.com.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,pikashowdownload.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,pikashowdownload.org.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,pikashowhub.org.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,pikashow.io.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,pikashow.me.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,pikashowmod.com.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,pikashowonline.com.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,pikashow.pro.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,pikashowsapk.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,pikashows.com.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,pikashows.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,pikashowtv.com.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,pikashow.tv.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,pikashowtv.ind.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,pikashowtv.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,reddyannabookk.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,reddyannabookss.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,reddybook.gen.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,reddybookk.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,reddybooks.org.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,thefairplay.ind.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,fairplay247.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,fairplay24s.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,fairplay365.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,fairplaypro.org.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,fairplayss.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,fairzplay.org.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,lotus365app.ind.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,lotus365book.ind.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,lotus365.gen.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,lotus365online.co.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,lotus365.org.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,lotus365vip.ind.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,lotuss365s.org.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,cricbet99.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,cricbets99.ind.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,cricbets99.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,crickbet99.ind.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,cricketbettingid.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,skyeexchange.co.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,skyeexchange.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,skyeexchange.org.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,skyexchange.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,skyexchanges.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,laser247s.ind.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,laser247ss.co.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,lasers247s.org.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,gold365s.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,golds365.ind.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,khelostar.org.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,kheloyar.org.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,kheloyarr.co.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,winner11.ind.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,winner11.org.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,11xplayofficial.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,realmagicwin.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,daffabet.ind.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,https://in-links.goal.com/,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,https://lp.puntit.com/,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,https://promo.betinasia.com/,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,https://freespin.96trustedbet.com/,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,https://m.yolo247experience.co/,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,indibetts.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,taj777.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,https://apps.apple.com/in/app/astrnvt-artifact-asset/id6757710289,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,https://apps.apple.com/in/app/molten-burst/id6759654740,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,https://apps.apple.com/in/app/mostbet-com-sports-betting/id1471983807,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,https://form-football-bonuses-geo.mgo.moltra.net/,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,https://m.88funinr.com/signup?fsource=29256,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,https://m.vibroa99.com/en/,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,https://mh-matka.bmatka.site/app/mh_matka.apk,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,playinexch.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,playinmatch.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,7bet200.com,website
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,https://rajabets2.app,website
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,https://rrstarline.in,website
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,https://invite.aagameclub.com,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,http://allpanel.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,http://allpanelexchh.org.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,http://spinmatchh.org.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,http://t20exchange.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,http://winexch.org.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,http://iplbettingid.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,https://psafebet1.com/,website
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,http://99exchange.ind.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,https://play.google.com/store/apps/details?id=com.grazieki.kingpin&pli=1,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,dreamexch.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,https://win.pm-betting.com/in/en/reg/rin-cricket-pc?custom_promocode=goalpari&qtag=a31669_t61297444_c5849_s&x_pm_click=d3e9b641d0f081fd5fd6b2fb515d11ae&redirect_creative_id=5849,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,rajveerexch.net.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,62-2026,rajveerexch.org.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,63-2026,https://t.me/+WkNfk-ceIHo1NTBl,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,63-2026,https://t.me/+hcDXMev4RDhkNDM9,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,63-2026,https://t.me/+d9rsj_4CaKFkOWNl,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,65-2026,Arrow Dash,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,69-2026,https://t.me/+WkNfk-ceIHo1NTBl,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,69-2026,https://t.me/+hcDXMev4RDhkNDM9,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,69-2026,https://t.me/+d9rsj_4CaKFkOWNl,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,69-2026,https://t.me/+uyOS-Sre3yU3OTBh,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,69-2026,https://t.me/+pBxfkqBK-XA1OWZl,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,72-2026,https://t.me/+uyOS-Sre3yU3OTBh,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,72-2026,https://t.me/+TBb0En7-2Rc4OTk1,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,73-2026,https://t.me/+WkNfk-ceIHo1NTBl,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,73-2026,https://t.me/+9Ap96kPehJo0ZWM1,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,73-2026,https://t.me/+hcDXMev4RDhkNDM9,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,73-2026,https://t.me/+d9rsj_4CaKFkOWNl,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,73-2026,https://t.me/+uyOS-Sre3yU3OTBh,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,,Stake,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,77-2026,https://t.me/+yI2cG-0StlE5ZTBl,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,89-2026,winbuzz.tech,website
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,90-2026,"Khelo24Match 
+Khelo24Match99
+Khelo24Match88
+Khelo24 / Khelo24Bet",app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,92-2026,https://damangamelog.in.net/,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,"PeerBabaKaSatta
+TOSSKINGJUPITER",app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,dreambook.co,website
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/+6XS9fRah8l03NGNl,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/+rcgROdcVZBo2MmI1,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/Aryana_Guruji_Tips_Bettinga,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/tirangajj_lotteryy_gamesqi,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/Bhaiallow,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/ludobetinginharyana,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/IPLBETTING2026,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/BetcityMatches,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/BetlionWiningChannel,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/betsafematches,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/bettingb,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/Cricket_Match_Winner_Tips,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/officialcricadda,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/cricketraders,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/Crypto_IPL_Bettingolgy_Tatah,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/bajar_Delhi_Bazar,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/KING_DELHI_BAZAR_SATTA,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/kalyan_dp_main_boss_bazar,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/enaamthecricketanalyst,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/FixedMatchesDailyWinOdds,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/hitman_toss_king_rohit_ka_baba,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/+iEqTR01FFG01OWVl,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/+zTbAkSaiOfZjY2I1,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/lotusbook7official,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/MafiaOddsPalace,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/MalikMumbai_Trading,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/IPL_PSL_2026,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/KoreaFixedMatches,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/FixedMatchDailyGuaranteedWin,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/predictionsbyrahul,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/RealMatches100,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/reddy_888_onlinebook,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/SacTrade005,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/sachin_jaipur,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/Cricket_Live_IPL_Jupiter_Report,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/sata_king_singal_jodi_crypto,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/King_satta_Gali_Desawar_j,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/session_bombay_badshah_shera,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/Toss_Match_cricket_Predictions,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/shera_session_report_match_ipl,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/Sigmatipschannel,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/IPL_CRICKET_BETTING_TIPS_SUNIL,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/DailyWiningMatches,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/BetwizardsMaxbet,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/TATA_IPL_Match_Toss_Predictions,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/Toss_ki_rani_king_queen_muskan,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/jupiter_toss_cricket,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/UnitedKingdomFixedDailyMatches,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/ValueBets28,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/vivekfozi,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/Unpredictbaba,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/wincore9,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/Womens_Big_Bash_Match,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/peer_baba_satta_king0,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/JungliWin1,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/Cricket_Online_Betting,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/MATKA_KALYAN_MILAN_SATTA,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/satta_king_disawar_13,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/TOSS_MATCH_SESSION_BETTING_TIPS,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/sattebazzi,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/baazigar_ludo_rules,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/kheloindiavideo,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/+CdZXusLMbz8wOTE1,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/murliwalabook,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/tenstar247,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/cricket_prediction_prediction,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/crypto_toss_session72,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/sattebazzi_line,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/Trade_Toss_Session,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/crypto_lottery_82lottery_66,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/IPL_MATCH_REPORT3,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/+7c8pifOlQZxkM2Q1,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/Infomatchh,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/Crypto_IPL_Bettingolgy_Tipsb,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/IPL_BETTING_BEST_TIPS,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/ipl_tips_best_betting1,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/Baazigar_Crypto_IPL,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/online_reddy_annasm,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,94-2026,https://t.me/Vipin_Stock_IPL_King,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,98-2026,Yono Games,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,104-2026,WEPLAY,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,108-2026,@iamchotadalal -INSTA,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,118-2026,Royal Gems,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,122-2026,https://t.me/SachinLove1,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,122-2026,https://t.me/prolooters,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,122-2026,https://t.me/QuickEarnTrick,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,122-2026,https://t.me/EarnCash,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,122-2026,https://t.me/EarnCashTips,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,122-2026,https://t.me/raja_tips_official,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,122-2026,https://t.me/SahilLootTips,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,122-2026,https://t.me/Shiv_Looters,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,122-2026,https://t.me/EarnLootTips,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,122-2026,https://t.me/Alltypesss,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,122-2026,https://t.me/sagaslots,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,122-2026,https://t.me/MaheenYonoPromoCodes,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,122-2026,https://t.me/AllYonoSpecialCodes,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,122-2026,https://t.me/ayulootersop,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,122-2026,https://t.me/CreatorsOnly,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,122-2026,https://t.me/Paytm_campaign,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,122-2026,https://t.me/FreetimeEarning001,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,124-2026,"Yaarwin,",app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,124-2026,"DhaniWin,",app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,124-2026,51Game,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,124-2026,Max Rummy,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,125-2026,Yaarwin,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,125-2026,DhaniWin,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,125-2026,51Game,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,125-2026,Jaiho,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,125-2026,Diwa-Win,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,125-2026,Max Rummy,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,125-2026,RajLuck,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,125-2026,K777,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,125-2026,India2026.,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,126-2026,https://imsva91-ctp.trendmicro.com:443/wis/clicktime/v1/query?url=https%3a%2f%2f,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,135-2026,AllFreeYonoCodes (100K),app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,135-2026,UmmyTricks(85.2K,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,135-2026,earndaily000 (64.1K),app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,135-2026,"SahilLootTips (58.1K),",app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,135-2026,QuickEarnTrick(55.3K),app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,135-2026,EarnLootTips (54.1K),app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,135-2026,crtech_official (52.7K),app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,135-2026,bahulooters,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,139-2026,jpxaor55.com,website
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,139-2026,in999uu.com,website
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,142-2026,lotus365rose_reddycrypto,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,142-2026,Crypto_Espt (formerly iOS_Modsh),app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,142-2026,crypto_seller_usdt_buyer,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,142-2026,BUYER_SELLER_USDT_CRYPTO_BINANCE,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,142-2026,global_advertising_agency,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,142-2026,trading_quotex_forex_signals,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,147-2026,https://sports.wanejobets.co.za/,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,147-2026,https://pari-match-app.bd.aptoide.com/app,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,147-2026,https://satsport.co.in/,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,147-2026,https://www.playtsogo.co.za/register/,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,147-2026,https://reg.supabets.co.za/registerV4/,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,147-2026,https://satsport.co.in/casino/catagory/INTL/,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,147-2026,https://t.me/+FWegHyc6qhkxNTY1,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,147-2026,https://scorebet.co.za/page/welcome/,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,147-2026,https://www.playtsogo.co.za/,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,147-2026,https://reg.supabets.co.za/,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,147-2026,https://scorebet.co.za/,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,147-2026,https://sports.wanejobets.co.za/en/sportsbook/,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,154-2026,https://win.parimatchs123.com/in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,154-2026,https://cmkt.dafapromo.com,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,154-2026,1xlite,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,154-2026,4rabet125,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,154-2026,22bet,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,154-2026,BGGame,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,154-2026,Indibet,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,154-2026,https://in.indibet.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,155-2026,CricketlogicHQxSabby,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,155-2026,https://t.me/+QR4aPgUl-pg4OGY6,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,157-2026,https://t.me/+QR4aPgUl-pg4OGY6,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,158-2026,https://t.me/+QR4aPgUl-pg4OGY6,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,159-2026,https://t.me/po_broker_bot,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,160-2026,NitinOnlineHub,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,160-2026,https://t.me/+57Ou5g-zFjw2ODI9,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,161-2026,www.satsport.co.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,161-2026,www.satsport247.ind.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,161-2026,www.satsport247.com.in,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,161-2026,www.satsport24t.com.co,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,163-2026,https://t.me/po_broker_bot,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,165-2026,https://t.me/po_broker_bot,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,167-2026,https://comeplay.in/,website
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,168-2026,Bus Similulator India,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,170-2026,Mumbai Chef: Junk Food Simulator,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,171-2026,Golden Orchard,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,172-2026,https://t.me/indiasports_reddyanna,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,172-2026,https://t.me/Reddyannagame,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,172-2026,https://t.me/book_mahadevbook,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,172-2026,https://t.me/allpanel_bazigar_cricketbuzz,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,172-2026,https://t.me/reddybook_99exch_world777,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,172-2026,https://t.me/+Moj4q_R_7fI4YmVl,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,172-2026,https://t.me/Sky_exchange_IDD,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,172-2026,https://t.me/goexch_99exch_my99exch_world777,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,172-2026,https://t.me/swamiji_Swamijionline_99exch,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,173-2026,https://t.me/stock_market_tips_share_BTST,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,173-2026,https://t.me/crypto_aviatorxcg_lottery_yono,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,173-2026,https://t.me/Crypto_Yono_Giftcode,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,173-2026,https://t.me/+LHKzJWGRAW5hY2Q1,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,175-2026,https://www.instagram.com/p/DbPkMHhMEMK/?igsh=MWdrdHdjYmZ5M2UzYQ==,website
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,176-2026,https://t.me/BankNifty_Nifty_Hero_Zero,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,176-2026,https://t.me/crypto_lottery_yono_aviatorxyt,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,176-2026,https://t.me/+LHKzJWGRAW5hY2Q1,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,176-2026,https://t.me/forex_91club_cricket,telegram
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,177-2026,Pub and FreeFire,app
+2026-08-18T03:35:37.602248+00:00,link_missing_from_db,180-2026,https://t.me/+Li51xAitptszMzg1,telegram
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,38-2026,https://t.me/earningking987,S.No 36 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,45-2026,https://t.me/monulooters,S.No 18 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,50-2026,https://t.me/Quotex_Crypto_Bitcoin_Trading,S.No 34 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,53-2026,https://t.me/Quotex_Crypto_Bitcoin_Trading,S.No 34 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/reddyanna_cryptoofficial,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/JALWA_TIRANGA_DAMAN_RAJA_GAME,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/+kakm12CyB0g4YmM1,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/+2_1hBfZrVv8yYWRl,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/+PLq1IJlgn7czYzJl,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/+WkNfk-ceIHo1NTBl,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/+m-OKluECbcE4ODJl,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/+AmLRhqrCCX04ZDZl,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/+PmgLasS8otMyMjM1,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/+-AHgP9SYXFBkYTll,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/+2cGPmTSdPfdhNDBl,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/+1kp8Xd9s3yI0YWQ1,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/+fUlug9yRy7BiNjUx,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/+hcDXMev4RDhkNDM9,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/+UMmgLNh1rd8zYzg1,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/+d9rsj_4CaKFkOWNl,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/+eOXPWo8JKc02MTNl,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/+uyOS-Sre3yU3OTBh,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/+u770xal0tkA0ZGNl,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/+fKSBg_Y8fug3ODA1,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/+pXWgfsKdWNQ5ZGRl,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/+MzI5BPy40jxmZWE1,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/Crypto_55_CLUB_YAAR_OK_BDG_WIN,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/Reddy_Anna_News,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/news_Match,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/gemni_influence,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/allpanelexch_gold365_laser247_id,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,55-2026,https://t.me/studyonline0,S.No 52 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,61-2026,https://t.me/reddyanna_cryptoofficial,"S.No 52, 55 (column)"
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,64-2026,https://t.me/itzdhruvcustom,S.No 81 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,73-2026,https://t.me/+kakm12CyB0g4YmM1,S.No 37 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,78-2026,https://t.me/ScripterLootera,S.No 43 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,80-2026,https://t.me/Quotex_Crypto_Bitcoin_Trading,"S.No 53, 34 (column)"
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,83-2026,https://t.me/monulooters,"S.No 43, 45, 50 (status_text)"
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,84-2026,https://t.me/monulooters,"S.No 43, 45, 50 (status_text)"
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,90-2026,"Khelo24Match 
+Khelo24Match99
+Khelo24Match88
+Khelo24 / Khelo24Bet",S.No 94 (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,124-2026,Max Rummy,S.No not specified in source (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,125-2026,India2026.,S.No not specified in source (status_text)
+2026-08-18T03:35:37.602248+00:00,duplicate_candidate,140-2026,https://t.me/crtech_official,S.No 139 (column)

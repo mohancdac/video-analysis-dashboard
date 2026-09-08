@@ -1,6 +1,6 @@
 # Complaint results by webhook: the plan
 
-**Status: proposed, nothing built.** Supersedes the delivery decision in
+**Status: stages 2 to 4 built (schema, filing ids, `deliverable`); 5 to 8 not started.** Supersedes the delivery decision in
 `docs/complaint-intake-plan.md` §0, which settled on polling. The complaint-tracking tool's
 owner asked for push instead; this is what push costs and how it is built.
 
@@ -214,9 +214,9 @@ nowhere else.
 | # | Stage | Done when |
 |---|---|---|
 | 1 | **Agree the auth with them** | They enforce bearer + HMAC on the callback. Nothing else starts until this is written down |
-| 2 | **Schema** | `job_id`/`target_id` on targets, `deliveries` table; round-trips |
-| 3 | **Filing accepts the ids** | Object and string forms both work; response says `deliverable` per target; old callers unaffected |
-| 4 | **`deliverable()` in domain policy** | Exhaustive plain-call tests over all eight states |
+| 2 | ~~**Schema**~~ **done** | `job_id`/`target_id` on targets, `deliveries` table; applied to `default` |
+| 3 | ~~**Filing accepts the ids**~~ **done** | Object and string forms both work; response says `deliverable` per target; old callers unaffected |
+| 4 | ~~**`deliverable()` in domain policy**~~ **done** | Exhaustive plain-call tests over all eight states |
 | 5 | **DOCX on the complaint report** | `?format=docx` on `/api/complaints/{n}/channels/{id}/report`, same bytes as the console's Word export |
 | 6 | **Sender + dispatcher + timer** | Delivers against a stub server; retries and dead-letters on 5xx; does not retry 422 |
 | 7 | **Console delivery state and re-send** | A dead letter is visible and re-sendable |

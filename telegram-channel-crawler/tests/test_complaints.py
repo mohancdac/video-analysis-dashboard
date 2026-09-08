@@ -269,3 +269,83 @@ def test_the_complaint_store_writes_only_to_its_own_schema():
                         re.sub(r"\bDO\s+UPDATE\s+SET\b", " ", sql, flags=re.I), re.I)
     stray = {t.lower() for t in writes if not t.lower().startswith("complaints.")}
     assert stray == set(), f"the complaint store writes to {sorted(stray)}"
+
+
+# ----------------------------------------------------------- their job ids, and pushing back
+def test_every_state_is_either_an_answer_or_still_moving():
+    """Exhaustive over all eight, which is the point: a state added later and forgotten here
+    would silently mean "say nothing", and their job would stay open for ever."""
+    said = {state: policy.deliverable(state) for state in policy.STATES}
+    assert said[policy.READY] == policy.COMPLETED
+    assert [s for s, told in said.items() if told is None] == [
+        policy.QUEUED, policy.RESOLVING, policy.CRAWLING]
+    for state in (policy.REJECTED, policy.NOT_A_CHANNEL, policy.UNREACHABLE, policy.FAILED):
+        assert said[state] == policy.FAILED_OUT, state
+
+
+def test_completed_is_said_for_exactly_the_states_a_report_is_issued_for():
+    """Telling them a target is done while refusing them the document is a result they cannot
+    read. The two rules must agree on every state, not only on `ready`."""
+    for state in policy.STATES:
+        assert (policy.deliverable(state) == policy.COMPLETED) is policy.report_available(state)
+
+
+@pytest.mark.parametrize("job_id, target_id", [
+    (None, None), ("tg-8f73c2a1", None), (None, "18813e08-4b2c-49f7-a3d1-9e0f77c2ab55"),
+    ("", "   "),
+])
+def test_a_target_without_both_ids_cannot_be_pushed(job_id, target_id):
+    assert policy.id_problem(job_id, target_id)
+
+
+def test_the_shortened_work_item_id_is_refused():
+    """`WI-18813e08` is what their console shows a person; their callback resolves on the full
+    work-item id. Accepted here, it would be rejected at their end long after the filing looked
+    accepted."""
+    assert policy.id_problem("tg-8f73c2a1", "WI-18813e08")
+    assert policy.id_problem("tg-8f73c2a1",
+                             "18813e08-4b2c-49f7-a3d1-9e0f77c2ab55") is None
+
+
+def test_a_filing_carries_their_ids_through_to_the_target_row():
+    complaints, seeds = Complaints(), Seeds()
+    _case, results = intake.file_complaint(
+        ANALYST, "default", complaint_number=1,
+        channels=[{"target": "@mahadev_book", "job_id": "tg-8f73c2a1",
+                   "target_id": "18813e08-4b2c-49f7-a3d1-9e0f77c2ab55"}],
+        complaints=complaints, seeds=seeds)
+    written = [c for c in complaints.calls if c[0] == "add_target"][0][2]
+    assert written["job_id"] == "tg-8f73c2a1"
+    assert written["target_id"] == "18813e08-4b2c-49f7-a3d1-9e0f77c2ab55"
+    assert results[0]["deliverable"] is True and results[0]["delivery_note"] is None
+
+
+def test_a_plain_string_is_still_a_whole_filing_and_says_it_cannot_be_pushed():
+    """Their poller and the console both send strings. The target is crawled exactly the same;
+    what changes is that the response says a result can only be polled for."""
+    complaints, seeds = Complaints(), Seeds()
+    _case, results = intake.file_complaint(ANALYST, "default", complaint_number=1,
+                                           channels=["@mahadev_book"],
+                                           complaints=complaints, seeds=seeds)
+    assert seeds.calls, "still queued"
+    assert results[0]["deliverable"] is False and results[0]["delivery_note"]
+
+
+def test_ids_reach_a_target_that_is_already_present():
+    """They re-dispatched something we already hold. Without recording the new pair the result
+    can never be pushed -- and the row would look exactly like one that had been."""
+    complaints = Complaints(targets=[{"raw_text": "@mahadev_book", "kind": "PUBLIC_USERNAME",
+                                      "identifier": "mahadev_book", "channel_id": 9,
+                                      "title": "X", "last_crawled": "yesterday",
+                                      "settled": None, "task_status": None,
+                                      "rejected_reason": None, "job_id": None,
+                                      "target_id": None}])
+    seeds = Seeds()
+    _case, results = intake.file_complaint(
+        ANALYST, "default", complaint_number=1,
+        channels=[{"target": "@mahadev_book", "job_id": "tg-2",
+                   "target_id": "18813e08-4b2c-49f7-a3d1-9e0f77c2ab55"}],
+        complaints=complaints, seeds=seeds)
+    assert seeds.calls == [], "recording ids must not spend a resolve"
+    assert [c for c in complaints.calls if c[0] == "add_target"][0][2]["job_id"] == "tg-2"
+    assert results[0]["deliverable"] is True

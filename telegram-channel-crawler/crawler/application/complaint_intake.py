@@ -45,7 +45,7 @@ def file_complaint(actor, run, *, complaint_number, channels, note=None,
     if not policy.is_complaint_number(complaint_number):
         raise ComplaintError("A complaint number is a positive integer assigned by the "
                              "complaint-tracking tool.")
-    named = list(channels or ())
+    named = [_named(entry) for entry in (channels or ())]
     if not named:
         raise ComplaintError("A complaint must name at least one channel.")
     if len(named) > policy.MAX_CHANNELS_PER_REQUEST:
@@ -60,8 +60,8 @@ def file_complaint(actor, run, *, complaint_number, channels, note=None,
 
     known = {row["raw_text"]: row for row in complaints.targets(complaint_number)}
     results = []
-    for raw in named:
-        results.append(_accept(raw, complaint_number, known, complaints=complaints,
+    for entry in named:
+        results.append(_accept(entry, complaint_number, known, complaints=complaints,
                                seeds=seeds, registry=registry, actor=actor, run=run))
 
     if audit is not None:
@@ -69,30 +69,56 @@ def file_complaint(actor, run, *, complaint_number, channels, note=None,
                      target_platform="telegram", target_key=str(complaint_number),
                      detail={"channels": len(named),
                              "queued": sum(1 for r in results if r["queued"]),
+                             "deliverable": sum(1 for r in results if r["deliverable"]),
                              "rejected": sum(1 for r in results
                                              if r["state"] == policy.REJECTED),
                              "submissions": case.get("submissions")})
     return case, results
 
 
-def _accept(raw, complaint_number, known, *, complaints, seeds, registry, actor, run):
+def _named(entry):
+    """One named channel as (raw text, job_id, target_id).
+
+    A plain string is still a whole filing -- their poller and the console both send one -- and
+    means "crawl this, I will ask you about it". The object form carries the ids their own
+    dispatcher minted, which is the only way a finished result can be pushed back to them:
+    their callback resolves a job on `(service, job_id, target_id)`, and neither id can be
+    invented here.
+    """
+    if isinstance(entry, str) or entry is None:
+        return (entry or "").strip(), None, None
+    get = entry.get if isinstance(entry, dict) else lambda k, d=None: getattr(entry, k, d)
+    return ((get("target") or "").strip(),
+            (get("job_id") or None),
+            (get("target_id") or None))
+
+
+def _accept(entry, complaint_number, known, *, complaints, seeds, registry, actor, run):
     """Record one named channel and queue it if it is new or its resolve failed."""
-    raw = (raw or "").strip()
+    raw, job_id, target_id = entry
+    ids = {"job_id": job_id, "target_id": target_id}
+
     existing = known.get(raw)
     if existing is not None:
         state = state_of(existing)
         if not policy.should_requeue(state):
-            return {"raw": raw, "kind": existing.get("kind"),
-                    "identifier": existing.get("identifier"),
-                    "channel_id": existing.get("channel_id"),
-                    "state": state, "queued": False, "reason": existing.get("rejected_reason")}
+            # Nothing to queue, but the ids may be new: they re-dispatched a target we already
+            # hold. Recorded now or the result can never be pushed, only polled for.
+            if job_id or target_id:
+                complaints.add_target(complaint_number, raw_text=raw, **ids)
+            else:
+                ids = {"job_id": existing.get("job_id"),
+                       "target_id": existing.get("target_id")}
+            return _result(raw, ids, kind=existing.get("kind"),
+                           identifier=existing.get("identifier"),
+                           channel_id=existing.get("channel_id"), state=state,
+                           queued=False, reason=existing.get("rejected_reason"))
 
     try:
         target = parse_target(raw)
     except ValueError as exc:
-        complaints.add_target(complaint_number, raw_text=raw, rejected_reason=str(exc))
-        return {"raw": raw, "kind": None, "identifier": None, "channel_id": None,
-                "state": policy.REJECTED, "queued": False, "reason": str(exc)}
+        complaints.add_target(complaint_number, raw_text=raw, rejected_reason=str(exc), **ids)
+        return _result(raw, ids, state=policy.REJECTED, reason=str(exc))
 
     # `parse_target` also accepts a bare channel id and Telegram's in-app t.me/c/ link. Those
     # need no resolve at all -- the number IS the channel -- so they are recorded against it
@@ -100,14 +126,13 @@ def _accept(raw, complaint_number, known, *, complaints, seeds, registry, actor,
     if getattr(target, "channel_id", None):
         complaints.add_target(complaint_number, raw_text=raw, kind="CHANNEL_ID",
                               identifier=str(target.channel_id),
-                              channel_id=target.channel_id)
-        return {"raw": raw, "kind": "CHANNEL_ID", "identifier": str(target.channel_id),
-                "channel_id": target.channel_id, "state": policy.CRAWLING,
-                "queued": False, "reason": None}
+                              channel_id=target.channel_id, **ids)
+        return _result(raw, ids, kind="CHANNEL_ID", identifier=str(target.channel_id),
+                       channel_id=target.channel_id, state=policy.CRAWLING)
 
     seed = target.seed
     complaints.add_target(complaint_number, raw_text=raw, kind=seed.kind,
-                          identifier=seed.identifier)
+                          identifier=seed.identifier, **ids)
 
     # ANALYST_REQUEST: somebody filed a complaint about this channel and is waiting on it.
     # The cost is written down in docs/complaint-intake-plan.md -- a read at 30 passes 27 to
@@ -117,9 +142,24 @@ def _accept(raw, complaint_number, known, *, complaints, seeds, registry, actor,
         registry.remember(seed, actor=actor, campaign=run,
                           note=f"complaint {complaint_number}")
 
-    return {"raw": raw, "kind": seed.kind, "identifier": seed.identifier,
-            "channel_id": None, "state": policy.QUEUED, "queued": bool(queued),
-            "reason": None}
+    return _result(raw, ids, kind=seed.kind, identifier=seed.identifier,
+                   state=policy.QUEUED, queued=bool(queued))
+
+
+def _result(raw, ids, *, kind=None, identifier=None, channel_id=None, state, queued=False,
+            reason=None):
+    """What the filing says back about one target.
+
+    **`deliverable` is answered per target, at filing time.** A target with no usable job ids
+    is crawled exactly like any other and can only ever be polled for; saying so in the
+    response is the difference between them knowing that and their job sitting open for ever
+    waiting on a callback that was never possible.
+    """
+    problem = policy.id_problem(ids.get("job_id"), ids.get("target_id"))
+    return {"raw": raw, "kind": kind, "identifier": identifier, "channel_id": channel_id,
+            "state": state, "queued": queued, "reason": reason,
+            "job_id": ids.get("job_id"), "target_id": ids.get("target_id"),
+            "deliverable": problem is None, "delivery_note": problem}
 
 
 def state_of(row):
@@ -151,8 +191,13 @@ def complaint_status(actor, *, complaint_number, complaints):
     for row in complaints.targets(complaint_number):
         state = state_of(row)
         counts[state] = counts.get(state, 0) + 1
+        problem = policy.id_problem(row.get("job_id"), row.get("target_id"))
         rows.append({**row, "state": state,
                      "report_available": policy.report_available(state),
+                     # Whether a finished result can be pushed to them at all, which is a
+                     # question about the ids they filed and not about the crawl.
+                     "deliverable": problem is None,
+                     "delivery_note": problem,
                      "needs_review": policy.unreachable_needs_review(
                          state, row.get("settled"))})
     return {"case": case, "targets": rows, "counts": counts}

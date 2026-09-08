@@ -60,10 +60,10 @@ class Stub:
                 "received_at": None, "last_added_at": None, "submissions": 1}
 
     def add_target(self, number, *, raw_text, kind=None, identifier=None,
-                   channel_id=None, rejected_reason=None):
+                   channel_id=None, rejected_reason=None, job_id=None, target_id=None):
         self.rows.append({"raw_text": raw_text, "kind": kind, "identifier": identifier,
                           "channel_id": channel_id, "rejected_reason": rejected_reason,
-                          "added_at": None})
+                          "job_id": job_id, "target_id": target_id, "added_at": None})
         return self.rows[-1], True
 
     def targets(self, number):
@@ -119,7 +119,8 @@ def test_a_filing_is_accepted_with_202(stubbed):
     r = TestClient(api.app).post(
         "/api/complaints", json={"complaint_number": NUMBER, "channels": ["@mahadev_book"]})
     assert r.status_code == 202, r.text
-    assert r.json()["counts"] == {"accepted": 1, "already_present": 0, "rejected": 0}
+    assert r.json()["counts"] == {"accepted": 1, "already_present": 0, "rejected": 0,
+                                  "deliverable": 0}, "a plain string filing has no job ids"
     assert stubbed.queued == [("mahadev_book", 30)], "not queued at ANALYST_REQUEST"
 
 
@@ -130,8 +131,42 @@ def test_one_unreadable_channel_is_a_rejected_row_and_not_a_400(stubbed):
         "/api/complaints",
         json={"complaint_number": NUMBER, "channels": ["@mahadev_book", "!!!"]})
     assert r.status_code == 202, r.text
-    assert r.json()["counts"] == {"accepted": 1, "already_present": 0, "rejected": 1}
+    assert r.json()["counts"] == {"accepted": 1, "already_present": 0, "rejected": 1,
+                                  "deliverable": 0}
     assert [t for t in r.json()["targets"] if t["state"] == "rejected"][0]["reason"]
+
+
+def test_a_filing_may_carry_their_job_ids_per_channel(stubbed):
+    """The object form and the plain string mix in one list. Both are crawled the same; only
+    the object form can ever have its result pushed back, and the response says so per target
+    rather than leaving a job of theirs open waiting on a callback that was never possible."""
+    r = TestClient(api.app).post("/api/complaints", json={
+        "complaint_number": NUMBER,
+        "channels": [
+            {"target": "@mahadev_book", "job_id": "tg-8f73c2a1",
+             "target_id": "18813e08-4b2c-49f7-a3d1-9e0f77c2ab55"},
+            "@lotus_book",
+        ]})
+    assert r.status_code == 202, r.text
+    pushed, polled = r.json()["targets"]
+    assert pushed["job_id"] == "tg-8f73c2a1" and pushed["deliverable"] is True
+    assert polled["deliverable"] is False and polled["delivery_note"]
+    assert r.json()["counts"]["deliverable"] == 1
+    assert sorted(stubbed.queued) == [("lotus_book", 30), ("mahadev_book", 30)]
+
+
+def test_the_shortened_work_item_id_is_not_accepted_as_a_target_id(stubbed):
+    """`WI-18813e08` is their console's display form. Taken as an id, the callback would be
+    refused at their end long after this request looked accepted."""
+    r = TestClient(api.app).post("/api/complaints", json={
+        "complaint_number": NUMBER,
+        "channels": [{"target": "@mahadev_book", "job_id": "tg-1",
+                      "target_id": "WI-18813e08"}]})
+    assert r.status_code == 202, r.text
+    target = r.json()["targets"][0]
+    assert target["deliverable"] is False
+    assert "full work-item id" in target["delivery_note"]
+    assert stubbed.queued, "it is still crawled; only the push is refused"
 
 
 def test_more_channels_than_the_cap_never_reaches_the_queue(stubbed):

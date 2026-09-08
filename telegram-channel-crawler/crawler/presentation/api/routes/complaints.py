@@ -24,6 +24,24 @@ from crawler.presentation.api.routes.reports import build_case
 router = APIRouter(tags=["complaints"])
 
 
+class NamedChannel(BaseModel):
+    """One channel a complaint names, with the ids their dispatcher minted for it.
+
+    **Both ids are theirs and neither can be invented here.** Their callback resolves a job on
+    `(service, job_id, target_id)`, so a target filed without them is crawled exactly like any
+    other and can only ever be polled for -- the filing response says which, per target.
+
+    `target_id` is the work item's full id, not the `WI-18813e08` their console displays: that
+    is the first block of it, and a callback carrying the short form is refused at their end
+    long after this request looked accepted.
+    """
+
+    #: A public username, a `t.me` link, a join link or a bare channel id.
+    target: str
+    job_id: str | None = None
+    target_id: str | None = None
+
+
 class Filing(BaseModel):
     """One complaint, and the channels it names.
 
@@ -44,7 +62,11 @@ class Filing(BaseModel):
     #: Public usernames, `t.me` links, join links, or bare channel ids. Never a display title:
     #: `parse_target` refuses anything it cannot resolve, and that refusal is reported per
     #: target rather than failing the filing.
-    channels: list[str]
+    #:
+    #: **A plain string is still a whole filing.** It means "crawl this, I will ask you about
+    #: it", which is what their poller does today and what the console sends. The object form
+    #: adds the job ids a push needs; the two mix freely in one list.
+    channels: list[str | NamedChannel]
     note: str | None = None
 
 
@@ -77,6 +99,8 @@ async def file_complaint(body: Filing, principal=Depends(security.actor)):
         "already_present": sum(1 for t in targets
                                if not t["queued"] and t["state"] != policy.REJECTED),
         "rejected": sum(1 for t in targets if t["state"] == policy.REJECTED),
+        # Filed with usable job ids, so a finished result can be pushed rather than polled for.
+        "deliverable": sum(1 for t in targets if t["deliverable"]),
     }
     return {"complaint_number": case["complaint_number"],
             "received_at": iso(case.get("received_at")),
@@ -84,7 +108,12 @@ async def file_complaint(body: Filing, principal=Depends(security.actor)):
             "counts": counts,
             "targets": [{"raw": t["raw"], "kind": t["kind"], "identifier": t["identifier"],
                          "channel_id": t["channel_id"], "state": t["state"],
-                         "queued": t["queued"], "reason": t["reason"]}
+                         "queued": t["queued"], "reason": t["reason"],
+                         "job_id": t["job_id"], "target_id": t["target_id"],
+                         # Said per target and at filing time. A target we can never push a
+                         # result for must not leave a job of theirs open waiting on one.
+                         "deliverable": t["deliverable"],
+                         "delivery_note": t["delivery_note"]}
                         for t in targets]}
 
 
@@ -171,6 +200,10 @@ def _target_json(row):
         "channel_id": row.get("channel_id"),
         "state": row["state"],
         "report_available": row["report_available"],
+        "job_id": row.get("job_id"),
+        "target_id": row.get("target_id"),
+        "deliverable": row["deliverable"],
+        "delivery_note": row["delivery_note"],
         # An `unreachable` target the crawl set aside on its own judgement, which for a
         # complaint is a person's request quietly dropped. Flagged rather than reported as a
         # settled fact about the world -- see `policy.unreachable_needs_review`.

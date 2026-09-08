@@ -168,3 +168,60 @@ def report_available(state):
     from a channel investigated and found clean -- and these documents get handed on.
     """
     return state == READY
+
+
+# --- pushing a result back -----------------------------------------------------------------
+#: What we tell their callback. Their model is binary; ours has eight states, and the mapping
+#: is here rather than in the sender so it can be tested with plain calls.
+COMPLETED = "completed"
+FAILED_OUT = "failed"
+
+#: A state we say nothing about. The target is still moving and their job stays open.
+_IN_FLIGHT = (QUEUED, RESOLVING, CRAWLING)
+
+
+def deliverable(state):
+    """What to tell the complaint-tracking tool about a target in this state, or None.
+
+    None means "not yet", not "never": a queued or crawling target is work in progress and
+    their job stays open. Every other state is an answer, including the unhappy ones -- a
+    complaint that resolved to a bot is finished with, and leaving their job open for ever
+    would be worse than telling them it failed.
+
+    **`ready` is the only `completed`.** `report_available` says the same thing for the report
+    route, and the two must agree: telling them a target is done while refusing them the
+    document would be a result they cannot read.
+    """
+    if state in _IN_FLIGHT:
+        return None
+    return COMPLETED if state == READY else FAILED_OUT
+
+
+#: The prefix their UI puts on a shortened work-item id: `WI-18813e08`. It is the first block
+#: of a UUID and is NOT what their API resolves on.
+UI_TARGET_PREFIX = "WI-"
+
+
+def id_problem(job_id, target_id):
+    """Why this pair cannot be pushed back to their callback, or None if it can.
+
+    Their callback resolves a job on `(service, job_id, target_id)`, both minted by their
+    dispatcher. We never invent either -- an id we made up addresses nothing -- so a target
+    filed without them is recorded and crawled exactly as any other and simply cannot be
+    pushed. The filing response says which, per target, because silently accepting a target we
+    can never report on is the failure this exists to avoid.
+
+    The shortened form is refused for the same reason: `WI-18813e08` is what their UI shows a
+    person, and a callback carrying it would be rejected at the far end long after the filing
+    looked accepted.
+    """
+    if not (job_id or "").strip() and not (target_id or "").strip():
+        return "no job_id or target_id was filed, so no result can be pushed back"
+    if not (job_id or "").strip():
+        return "no job_id was filed"
+    if not (target_id or "").strip():
+        return "no target_id was filed"
+    if target_id.strip().upper().startswith(UI_TARGET_PREFIX):
+        return (f"target_id {target_id!r} is the shortened form their console displays; "
+                f"the callback resolves on the full work-item id")
+    return None

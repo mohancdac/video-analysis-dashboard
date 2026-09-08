@@ -140,13 +140,29 @@ class ComplaintRepository:
                 FROM complaints.targets t
 
                 -- The identifier a human gave, followed to the channel it turned out to be.
-                LEFT JOIN observations o
-                       ON o.type = t.kind AND o.identifier = t.identifier
-                      AND o.channel_id IS NOT NULL
-                LEFT JOIN channels cu
-                       ON t.kind = %(username_kind)s AND lower(cu.username) = t.identifier
-                LEFT JOIN channel_aliases al
-                       ON t.kind = %(username_kind)s AND lower(al.alias) = t.identifier
+                --
+                -- **LATERAL with LIMIT 1, not a plain join, and that is not tidiness.**
+                -- `observations` holds one row per sighting, so a channel named three times
+                -- has three rows for one identifier -- and a plain join multiplied the target
+                -- by three. Seen live on complaint 214: 21 filed channels came back as 27
+                -- rows, three of them repeated, with every state count inflated to match.
+                -- `channel_aliases` fans out the same way once a channel has been renamed.
+                LEFT JOIN LATERAL (
+                    SELECT o2.channel_id FROM observations o2
+                    WHERE o2.type = t.kind AND o2.identifier = t.identifier
+                      AND o2.channel_id IS NOT NULL
+                    ORDER BY o2.channel_id LIMIT 1
+                ) o ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT c2.channel_id FROM channels c2
+                    WHERE t.kind = %(username_kind)s AND lower(c2.username) = t.identifier
+                    ORDER BY c2.channel_id LIMIT 1
+                ) cu ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT a2.channel_id FROM channel_aliases a2
+                    WHERE t.kind = %(username_kind)s AND lower(a2.alias) = t.identifier
+                    ORDER BY a2.channel_id LIMIT 1
+                ) al ON TRUE
 
                 -- What the crawl concluded about the identifier and will not revisit.
                 LEFT JOIN resolved_non_channels rnc ON rnc.identifier = t.identifier

@@ -197,31 +197,15 @@ def deliverable(state):
     return COMPLETED if state == READY else FAILED_OUT
 
 
-#: The prefix their UI puts on a shortened work-item id: `WI-18813e08`. It is the first block
-#: of a UUID and is NOT what their API resolves on.
-UI_TARGET_PREFIX = "WI-"
+def id_problem(job_id):
+    """Why a result for this target cannot be pushed back to their callback, or None.
 
-
-def id_problem(job_id, target_id):
-    """Why this pair cannot be pushed back to their callback, or None if it can.
-
-    Their callback resolves a job on `(service, job_id, target_id)`, both minted by their
-    dispatcher. We never invent either -- an id we made up addresses nothing -- so a target
-    filed without them is recorded and crawled exactly as any other and simply cannot be
-    pushed. The filing response says which, per target, because silently accepting a target we
-    can never report on is the failure this exists to avoid.
-
-    The shortened form is refused for the same reason: `WI-18813e08` is what their UI shows a
-    person, and a callback carrying it would be rejected at the far end long after the filing
-    looked accepted.
+    The job id is minted by their dispatcher and is what their callback resolves on. We never
+    invent one -- an id we made up addresses nothing -- so a target filed without it is
+    recorded and crawled exactly as any other and simply cannot be pushed. The filing response
+    says so per target, because silently accepting a target we can never report on is the
+    failure this exists to avoid.
     """
-    if not (job_id or "").strip() and not (target_id or "").strip():
-        return "no job_id or target_id was filed, so no result can be pushed back"
     if not (job_id or "").strip():
-        return "no job_id was filed"
-    if not (target_id or "").strip():
-        return "no target_id was filed"
-    if target_id.strip().upper().startswith(UI_TARGET_PREFIX):
-        return (f"target_id {target_id!r} is the shortened form their console displays; "
-                f"the callback resolves on the full work-item id")
+        return "no job_id was filed, so no result can be pushed back"
     return None

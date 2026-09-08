@@ -59,13 +59,10 @@ CREATE TABLE IF NOT EXISTS complaints.targets (
     -- because a rejected target was never queued.
     rejected_reason   TEXT,
 
-    -- THEIRS, both of them, and neither is ever invented here. Their callback resolves a job
-    -- on (service, job_id, target_id), so without the pair a finished result cannot be pushed
-    -- back at all -- it can only be polled for. `target_id` is the work item's full UUID; the
-    -- `WI-18813e08` their UI shows is the first block of it and is not what the API takes.
+    -- THEIRS, and never invented here. Their callback resolves a job on the job id, so
+    -- without it a finished result cannot be pushed back at all -- it can only be polled for.
     -- NULL is ordinary: a target filed before this existed, or by a caller that only polls.
     job_id            TEXT,
-    target_id         TEXT,
 
     added_at          TIMESTAMP NOT NULL DEFAULT NOW(),
 
@@ -84,8 +81,7 @@ CREATE INDEX IF NOT EXISTS complaints_targets_case_idx
     ON complaints.targets (complaint_number);
 
 -- Additive, for a table that already exists in every deployment that filed anything.
-ALTER TABLE complaints.targets ADD COLUMN IF NOT EXISTS job_id    TEXT;
-ALTER TABLE complaints.targets ADD COLUMN IF NOT EXISTS target_id TEXT;
+ALTER TABLE complaints.targets ADD COLUMN IF NOT EXISTS job_id TEXT;
 
 -- What we have told the complaint-tracking tool, when, and whether it landed.
 --

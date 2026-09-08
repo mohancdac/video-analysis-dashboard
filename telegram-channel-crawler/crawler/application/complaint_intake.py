@@ -77,38 +77,34 @@ def file_complaint(actor, run, *, complaint_number, channels, note=None,
 
 
 def _named(entry):
-    """One named channel as (raw text, job_id, target_id).
+    """One named channel as (raw text, job_id).
 
     A plain string is still a whole filing -- their poller and the console both send one -- and
-    means "crawl this, I will ask you about it". The object form carries the ids their own
+    means "crawl this, I will ask you about it". The object form carries the job id their own
     dispatcher minted, which is the only way a finished result can be pushed back to them:
-    their callback resolves a job on `(service, job_id, target_id)`, and neither id can be
-    invented here.
+    their callback resolves a job on it, and it cannot be invented here.
     """
     if isinstance(entry, str) or entry is None:
-        return (entry or "").strip(), None, None
+        return (entry or "").strip(), None
     get = entry.get if isinstance(entry, dict) else lambda k, d=None: getattr(entry, k, d)
-    return ((get("target") or "").strip(),
-            (get("job_id") or None),
-            (get("target_id") or None))
+    return (get("target") or "").strip(), (get("job_id") or None)
 
 
 def _accept(entry, complaint_number, known, *, complaints, seeds, registry, actor, run):
     """Record one named channel and queue it if it is new or its resolve failed."""
-    raw, job_id, target_id = entry
-    ids = {"job_id": job_id, "target_id": target_id}
+    raw, job_id = entry
+    ids = {"job_id": job_id}
 
     existing = known.get(raw)
     if existing is not None:
         state = state_of(existing)
         if not policy.should_requeue(state):
-            # Nothing to queue, but the ids may be new: they re-dispatched a target we already
-            # hold. Recorded now or the result can never be pushed, only polled for.
-            if job_id or target_id:
+            # Nothing to queue, but the job id may be new: they re-dispatched a target we
+            # already hold. Recorded now or the result can never be pushed, only polled for.
+            if job_id:
                 complaints.add_target(complaint_number, raw_text=raw, **ids)
             else:
-                ids = {"job_id": existing.get("job_id"),
-                       "target_id": existing.get("target_id")}
+                ids = {"job_id": existing.get("job_id")}
             return _result(raw, ids, kind=existing.get("kind"),
                            identifier=existing.get("identifier"),
                            channel_id=existing.get("channel_id"), state=state,
@@ -150,15 +146,15 @@ def _result(raw, ids, *, kind=None, identifier=None, channel_id=None, state, que
             reason=None):
     """What the filing says back about one target.
 
-    **`deliverable` is answered per target, at filing time.** A target with no usable job ids
-    is crawled exactly like any other and can only ever be polled for; saying so in the
-    response is the difference between them knowing that and their job sitting open for ever
-    waiting on a callback that was never possible.
+    **`deliverable` is answered per target, at filing time.** A target with no job id is
+    crawled exactly like any other and can only ever be polled for; saying so in the response
+    is the difference between them knowing that and their job sitting open for ever waiting on
+    a callback that was never possible.
     """
-    problem = policy.id_problem(ids.get("job_id"), ids.get("target_id"))
+    problem = policy.id_problem(ids.get("job_id"))
     return {"raw": raw, "kind": kind, "identifier": identifier, "channel_id": channel_id,
             "state": state, "queued": queued, "reason": reason,
-            "job_id": ids.get("job_id"), "target_id": ids.get("target_id"),
+            "job_id": ids.get("job_id"),
             "deliverable": problem is None, "delivery_note": problem}
 
 
@@ -191,11 +187,11 @@ def complaint_status(actor, *, complaint_number, complaints):
     for row in complaints.targets(complaint_number):
         state = state_of(row)
         counts[state] = counts.get(state, 0) + 1
-        problem = policy.id_problem(row.get("job_id"), row.get("target_id"))
+        problem = policy.id_problem(row.get("job_id"))
         rows.append({**row, "state": state,
                      "report_available": policy.report_available(state),
                      # Whether a finished result can be pushed to them at all, which is a
-                     # question about the ids they filed and not about the crawl.
+                     # question about the job id they filed and not about the crawl.
                      "deliverable": problem is None,
                      "delivery_note": problem,
                      "needs_review": policy.unreachable_needs_review(

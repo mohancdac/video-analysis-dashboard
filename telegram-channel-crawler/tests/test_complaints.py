@@ -290,33 +290,21 @@ def test_completed_is_said_for_exactly_the_states_a_report_is_issued_for():
         assert (policy.deliverable(state) == policy.COMPLETED) is policy.report_available(state)
 
 
-@pytest.mark.parametrize("job_id, target_id", [
-    (None, None), ("tg-8f73c2a1", None), (None, "18813e08-4b2c-49f7-a3d1-9e0f77c2ab55"),
-    ("", "   "),
-])
-def test_a_target_without_both_ids_cannot_be_pushed(job_id, target_id):
-    assert policy.id_problem(job_id, target_id)
+@pytest.mark.parametrize("job_id", [None, "", "   "])
+def test_a_target_without_a_job_id_cannot_be_pushed(job_id):
+    """We never mint one -- an id we made up addresses nothing at their end."""
+    assert policy.id_problem(job_id)
+    assert policy.id_problem("tg-8f73c2a1") is None
 
 
-def test_the_shortened_work_item_id_is_refused():
-    """`WI-18813e08` is what their console shows a person; their callback resolves on the full
-    work-item id. Accepted here, it would be rejected at their end long after the filing looked
-    accepted."""
-    assert policy.id_problem("tg-8f73c2a1", "WI-18813e08")
-    assert policy.id_problem("tg-8f73c2a1",
-                             "18813e08-4b2c-49f7-a3d1-9e0f77c2ab55") is None
-
-
-def test_a_filing_carries_their_ids_through_to_the_target_row():
+def test_a_filing_carries_their_job_id_through_to_the_target_row():
     complaints, seeds = Complaints(), Seeds()
     _case, results = intake.file_complaint(
         ANALYST, "default", complaint_number=1,
-        channels=[{"target": "@mahadev_book", "job_id": "tg-8f73c2a1",
-                   "target_id": "18813e08-4b2c-49f7-a3d1-9e0f77c2ab55"}],
+        channels=[{"target": "@mahadev_book", "job_id": "tg-8f73c2a1"}],
         complaints=complaints, seeds=seeds)
     written = [c for c in complaints.calls if c[0] == "add_target"][0][2]
     assert written["job_id"] == "tg-8f73c2a1"
-    assert written["target_id"] == "18813e08-4b2c-49f7-a3d1-9e0f77c2ab55"
     assert results[0]["deliverable"] is True and results[0]["delivery_note"] is None
 
 
@@ -331,20 +319,18 @@ def test_a_plain_string_is_still_a_whole_filing_and_says_it_cannot_be_pushed():
     assert results[0]["deliverable"] is False and results[0]["delivery_note"]
 
 
-def test_ids_reach_a_target_that_is_already_present():
-    """They re-dispatched something we already hold. Without recording the new pair the result
+def test_a_job_id_reaches_a_target_that_is_already_present():
+    """They re-dispatched something we already hold. Without recording the new id the result
     can never be pushed -- and the row would look exactly like one that had been."""
     complaints = Complaints(targets=[{"raw_text": "@mahadev_book", "kind": "PUBLIC_USERNAME",
                                       "identifier": "mahadev_book", "channel_id": 9,
                                       "title": "X", "last_crawled": "yesterday",
                                       "settled": None, "task_status": None,
-                                      "rejected_reason": None, "job_id": None,
-                                      "target_id": None}])
+                                      "rejected_reason": None, "job_id": None}])
     seeds = Seeds()
     _case, results = intake.file_complaint(
         ANALYST, "default", complaint_number=1,
-        channels=[{"target": "@mahadev_book", "job_id": "tg-2",
-                   "target_id": "18813e08-4b2c-49f7-a3d1-9e0f77c2ab55"}],
+        channels=[{"target": "@mahadev_book", "job_id": "tg-2"}],
         complaints=complaints, seeds=seeds)
     assert seeds.calls == [], "recording ids must not spend a resolve"
     assert [c for c in complaints.calls if c[0] == "add_target"][0][2]["job_id"] == "tg-2"

@@ -10,6 +10,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { ComplaintTarget, Crawler } from "@/lib/api";
 import { Button, Column, EmptyState, Mono, Pill, Select, Table } from "@/components";
+import { crawlerName } from "@/lib/crawlers";
 import { DELIVERY_LABEL, DELIVERY_TONE, RETRYABLE, STATE_LABEL, STATE_TONE } from "./states";
 
 /** A timestamp as the console writes them elsewhere: short, local, and never "just now". */
@@ -121,7 +122,7 @@ export function TargetRows({ targets, fleet, busy, onResend, onRetry }: {
                   { value: "", label: "Any free crawler" },
                   ...fleet.map((c) => ({
                     value: String(c.account_id),
-                    label: `${c.name}: ${c.invites_used}/${c.invite_cap} invites`
+                    label: `${crawlerName(c)}: ${c.invites_used}/${c.invite_cap} invites`
                       + (c.worker_running ? "" : ", stopped"),
                   })),
                 ]}

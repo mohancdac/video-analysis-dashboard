@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Crawler, FetchOptions, FetchWindow, Preflight } from "@/lib/api";
 import { crawl } from "@/lib/api";
+import { crawlerName } from "@/lib/crawlers";
 import {
   Banner,
   Button,
@@ -378,5 +379,5 @@ function labelFor(c: Crawler): string {
   const marks: string[] = [];
   if (c.resolve_cap) marks.push(`resolves ${c.resolves_used}/${c.resolve_cap}`);
   marks.push(c.worker_running ? "worker running" : "no worker up");
-  return `${c.name}: ${[...c.blockers, ...marks].join(", ")}`;
+  return `${crawlerName(c)}: ${[...c.blockers, ...marks].join(", ")}`;
 }

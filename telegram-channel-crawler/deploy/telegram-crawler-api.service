@@ -15,7 +15,7 @@
 
 [Unit]
 Description=Telegram channel crawler — investigation console and API
-Documentation=file:///home/vedant/Documents/crawler/telegram-channel-crawler/deploy/README.md
+Documentation=file:///home/vedant/Desktop/gaming-analysis/gaming-app-analysis/telegram-channel-crawler/deploy/README.md
 After=network-online.target postgresql.service
 Wants=network-online.target
 Requires=postgresql.service
@@ -24,9 +24,9 @@ Requires=postgresql.service
 Type=simple
 User=vedant
 Group=vedant
-WorkingDirectory=/home/vedant/Documents/crawler/telegram-channel-crawler
+WorkingDirectory=/home/vedant/Desktop/gaming-analysis/gaming-app-analysis/telegram-channel-crawler
 Environment=PYTHONUNBUFFERED=1
-Environment=PYTHONPATH=/home/vedant/Documents/crawler/telegram-channel-crawler
+Environment=PYTHONPATH=/home/vedant/Desktop/gaming-analysis/gaming-app-analysis/telegram-channel-crawler
 
 # 127.0.0.1 only. This must never be reachable directly: a caller hitting it without going
 # through nginx would send its bearer token -- or an analyst's password -- in clear text.
@@ -35,7 +35,7 @@ Environment=PYTHONPATH=/home/vedant/Documents/crawler/telegram-channel-crawler
 # Telegram login holds a live Telethon client in a module global between `begin_login` and
 # `complete_login`, so a login started on one worker cannot be finished on another. Adding
 # `--workers` would break account sign-in and nothing else, which is the worst way to find out.
-ExecStart=/home/vedant/Documents/crawler/telegram-channel-crawler/.venv/bin/uvicorn \
+ExecStart=/home/vedant/Desktop/gaming-analysis/gaming-app-analysis/telegram-channel-crawler/.venv/bin/uvicorn \
     crawler.presentation.api.app:app \
     --host 127.0.0.1 \
     --port 8601 \

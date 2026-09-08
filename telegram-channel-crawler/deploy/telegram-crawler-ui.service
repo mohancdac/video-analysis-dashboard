@@ -22,7 +22,7 @@ Requires=postgresql.service
 Type=simple
 User=vedant
 Group=vedant
-WorkingDirectory=/home/vedant/Documents/crawler/telegram-channel-crawler
+WorkingDirectory=/home/vedant/Desktop/gaming-analysis/gaming-app-analysis/telegram-channel-crawler
 
 # Unbuffered, or journalctl shows nothing until a buffer fills — which during an incident is
 # exactly when the log is wanted.
@@ -41,7 +41,7 @@ Environment=PYTHONUNBUFFERED=1
 #                                   scripts and sign them out mid-investigation.
 #   --client.showErrorDetails none  analysts get a generic message; the traceback — with SQL
 #                                   fragments and filesystem paths — goes to journalctl only.
-ExecStart=/home/vedant/Documents/crawler/telegram-channel-crawler/.venv/bin/streamlit run app.py \
+ExecStart=/home/vedant/Desktop/gaming-analysis/gaming-app-analysis/telegram-channel-crawler/.venv/bin/streamlit run app.py \
     --server.address 127.0.0.1 \
     --server.port 8501 \
     --server.headless true \

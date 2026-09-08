@@ -88,11 +88,16 @@ export function segmentsFor(counts: Record<string, number>) {
 
 
 /**
- * States a retry is offered for: the crawl is finished with the target and did not get there.
+ * States a retry is offered for: something might come of trying again.
  *
  * Not `queued`/`resolving`/`crawling` -- a second request for something already moving spends
  * a resolve confirming what is already known, out of the budget that caps the whole crawl.
- * Not `ready` either: reading more of a channel already read is the case file's job, where the
- * whole fetch window is offered rather than a bare button.
+ * Not `ready`: reading more of a channel already read is the case file's job, where the whole
+ * fetch window is offered rather than a bare button.
+ *
+ * **Not `not_a_channel` either, and that one is a judgement rather than an omission.**
+ * Telegram answered: the identifier is a user, a bot, or nothing at all. A retry buys the same
+ * answer for another resolve out of the budget that caps the whole crawl. If the target was
+ * mistyped, the fix is a corrected filing, not the same string again.
  */
-export const RETRYABLE = ["unreachable", "failed", "not_a_channel", "rejected"];
+export const RETRYABLE = ["unreachable", "failed", "rejected"];

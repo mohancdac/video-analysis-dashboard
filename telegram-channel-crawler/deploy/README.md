@@ -67,7 +67,7 @@ and no data moves.
 ### Cutting over
 
 ```bash
-cd /home/vedant/Documents/crawler/telegram-channel-crawler
+cd /home/vedant/Desktop/gaming-analysis/gaming-app-analysis/telegram-channel-crawler
 
 # 1. The console+API as a service. It was a hand-started uvicorn until now, which meant a
 #    reboot left the LAN with no console at all.
@@ -149,7 +149,7 @@ first power cut.
 ## Installing the two missing services
 
 ```bash
-cd /home/vedant/Documents/crawler/telegram-channel-crawler
+cd /home/vedant/Desktop/gaming-analysis/gaming-app-analysis/telegram-channel-crawler
 
 # Anything hand-started on these ports must go first, or the service cannot bind.
 ss -ltnp | grep -E ':(8600|8601) '        # note the pids
@@ -450,6 +450,54 @@ sudo systemctl restart telegram-crawler-ui   # safe with crawls running
 ```
 
 ---
+
+## The media store
+
+64 GB across 557,988 blobs, and it does **not** live in the repository. Today:
+
+    /home/vedant/Documents/crawler/telegram-channel-crawler/media
+
+`MEDIA_ROOT` in `.env` points at it. Without that line it defaults beside `config.py`, which
+after the move is an empty directory — and the failure is silent: the database still holds
+every row, so the app believes the images exist while every lookup misses. Reports come out
+with no contact sheet and image search returns nothing, with no error anywhere.
+
+### Why moving it is a copy and a config change, and nothing else
+
+The store is content-addressed. A blob is at `ab/cd/<sha256>.<ext>`, derived from its own
+hash, 256 top-level shards. **No path is stored anywhere** — `media.objects` holds the hash,
+the size and the format, never a location. So the tree can move to any filesystem and the
+only thing that has to change is where the root points.
+
+### Moving it to a NAS or a dedicated server
+
+    # 1. Copy. Runs while everything is live: content-addressed writes are atomic and
+    #    idempotent, so a blob written mid-copy is either absent or complete, never partial.
+    rsync -aH --info=progress2 /home/vedant/Documents/crawler/telegram-channel-crawler/media/ \
+                               /mnt/nas/crawler-media/
+
+    # 2. Repeat until it reports nothing new. The first pass is hours; the last is seconds.
+    rsync -aH --delete-after ...same paths...
+
+    # 3. Point at the new root and restart. Workers read config once at startup.
+    #    MEDIA_ROOT=/mnt/nas/crawler-media   in .env
+    sudo systemctl restart telegram-crawler-api telegram-crawler-ocr-api
+
+    # 4. Check before deleting anything.
+    .venv/bin/python -c "import config, os; \
+      print(config.MEDIA_ROOT, len(os.listdir(config.MEDIA_ROOT)), 'shards')"
+
+Then open a channel with images on the Investigation page and generate a PDF report. If the
+contact sheet renders, the store is reachable. Keep the old copy until it has.
+
+**Mount it before the services start.** A NAS mounted late leaves `MEDIA_ROOT` pointing at an
+empty mountpoint directory, which is the silent-miss failure above rather than a crash. In
+`/etc/fstab` give it `x-systemd.before=telegram-crawler-api.service` and `nofail`.
+
+**A dedicated server rather than a mount** means replacing `FilesystemMediaStore` — S3, MinIO,
+whatever it is — and nothing else. That is what the `MediaStore` port in
+`crawler/domain/ports/media_store.py` is for: `put` / `get` by hash, no paths in the
+interface. `crawler/adapters/storage/filesystem.py` is the one implementation today.
 
 # Looking at the database with pgAdmin
 

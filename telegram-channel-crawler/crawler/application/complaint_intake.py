@@ -172,14 +172,20 @@ def state_of(row):
     return policy.state_for(parsed=True, channel=channel, open_task=task, settled=settled)
 
 
-def complaint_status(actor, *, complaint_number, complaints):
-    """The complaint, every channel it names, and where each has got to. None if unknown."""
+def complaint_status(actor, *, complaint_number, complaints, deliveries=None):
+    """The complaint, every channel it names, and where each has got to. None if unknown.
+
+    `deliveries` is optional because their tool does not care: it is being *told*, and what we
+    have said to it is our record rather than an answer to their question. The console passes
+    one, because a dead letter nobody can see is data loss with extra steps.
+    """
     require(actor, Action.COMPLAINT_READ)
 
     case = complaints.case(complaint_number)
     if case is None:
         return None
 
+    sent = deliveries.for_complaint(complaint_number) if deliveries is not None else {}
     rows, counts = [], {}
     for row in complaints.targets(complaint_number):
         state = state_of(row)
@@ -187,14 +193,77 @@ def complaint_status(actor, *, complaint_number, complaints):
         rows.append({**row, "state": state,
                      "report_available": policy.report_available(state),
                      "needs_review": policy.unreachable_needs_review(
-                         state, row.get("settled"))})
+                         state, row.get("settled")),
+                     **_delivery(sent.get(row["raw_text"]))})
     return {"case": case, "targets": rows, "counts": counts}
 
 
-def complaint_register(actor, *, complaints, limit=200):
-    """Every complaint, newest first. The console's work queue reads this."""
+def _delivery(row):
+    """What we have told them about one target, flattened onto it.
+
+    Always present, and `not_sent` when nothing was ever sent -- a missing key would read as
+    "no delivery information" on a screen whose whole job is to say whether the result got
+    there.
+    """
+    return {"delivery": policy.delivery_state(row),
+            "delivery_attempts": (row or {}).get("attempts") or 0,
+            "delivery_error": (row or {}).get("last_error"),
+            "delivery_status": (row or {}).get("http_status"),
+            "delivered_at": (row or {}).get("delivered_at"),
+            "delivery_next_attempt_at": (row or {}).get("next_attempt_at")}
+
+
+def complaint_register(actor, *, complaints, deliveries=None, limit=200):
+    """Every complaint, newest first, with how its channels are going. The work queue.
+
+    The state counts are derived here from the same `state_of` every other reader uses, over
+    one pass of every target. Storing a per-complaint progress number would be the stale copy
+    this feature refuses everywhere else, and asking per complaint would be one join per row on
+    the screen.
+    """
     require(actor, Action.VIEW_COMPLAINTS)
-    return complaints.register(limit=limit)
+
+    cases = complaints.register(limit=limit)
+    known = {c["complaint_number"] for c in cases}
+    sent = deliveries.all() if deliveries is not None else {}
+
+    states, delivery = {}, {}
+    for row in complaints.targets():
+        number = row["complaint_number"]
+        if number not in known:
+            continue
+        state = state_of(row)
+        states.setdefault(number, {})[state] = states.setdefault(number, {}).get(state, 0) + 1
+        seen = policy.delivery_state(sent.get((number, row["raw_text"])))
+        delivery.setdefault(number, {})[seen] = delivery.setdefault(number, {}).get(seen, 0) + 1
+
+    return [{**case,
+             "states": states.get(case["complaint_number"], {}),
+             "deliveries": delivery.get(case["complaint_number"], {})}
+            for case in cases]
+
+
+def resend_result(actor, run, *, complaint_number, channel, complaints, deliveries,
+                  audit=None):
+    """Make one target's delivery due again. Returns the row, or None if there is none.
+
+    **What the dead-letter button does, and all it does.** It does not send: the dispatcher
+    does, on its next pass, so a re-send goes out the same way every other delivery does and
+    is recorded the same way. A button that posted directly would be a second sender with its
+    own error handling -- and the one that is not under the timer's advisory lock.
+    """
+    require(actor, Action.COMPLAINT_RESEND)
+
+    row = deliveries.resend(complaint_number, channel)
+    if audit is not None:
+        audit.record(actor, Action.COMPLAINT_RESEND, outcome="ok" if row else "error", run=run,
+                     target_platform="telegram", target_key=str(complaint_number),
+                     detail={"complaint_number": complaint_number, "channel": channel,
+                             "resend": True,
+                             # The count is kept rather than zeroed, so the row still says how
+                             # many times this has been tried. Worth having in the audit too.
+                             "attempts": (row or {}).get("attempts")})
+    return row
 
 
 class NotNamed(Exception):

@@ -1250,3 +1250,62 @@ export const labelling = {
       "/api/research/labelling/undo"),
   progress: () => api.get<LabelProgress>("/api/research/labelling/progress"),
 };
+
+// ------------------------------------------------------------------------- complaints
+
+/** One complaint in the work queue, with how its channels are going. */
+export interface ComplaintCase {
+  complaint_number: number;
+  filed_by: string | null;
+  received_at: string | null;
+  last_added_at: string | null;
+  submissions: number | null;
+  note: string | null;
+  targets: number | null;
+  /** `{state: n}` over the channels it names. Derived on read, never stored. */
+  states: Record<string, number>;
+  /** `{not_sent|delivered|retrying|dead: n}` -- what we have told their tool. */
+  deliveries: Record<string, number>;
+}
+
+/** One channel a complaint names: what was filed, what it became, and what we told them. */
+export interface ComplaintTarget {
+  raw: string;
+  kind: string | null;
+  identifier: string | null;
+  channel_id: number | null;
+  state: string;
+  report_available: boolean;
+  /** Set aside by our own name gate or awaiting an admin's approval. A person has to look. */
+  needs_review: boolean;
+  rejected_reason: string | null;
+  title: string | null;
+  username: string | null;
+  risk_score: number | null;
+  classifier_result: string | null;
+  restricted: boolean | null;
+  status_state: string | null;
+  messages: number | null;
+  member_count: number | null;
+  last_crawled: string | null;
+  added_at: string | null;
+  job_id: string | null;
+  delivery: string | null;
+  delivery_attempts: number | null;
+  delivery_error: string | null;
+  delivery_status: number | null;
+  delivered_at: string | null;
+  delivery_next_attempt_at: string | null;
+}
+
+export const complaints = {
+  list: (limit = 200) =>
+    api.get<{ complaints: ComplaintCase[] }>(`/api/complaints?limit=${limit}`),
+  status: (complaintNumber: number) =>
+    api.get<ComplaintCase & { counts: Record<string, number>; targets: ComplaintTarget[] }>(
+      `/api/complaints/${complaintNumber}`),
+  /** Queues the delivery again. The dispatcher sends it on its next pass; this does not. */
+  resend: (complaintNumber: number, channel: string) =>
+    api.post<{ queued: boolean; attempts: number | null }>(
+      `/api/complaints/${complaintNumber}/resend`, { channel }),
+};

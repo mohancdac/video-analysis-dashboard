@@ -89,8 +89,13 @@ class ComplaintRepository:
             row = cur.fetchone()
             return dict(row) if row else None
 
-    def targets(self, complaint_number):
+    def targets(self, complaint_number=None):
         """Every channel the complaint names, with the facts each state is decided from.
+
+        `None` reads every complaint's targets in one pass. The console's work queue needs a
+        state per target across all of them, and asking per complaint would be one of these
+        joins per row on the screen. One query and one code path, so a listing and a detail
+        page cannot come to disagree about what state something is in.
 
         **`channel_id` is resolved here, not written by a worker.** Nothing in the crawl knows
         this schema exists, so a column filled at resolve time would need the worker to learn
@@ -105,6 +110,7 @@ class ComplaintRepository:
         with self._cur() as cur:
             cur.execute("""
                 SELECT
+                    t.complaint_number,
                     t.raw_text, t.kind, t.identifier, t.rejected_reason, t.added_at,
                     t.job_id,
                     COALESCE(t.channel_id, o.channel_id, cu.channel_id, al.channel_id)
@@ -150,8 +156,8 @@ class ComplaintRepository:
                 LEFT JOIN channels ch
                        ON ch.channel_id = COALESCE(t.channel_id, o.channel_id,
                                                    cu.channel_id, al.channel_id)
-                WHERE t.complaint_number = %(number)s
-                ORDER BY t.added_at, t.raw_text
+                WHERE (%(number)s::bigint IS NULL OR t.complaint_number = %(number)s)
+                ORDER BY t.complaint_number, t.added_at, t.raw_text
             """, {"number": complaint_number,
                   "username_kind": seed_kinds.PUBLIC_USERNAME})
             return [dict(r) for r in cur.fetchall()]

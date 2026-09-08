@@ -27,12 +27,11 @@ WEB = pathlib.Path(__file__).resolve().parents[1] / "web" / "src"
 #: client function nobody calls, and 17 -> 0 as they were closed. An endpoint shipped with no
 #: way to use it has to be argued for in writing, here.
 #:
-#: 0 -> 2 for the complaints work queue, and this is the one rise so far. The API and its page
-#: are separate stages of an agreed plan (docs/complaint-intake-plan.md §8) because the
-#: complaint-tracking tool integrates against the API and does not wait for a screen. Stage 6
-#: is the page, and takes this back to 0. A rise that is not a stage of a written plan is the
-#: thing this number exists to make somebody argue for.
-GAPS = 2
+#: It went 0 -> 2 when the complaint API shipped ahead of its page, which was a stage of a
+#: written plan rather than an oversight, and back to 0 when the complaints page landed. A rise
+#: that is not a stage of a written plan is the thing this number exists to make somebody argue
+#: for.
+GAPS = 0
 
 #: Endpoints the console does not call, and why. Each line is a decision somebody made.
 UNREACHED = {
@@ -45,9 +44,6 @@ UNREACHED = {
     # report, in four containers, from the case file.
     "GET /api/complaints/{complaint_number}/channels/{channel_id}/report":
         "an analyst reaches the same report from the case file, which is not complaint-scoped",
-    # The work queue itself. Stage 6 of docs/complaint-intake-plan.md.
-    "GET /api/complaints": "GAP -- the complaints page is stage 6",
-    "GET /api/complaints/{complaint_number}": "GAP -- the complaints page is stage 6",
     # Drawing the labelling study's cohort. Deliberately not a button. The sample is fixed
     # once and a redraw would orphan every label already made, so the one press that could do
     # that is not put on a page an analyst is working in all day -- it is run once from a

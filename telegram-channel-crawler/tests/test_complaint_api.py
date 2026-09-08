@@ -27,6 +27,7 @@ from crawler.adapters.persistence.postgres.connection import run_connection
 from crawler.adapters.persistence.postgres.registry.schema import (
     ensure_schema as ensure_registry,
 )
+from crawler.domain.entities.analyst import Analyst, Role
 from crawler.domain.entities.service import ServiceClient
 from crawler.presentation.api import app as api
 from crawler.presentation.api import deps, security
@@ -37,6 +38,10 @@ from db_pg import get_db, init_db
 #: analyst on purpose: an analyst holds `REPORT_GENERATE` and would pass the report gate for
 #: reasons that have nothing to do with the complaint scoping under test.
 TOOL = ServiceClient(service_id=1, name="complaints")
+
+#: An analyst at the console. The work queue is theirs, not the filing tool's: `VIEW_COMPLAINTS`
+#: is deliberately withheld from a service token, which holds only "file" and "read one".
+ANALYST = Analyst(analyst_id=2, username="ana", role=Role.ANALYST, display_name="ana")
 
 NUMBER = 88101
 
@@ -54,6 +59,11 @@ class Stub:
     def __init__(self, rows=()):
         self.rows = [dict(r) for r in rows]
         self.queued = []
+        #: The outbox, keyed by the target's raw text. One object plays both repositories here
+        #: on purpose: the routes take them from one context manager and a test that had to
+        #: keep two doubles in step would be testing its own bookkeeping.
+        self.deliveries = {}
+        self.resent = []
 
     def remember(self, number, *, filed_by, note=None):
         return {"complaint_number": number, "filed_by": filed_by, "note": note,
@@ -66,8 +76,8 @@ class Stub:
                           "job_id": job_id, "added_at": None})
         return self.rows[-1], True
 
-    def targets(self, number):
-        return [dict(r) for r in self.rows]
+    def targets(self, number=None):
+        return [dict(r, complaint_number=NUMBER) for r in self.rows]
 
     def case(self, number):
         return {"complaint_number": number, "filed_by": "svc:complaints", "note": None,
@@ -75,6 +85,20 @@ class Stub:
 
     def register(self, *, limit=200):
         return [self.case(NUMBER)]
+
+    # ---------------------------------------------------------------- the outbox
+    def for_complaint(self, number):
+        return dict(self.deliveries)
+
+    def all(self, *, limit=2000):
+        return {(NUMBER, raw): row for raw, row in self.deliveries.items()}
+
+    def resend(self, number, raw):
+        row = self.deliveries.get(raw)
+        if row is None:
+            return None
+        self.resent.append((number, raw))
+        return {**row, "next_attempt_at": "now", "delivered_at": None}
 
 
 class Queue:
@@ -102,11 +126,16 @@ def stubbed(monkeypatch):
         yield store
 
     @contextlib.contextmanager
+    def console():
+        yield store, store, None
+
+    @contextlib.contextmanager
     def report():
         yield store, {}, None
 
     monkeypatch.setattr(deps, "complaint_intake", intake)
     monkeypatch.setattr(deps, "complaints", read)
+    monkeypatch.setattr(deps, "complaint_console", console)
     monkeypatch.setattr(deps, "complaint_report", report)
     api.app.dependency_overrides[security.actor] = lambda: TOOL
     yield store
@@ -185,6 +214,68 @@ def test_the_status_carries_what_was_filed_beside_what_it_resolved_to(stubbed):
     assert target["raw"] == "https://t.me/lotus_book"
     assert target["identifier"] == "lotus_book"
     assert r.json()["counts"] == {"queued": 1}
+
+
+def test_the_status_says_what_we_have_told_them_about_each_target(stubbed):
+    """A dead letter nobody can see is data loss with extra steps. With polling a missed
+    delivery is harmless because they ask again; with push it is a result that exists here and
+    nowhere else."""
+    stubbed.rows = [{"raw_text": "@ready_book", "kind": "PUBLIC_USERNAME",
+                     "identifier": "ready_book", "channel_id": 13, "title": "Ready",
+                     "last_crawled": "2026-09-01", "rejected_reason": None}]
+    stubbed.deliveries = {"@ready_book": {"raw_text": "@ready_book", "attempts": 6,
+                                          "delivered_at": None, "next_attempt_at": None,
+                                          "http_status": 500, "last_error": "boom"}}
+    target = TestClient(api.app).get(f"/api/complaints/{NUMBER}").json()["targets"][0]
+    assert target["delivery"] == "dead"
+    assert target["delivery_attempts"] == 6
+    assert target["delivery_error"] == "boom" and target["delivery_status"] == 500
+
+
+def test_a_target_nothing_was_ever_sent_for_says_so_rather_than_saying_nothing(stubbed):
+    stubbed.rows = [{"raw_text": "@ready_book", "kind": "PUBLIC_USERNAME",
+                     "identifier": "ready_book", "channel_id": 13, "title": "Ready",
+                     "last_crawled": "2026-09-01", "rejected_reason": None}]
+    target = TestClient(api.app).get(f"/api/complaints/{NUMBER}").json()["targets"][0]
+    assert target["delivery"] == "not_sent"
+    assert target["delivery_attempts"] == 0
+
+
+def test_the_register_carries_the_state_counts_the_work_queue_is_read_by(stubbed):
+    api.app.dependency_overrides[security.actor] = lambda: ANALYST
+    stubbed.rows = [
+        {"raw_text": "@ready_book", "kind": "PUBLIC_USERNAME", "identifier": "ready_book",
+         "channel_id": 13, "title": "Ready", "last_crawled": "2026-09-01",
+         "rejected_reason": None},
+        {"raw_text": "@slow_book", "kind": "PUBLIC_USERNAME", "identifier": "slow_book",
+         "channel_id": 14, "title": "Slow", "last_crawled": None, "rejected_reason": None},
+    ]
+    row = TestClient(api.app).get("/api/complaints").json()["complaints"][0]
+    assert row["states"] == {"ready": 1, "crawling": 1}
+    assert row["deliveries"] == {"not_sent": 2}
+
+
+def test_a_dead_letter_can_be_made_due_again(stubbed):
+    """The console's button, and an analyst's: the filing tool is refused it. They can already
+    fetch the result by polling, and the button exists for a delivery that failed at THEIR end.
+
+    The button does not send: the dispatcher does, on its next pass. A second sender would
+    have its own error handling and would run outside the timer's advisory lock."""
+    api.app.dependency_overrides[security.actor] = lambda: ANALYST
+    stubbed.deliveries = {"@ready_book": {"raw_text": "@ready_book", "attempts": 6,
+                                          "delivered_at": None, "next_attempt_at": None}}
+    r = TestClient(api.app).post(f"/api/complaints/{NUMBER}/resend",
+                                 json={"channel": "@ready_book"})
+    assert r.status_code == 202, r.text
+    assert stubbed.resent == [(NUMBER, "@ready_book")]
+    assert r.json()["attempts"] == 6, "the count is a record of what happened, not a budget"
+
+
+def test_resending_something_never_sent_is_404(stubbed):
+    api.app.dependency_overrides[security.actor] = lambda: ANALYST
+    r = TestClient(api.app).post(f"/api/complaints/{NUMBER}/resend",
+                                 json={"channel": "@never_sent"})
+    assert r.status_code == 404, r.text
 
 
 def test_a_report_for_a_channel_outside_the_complaint_is_404(stubbed, monkeypatch):

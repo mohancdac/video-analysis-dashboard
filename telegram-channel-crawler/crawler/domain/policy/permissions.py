@@ -96,6 +96,7 @@ class Action(str, Enum):
     COMPLAINT_FILE = "complaint_file"        # record a complaint and queue its channels
     COMPLAINT_READ = "complaint_read"        # read one, and report on the channels it names
     VIEW_COMPLAINTS = "view_complaints"      # the console's work queue
+    COMPLAINT_RESEND = "complaint_resend"    # send a dead-lettered result to their tool again
 
     # -- the labelling study ---------------------------------------------------------
     # Reading channels and writing a judgement to `research.channel_labels`, which nothing
@@ -151,6 +152,11 @@ _ANALYST_ACTIONS = frozenset({
     # their day starts on rather than a reporting sidebar.
     Action.VIEW_COMPLAINTS,
     Action.COMPLAINT_READ,
+    # Pressing "send it again" on a dead letter. Analysts, and deliberately NOT the filing
+    # tool: their token would be asking us to re-send them something they can already fetch by
+    # polling, and the button exists for a delivery that failed at THEIR end -- which is the
+    # one moment their own service's word for what happened is worth least.
+    Action.COMPLAINT_RESEND,
     # Granted to analysts as well as to the service token, because the complaint-tracking tool
     # is operated by analysts: a filing has a person behind it either way, and the token is
     # them reaching us through their own tool rather than a machine acting on its own account.

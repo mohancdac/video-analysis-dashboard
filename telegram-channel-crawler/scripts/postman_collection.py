@@ -56,6 +56,9 @@ EXAMPLES = {
         "channels": ["@mahadev_book_official", "https://t.me/+IuLh62A9WFJkNzJl"],
         "note": "Filed by Cyber Cell, Hyderabad.",
     },
+    # The channel exactly as it was filed. That is the key the outbox holds, and the string
+    # their callback matches a result on.
+    "POST /api/complaints/{complaint_number}/resend": {"channel": "@mahadev_book_official"},
     "POST /api/seeds": {"seed": "@mahadev_book_official"},
     "POST /api/launches": {"target": "@mahadev_book_official"},
     "POST /api/auth/login": {"username": "changeme", "password": "changeme"},

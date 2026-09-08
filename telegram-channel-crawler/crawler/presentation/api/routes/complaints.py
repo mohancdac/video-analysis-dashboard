@@ -117,11 +117,16 @@ async def file_complaint(body: Filing, principal=Depends(security.actor)):
 @router.get("/api/complaints")
 async def register(limit: int = Query(200, ge=1, le=1000),
                    principal=Depends(security.actor)):
-    """Every complaint, newest first. The console's work queue reads this."""
-    with deps.complaints() as complaints:
+    """Every complaint, newest first, with how its channels are going. The work queue.
+
+    `states` and `deliveries` are counts derived from the same reading every other caller
+    uses, so the listing and a complaint's own page cannot disagree about what is finished.
+    """
+    with deps.complaint_console() as (complaints, deliveries, _audit):
         rows = complaint_intake.complaint_register(principal, complaints=complaints,
-                                                   limit=limit)
-    return {"complaints": [_case_json(r) for r in rows]}
+                                                   deliveries=deliveries, limit=limit)
+    return {"complaints": [{**_case_json(r), "states": r.get("states") or {},
+                            "deliveries": r.get("deliveries") or {}} for r in rows]}
 
 
 @router.get("/api/complaints/{complaint_number}")
@@ -131,14 +136,44 @@ async def status(complaint_number: int, principal=Depends(security.actor)):
     `counts` by state as well as the list, so the tool can decide whether to poll again
     without walking it.
     """
-    with deps.complaints() as complaints:
+    with deps.complaint_console() as (complaints, deliveries, _audit):
         answer = complaint_intake.complaint_status(
-            principal, complaint_number=complaint_number, complaints=complaints)
+            principal, complaint_number=complaint_number, complaints=complaints,
+            deliveries=deliveries)
     if answer is None:
         raise HTTPException(status_code=404, detail="no such complaint")
     return {**_case_json(answer["case"]),
             "counts": answer["counts"],
             "targets": [_target_json(t) for t in answer["targets"]]}
+
+
+class Resend(BaseModel):
+    """Which target to send again. The channel exactly as it was filed, which is the key the
+    outbox holds and the string their callback matches on."""
+
+    channel: str
+
+
+@router.post("/api/complaints/{complaint_number}/resend", status_code=202)
+async def resend(complaint_number: int, body: Resend, principal=Depends(security.actor)):
+    """Make one dead-lettered delivery due again. 202: the dispatcher sends it, not this.
+
+    A button that posted to their callback directly would be a second sender, with its own
+    error handling and outside the advisory lock the timer runs under. This only moves the row
+    back into the queue the dispatcher already drains.
+
+    404 when there is no delivery row: nothing has ever been sent for that target, so there is
+    nothing to send *again* -- it is either still being worked or already due.
+    """
+    with deps.complaint_console() as (_complaints, deliveries, audit):
+        row = complaint_intake.resend_result(
+            principal, deps.RUN, complaint_number=complaint_number, channel=body.channel,
+            complaints=_complaints, deliveries=deliveries, audit=audit)
+    if row is None:
+        raise HTTPException(status_code=404,
+                            detail="nothing has been sent for that target yet")
+    return {"complaint_number": complaint_number, "channel": body.channel,
+            "attempts": row.get("attempts"), "queued": True}
 
 
 @router.get("/api/complaints/{complaint_number}/channels/{channel_id}/report")
@@ -217,6 +252,15 @@ def _target_json(row):
         "state": row["state"],
         "report_available": row["report_available"],
         "job_id": row.get("job_id"),
+        # What we have told their tool about this target, and how that went. Present on every
+        # row, `not_sent` included: a missing key reads as "no information" on a screen whose
+        # job is to say whether the result got there.
+        "delivery": row.get("delivery"),
+        "delivery_attempts": row.get("delivery_attempts"),
+        "delivery_error": row.get("delivery_error"),
+        "delivery_status": row.get("delivery_status"),
+        "delivered_at": iso(row.get("delivered_at")),
+        "delivery_next_attempt_at": iso(row.get("delivery_next_attempt_at")),
         # An `unreachable` target the crawl set aside on its own judgement, which for a
         # complaint is a person's request quietly dropped. Flagged rather than reported as a
         # settled fact about the world -- see `policy.unreachable_needs_review`.

@@ -1,6 +1,6 @@
 # Complaint results by webhook: the plan
 
-**Status: stages 2 to 6 built. 7 (console) and 8 (docs) remain.** Supersedes the delivery decision in
+**Status: stages 2 to 7 built. 8 (docs) remains.** Supersedes the delivery decision in
 `docs/complaint-intake-plan.md` §0, which settled on polling. The complaint-tracking tool's
 owner asked for push instead; this is what push costs and how it is built.
 
@@ -225,7 +225,7 @@ nowhere else.
 | 4 | ~~**`deliverable()` in domain policy**~~ **done** | Exhaustive plain-call tests over all eight states |
 | 5 | ~~**DOCX on the complaint report**~~ **done** | `?format=docx` on `/api/complaints/{n}/channels/{id}/report`, rendered from the report's own HTML |
 | 6 | ~~**Sender + dispatcher + timer**~~ **done** | multipart with the report as a file part; retries and dead-letters on 5xx; does not retry 422 |
-| 7 | **Console delivery state and re-send** | A dead letter is visible and re-sendable |
+| 7 | ~~**Console delivery state and re-send**~~ **done** | `/complaints`: the register, one complaint's channels, and a dead letter with a Send again button |
 | 8 | **Docs and ratchets** | `telegram-integration.md` rewritten for push; route counts; `test_console_covers_the_api` back to 0 gaps |
 
 Stages 2 to 4 are safe to build before stage 1 lands — they change nothing outward-facing.

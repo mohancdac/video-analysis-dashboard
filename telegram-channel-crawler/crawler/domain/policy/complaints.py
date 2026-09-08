@@ -251,3 +251,27 @@ def worth_retrying(status):
     if status == 429:
         return True
     return not 400 <= status < 500
+
+
+#: What a delivery row looks like to a person, which is not the same question as whether one
+#: is owed. Four answers, and the distinction that matters is the last two: a delivery that
+#: will be tried again on its own needs nobody, and one that will not needs somebody.
+NOT_SENT = "not_sent"
+DELIVERED = "delivered"
+RETRYING = "retrying"
+DEAD = "dead"
+
+
+def delivery_state(row):
+    """How a delivery is going. `row` is the outbox row, or None if nothing was ever sent.
+
+    **A dead letter is a result that exists here and nowhere else.** With polling, a delivery
+    that never happened is invisible and harmless because they ask again; with push it is the
+    one failure mode that loses evidence, so it is named separately rather than folded into
+    "not delivered" -- the console shows it and a person can send it again.
+    """
+    if row is None:
+        return NOT_SENT
+    if row.get("delivered_at"):
+        return DELIVERED
+    return RETRYING if row.get("next_attempt_at") else DEAD

@@ -505,6 +505,22 @@ def complaints():
 
 
 @contextmanager
+def complaint_console():
+    """(ComplaintRepository, DeliveryRepository, AuditLog) for the complaints work queue.
+
+    The outbox comes with it because the console is the only reader that needs it: their tool
+    is being told, so what we have said is our record rather than an answer to their question.
+    """
+    from crawler.adapters.persistence.postgres.complaints.cases import ComplaintRepository
+    from crawler.adapters.persistence.postgres.complaints.deliveries import DeliveryRepository
+    with run_connection(RUN) as conn:
+        conn.autocommit = True
+        with registry_connection() as reg:
+            reg.autocommit = True
+            yield ComplaintRepository(conn), DeliveryRepository(conn), AuditLog(reg)
+
+
+@contextmanager
 def complaint_intake():
     """(ComplaintRepository, SeedRepository, SeedRegistry, AuditLog) for filing a complaint.
 

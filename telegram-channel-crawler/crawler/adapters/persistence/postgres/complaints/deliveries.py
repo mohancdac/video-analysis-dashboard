@@ -56,6 +56,35 @@ class DeliveryRepository:
             """, (complaint_number,))
             return {r["raw_text"]: dict(r) for r in cur.fetchall()}
 
+    def all(self, *, limit=2000):
+        """Every delivery row, keyed by (complaint number, raw text).
+
+        The console's work queue reads every complaint at once, and one query per complaint on
+        a listing is the shape that turns a page into a hundred round trips.
+        """
+        with self._cur() as cur:
+            cur.execute("SELECT * FROM complaints.deliveries LIMIT %s", (limit,))
+            return {(r["complaint_number"], r["raw_text"]): dict(r) for r in cur.fetchall()}
+
+    def resend(self, complaint_number, raw_text):
+        """Make a delivery due again now. Returns the row, or None if there is nothing to send.
+
+        **The attempt count is kept.** It is a record of what happened, not a budget: zeroing
+        it would say five attempts never occurred, and the next failure would restart a backoff
+        that has already been walked. So a re-send is one more attempt -- if it fails, it dead
+        letters again, this time with the new reason, which is what a person pressing the
+        button needs to see.
+        """
+        with self._cur() as cur:
+            cur.execute("""
+                UPDATE complaints.deliveries
+                   SET next_attempt_at = NOW(), delivered_at = NULL
+                 WHERE complaint_number = %s AND raw_text = %s
+                RETURNING *
+            """, (complaint_number, raw_text))
+            row = cur.fetchone()
+            return dict(row) if row else None
+
     def delivered(self, complaint_number, raw_text, *, outcome, state_sent, http_status):
         """Record that they took it. `next_attempt_at` NULL: there is nothing more owed."""
         self._write(complaint_number, raw_text, outcome=outcome, state_sent=state_sent,

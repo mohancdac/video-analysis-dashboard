@@ -28,6 +28,9 @@ export const SCREENS: Screen[] = [
   { path: "/lookup", label: "Reverse Lookup", action: "website_reverse_lookup", ported: true },
   { path: "/fetch", label: "Fetch", action: "crawl_request", ported: true },
   { path: "/investigation", label: "Investigation", action: "view_investigation", ported: true },
+  // Analysts take their channels from the complaint-tracking tool, so this is where a day
+  // starts rather than a reporting sidebar.
+  { path: "/complaints", label: "Complaints", action: "view_complaints", ported: true },
   { path: "/seeds", label: "Seeds", action: "seed_add", ported: true },
   { path: "/analysts", label: "Analysts", action: "analyst_manage", ported: true },
   { path: "/control", label: "Control Center", action: "view_control_center", ported: true },

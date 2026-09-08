@@ -25,7 +25,7 @@ from crawler.presentation.api import deps, reference, security
 
 #: Every route the API serves. Edited consciously, so a new endpoint cannot arrive without
 #: somebody deciding what the reference should say about it.
-ROUTE_COUNT = 111
+ROUTE_COUNT = 112
 
 #: How many of those the sweep below can actually make refuse. A floor rather than a count: if
 #: a refactor moves guards behind the repository call, the sweep measures fewer and silently

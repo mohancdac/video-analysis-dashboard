@@ -581,10 +581,15 @@ def test_the_session_token_is_the_console_s_own_kind_and_not_a_second_scheme(reg
     assert not sessions.created[0]["token_hash"].startswith(service_tokens.TOKEN_PREFIX)
 
 
-def test_an_analyst_is_told_the_fourteen_things_a_service_may_not_do(registry):
+def test_an_analyst_is_told_the_fifteen_things_a_service_may_not_do(registry):
     """`allowed_actions` is what lets a UI hide what would be refused anyway.
 
-    Fourteen since complaints: `view_complaints` is an analyst's screen and means nothing to a
+    Fifteen since the dead-letter button: `complaint_resend` asks us to push a result to their
+    tool again. Their own token is refused it -- they can already fetch the result by polling,
+    and the button exists for a delivery that failed at THEIR end, which is the one moment
+    their service's word for what happened is worth least.
+
+    Fourteen before that, with complaints: `view_complaints` is an analyst's screen and means nothing to a
     machine, which reads a complaint through the API instead. `complaint_read` and
     `complaint_file` are granted to both -- the complaint-tracking tool is operated by analysts
     -- so neither appears here.
@@ -606,7 +611,8 @@ def test_an_analyst_is_told_the_fourteen_things_a_service_may_not_do(registry):
     assert allowed - service_allowed == {
         "channel_refetch", "channel_rescore", "crawl_request", "task_repoint", "task_cancel",
         "task_release", "task_stop", "case_record", "case_update_own", "report_generate",
-        "channel_risk_override", "website_probe", "channel_label", "view_complaints"}
+        "channel_risk_override", "website_probe", "channel_label", "view_complaints",
+        "complaint_resend"}
 
 
 def test_an_analyst_token_may_override_a_risk_score_and_a_service_token_may_not(registry):
@@ -835,6 +841,7 @@ def test_every_route_module_is_mounted():
 def test_the_route_table_is_the_size_it_was_last_agreed_to_be():
     """A count, deliberately needing an edit when the surface changes.
 
+    103 with the dead-letter re-send, which is the console's button on the complaints page;
     102 with complaint intake: filing one, the register, one complaint's status, and the
     report a complaint entitles its filer to. Three paths, four operations -- the register
     and the filing share `/api/complaints`;
@@ -856,7 +863,7 @@ def test_the_route_table_is_the_size_it_was_last_agreed_to_be():
     it makes a change to the published surface something somebody confirmed.
     """
     paths = _api_paths()
-    assert len(paths) == 102, sorted(paths)
+    assert len(paths) == 103, sorted(paths)
     for expected in ("/api/health", "/api/auth/login", "/api/auth/me", "/api/channels",
                      "/api/channels/{channel_id}/recheck", "/api/iocs/{kind}", "/api/search"):
         assert expected in paths, f"{expected} is gone from the route table"
@@ -903,6 +910,7 @@ WRITE_BODIES = {
     "/api/ocr/workers/{worker_id}/active": {"is_active": False},
     "/api/seeds": {"seed": "@some_channel"},
     "/api/complaints": {"complaint_number": 4417, "channels": ["@mahadev_book"]},
+    "/api/complaints/{complaint_number}/resend": {"channel": "@mahadev_book"},
     "/api/launches": {"target": "@some_channel"},
     "/api/tasks/{task_id}/repoint": {"account_id": 3},
     "/api/tasks/{task_id}/cancel": {"reason": "duplicate"},
@@ -931,6 +939,7 @@ WRITE_BODIES = {
 #: schema to anyone. What it does mean is that this test must send bodies that parse, or it
 #: would pass on a 422 and prove nothing about the guard.
 PATH_PARAMS = {"{channel_id}": "42", "{task_id}": "7", "{analyst_id}": "5",
+               "{complaint_number}": "4417",
                "{session_name}": "crawler1", "{name}": "portal", "{kind}": "wallet",
                "{worker_id}": "3", "{sha256}": "a" * 64}
 
@@ -1244,7 +1253,7 @@ def test_the_report_serves_every_container_from_one_html_string():
 
     assert set(report_routes.FORMATS) == {"json", "html", "pdf", "docx"}
     for fmt in ("html", "pdf", "docx"):
-        assert report_routes._renderer(fmt) is not None
+        assert report_routes.renderer_for(fmt) is not None
     # The HTML renderer goes through `generate_channel_report` like the others, so it is
     # audited and stamped rather than short-circuited in the handler.
     assert hasattr(report_routes._HtmlRenderer, "FORMAT")
@@ -2177,7 +2186,7 @@ def test_an_unavailable_renderer_is_reported_as_unavailable(monkeypatch):
     class Missing:
         available = False
 
-    monkeypatch.setattr(reports_route, "_renderer", lambda fmt: Missing())
+    monkeypatch.setattr(reports_route, "renderer_for", lambda fmt: Missing())
     api.app.dependency_overrides[security.actor] = lambda: ANALYST
     try:
         body = TestClient(api.app).get("/api/reports/formats").json()

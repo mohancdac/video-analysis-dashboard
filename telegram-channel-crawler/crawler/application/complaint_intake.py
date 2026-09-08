@@ -45,7 +45,7 @@ def file_complaint(actor, run, *, complaint_number, channels, note=None,
     if not policy.is_complaint_number(complaint_number):
         raise ComplaintError("A complaint number is a positive integer assigned by the "
                              "complaint-tracking tool.")
-    named = list(channels or ())
+    named = [_named(entry) for entry in (channels or ())]
     if not named:
         raise ComplaintError("A complaint must name at least one channel.")
     if len(named) > policy.MAX_CHANNELS_PER_REQUEST:
@@ -60,8 +60,8 @@ def file_complaint(actor, run, *, complaint_number, channels, note=None,
 
     known = {row["raw_text"]: row for row in complaints.targets(complaint_number)}
     results = []
-    for raw in named:
-        results.append(_accept(raw, complaint_number, known, complaints=complaints,
+    for entry in named:
+        results.append(_accept(entry, complaint_number, known, complaints=complaints,
                                seeds=seeds, registry=registry, actor=actor, run=run))
 
     if audit is not None:
@@ -75,24 +75,45 @@ def file_complaint(actor, run, *, complaint_number, channels, note=None,
     return case, results
 
 
-def _accept(raw, complaint_number, known, *, complaints, seeds, registry, actor, run):
+def _named(entry):
+    """One named channel as (raw text, job_id).
+
+    A plain string is still a whole filing -- their poller and the console both send one -- and
+    means "crawl this, I will ask you about it". The object form carries the job id their own
+    dispatcher minted, which is the only way a finished result can be pushed back to them:
+    their callback resolves a job on it, and it cannot be invented here.
+    """
+    if isinstance(entry, str) or entry is None:
+        return (entry or "").strip(), None
+    get = entry.get if isinstance(entry, dict) else lambda k, d=None: getattr(entry, k, d)
+    return (get("target") or "").strip(), (get("job_id") or None)
+
+
+def _accept(entry, complaint_number, known, *, complaints, seeds, registry, actor, run):
     """Record one named channel and queue it if it is new or its resolve failed."""
-    raw = (raw or "").strip()
+    raw, job_id = entry
+    ids = {"job_id": job_id}
+
     existing = known.get(raw)
     if existing is not None:
         state = state_of(existing)
         if not policy.should_requeue(state):
-            return {"raw": raw, "kind": existing.get("kind"),
-                    "identifier": existing.get("identifier"),
-                    "channel_id": existing.get("channel_id"),
-                    "state": state, "queued": False, "reason": existing.get("rejected_reason")}
+            # Nothing to queue, but the job id may be new: they re-dispatched a target we
+            # already hold. Recorded now or the result can never be pushed, only polled for.
+            if job_id:
+                complaints.add_target(complaint_number, raw_text=raw, **ids)
+            else:
+                ids = {"job_id": existing.get("job_id")}
+            return _result(raw, ids, kind=existing.get("kind"),
+                           identifier=existing.get("identifier"),
+                           channel_id=existing.get("channel_id"), state=state,
+                           queued=False, reason=existing.get("rejected_reason"))
 
     try:
         target = parse_target(raw)
     except ValueError as exc:
-        complaints.add_target(complaint_number, raw_text=raw, rejected_reason=str(exc))
-        return {"raw": raw, "kind": None, "identifier": None, "channel_id": None,
-                "state": policy.REJECTED, "queued": False, "reason": str(exc)}
+        complaints.add_target(complaint_number, raw_text=raw, rejected_reason=str(exc), **ids)
+        return _result(raw, ids, state=policy.REJECTED, reason=str(exc))
 
     # `parse_target` also accepts a bare channel id and Telegram's in-app t.me/c/ link. Those
     # need no resolve at all -- the number IS the channel -- so they are recorded against it
@@ -100,14 +121,13 @@ def _accept(raw, complaint_number, known, *, complaints, seeds, registry, actor,
     if getattr(target, "channel_id", None):
         complaints.add_target(complaint_number, raw_text=raw, kind="CHANNEL_ID",
                               identifier=str(target.channel_id),
-                              channel_id=target.channel_id)
-        return {"raw": raw, "kind": "CHANNEL_ID", "identifier": str(target.channel_id),
-                "channel_id": target.channel_id, "state": policy.CRAWLING,
-                "queued": False, "reason": None}
+                              channel_id=target.channel_id, **ids)
+        return _result(raw, ids, kind="CHANNEL_ID", identifier=str(target.channel_id),
+                       channel_id=target.channel_id, state=policy.CRAWLING)
 
     seed = target.seed
     complaints.add_target(complaint_number, raw_text=raw, kind=seed.kind,
-                          identifier=seed.identifier)
+                          identifier=seed.identifier, **ids)
 
     # ANALYST_REQUEST: somebody filed a complaint about this channel and is waiting on it.
     # The cost is written down in docs/complaint-intake-plan.md -- a read at 30 passes 27 to
@@ -117,9 +137,22 @@ def _accept(raw, complaint_number, known, *, complaints, seeds, registry, actor,
         registry.remember(seed, actor=actor, campaign=run,
                           note=f"complaint {complaint_number}")
 
-    return {"raw": raw, "kind": seed.kind, "identifier": seed.identifier,
-            "channel_id": None, "state": policy.QUEUED, "queued": bool(queued),
-            "reason": None}
+    return _result(raw, ids, kind=seed.kind, identifier=seed.identifier,
+                   state=policy.QUEUED, queued=bool(queued))
+
+
+def _result(raw, ids, *, kind=None, identifier=None, channel_id=None, state, queued=False,
+            reason=None):
+    """What the filing says back about one target.
+
+    **`job_id` travels but decides nothing.** Their callback matches a result on the complaint
+    number and the channel as filed, so every target here can be reported on. The job id is
+    passed back when a filing carried one, because they accept it and it names the dispatch
+    attempt on their side.
+    """
+    return {"raw": raw, "kind": kind, "identifier": identifier, "channel_id": channel_id,
+            "state": state, "queued": queued, "reason": reason,
+            "job_id": ids.get("job_id")}
 
 
 def state_of(row):
@@ -139,14 +172,20 @@ def state_of(row):
     return policy.state_for(parsed=True, channel=channel, open_task=task, settled=settled)
 
 
-def complaint_status(actor, *, complaint_number, complaints):
-    """The complaint, every channel it names, and where each has got to. None if unknown."""
+def complaint_status(actor, *, complaint_number, complaints, deliveries=None):
+    """The complaint, every channel it names, and where each has got to. None if unknown.
+
+    `deliveries` is optional because their tool does not care: it is being *told*, and what we
+    have said to it is our record rather than an answer to their question. The console passes
+    one, because a dead letter nobody can see is data loss with extra steps.
+    """
     require(actor, Action.COMPLAINT_READ)
 
     case = complaints.case(complaint_number)
     if case is None:
         return None
 
+    sent = deliveries.for_complaint(complaint_number) if deliveries is not None else {}
     rows, counts = [], {}
     for row in complaints.targets(complaint_number):
         state = state_of(row)
@@ -154,14 +193,77 @@ def complaint_status(actor, *, complaint_number, complaints):
         rows.append({**row, "state": state,
                      "report_available": policy.report_available(state),
                      "needs_review": policy.unreachable_needs_review(
-                         state, row.get("settled"))})
+                         state, row.get("settled")),
+                     **_delivery(sent.get(row["raw_text"]))})
     return {"case": case, "targets": rows, "counts": counts}
 
 
-def complaint_register(actor, *, complaints, limit=200):
-    """Every complaint, newest first. The console's work queue reads this."""
+def _delivery(row):
+    """What we have told them about one target, flattened onto it.
+
+    Always present, and `not_sent` when nothing was ever sent -- a missing key would read as
+    "no delivery information" on a screen whose whole job is to say whether the result got
+    there.
+    """
+    return {"delivery": policy.delivery_state(row),
+            "delivery_attempts": (row or {}).get("attempts") or 0,
+            "delivery_error": (row or {}).get("last_error"),
+            "delivery_status": (row or {}).get("http_status"),
+            "delivered_at": (row or {}).get("delivered_at"),
+            "delivery_next_attempt_at": (row or {}).get("next_attempt_at")}
+
+
+def complaint_register(actor, *, complaints, deliveries=None, limit=200):
+    """Every complaint, newest first, with how its channels are going. The work queue.
+
+    The state counts are derived here from the same `state_of` every other reader uses, over
+    one pass of every target. Storing a per-complaint progress number would be the stale copy
+    this feature refuses everywhere else, and asking per complaint would be one join per row on
+    the screen.
+    """
     require(actor, Action.VIEW_COMPLAINTS)
-    return complaints.register(limit=limit)
+
+    cases = complaints.register(limit=limit)
+    known = {c["complaint_number"] for c in cases}
+    sent = deliveries.all() if deliveries is not None else {}
+
+    states, delivery = {}, {}
+    for row in complaints.targets():
+        number = row["complaint_number"]
+        if number not in known:
+            continue
+        state = state_of(row)
+        states.setdefault(number, {})[state] = states.setdefault(number, {}).get(state, 0) + 1
+        seen = policy.delivery_state(sent.get((number, row["raw_text"])))
+        delivery.setdefault(number, {})[seen] = delivery.setdefault(number, {}).get(seen, 0) + 1
+
+    return [{**case,
+             "states": states.get(case["complaint_number"], {}),
+             "deliveries": delivery.get(case["complaint_number"], {})}
+            for case in cases]
+
+
+def resend_result(actor, run, *, complaint_number, channel, complaints, deliveries,
+                  audit=None):
+    """Make one target's delivery due again. Returns the row, or None if there is none.
+
+    **What the dead-letter button does, and all it does.** It does not send: the dispatcher
+    does, on its next pass, so a re-send goes out the same way every other delivery does and
+    is recorded the same way. A button that posted directly would be a second sender with its
+    own error handling -- and the one that is not under the timer's advisory lock.
+    """
+    require(actor, Action.COMPLAINT_RESEND)
+
+    row = deliveries.resend(complaint_number, channel)
+    if audit is not None:
+        audit.record(actor, Action.COMPLAINT_RESEND, outcome="ok" if row else "error", run=run,
+                     target_platform="telegram", target_key=str(complaint_number),
+                     detail={"complaint_number": complaint_number, "channel": channel,
+                             "resend": True,
+                             # The count is kept rather than zeroed, so the row still says how
+                             # many times this has been tried. Worth having in the audit too.
+                             "attempts": (row or {}).get("attempts")})
+    return row
 
 
 class NotNamed(Exception):
@@ -211,8 +313,8 @@ def check_reportable(actor, *, complaint_number, channel_id, complaints):
 
 
 def complaint_report(actor, run, *, complaint_number, channel_id, complaints,
-                     build_case, audit=None):
-    """The channel report as HTML, for a channel this complaint names.
+                     build_case, renderer=None, audit=None):
+    """The channel report for a channel this complaint names. HTML, or a renderer's bytes.
 
     **`build_case` is a callable, not a case file, and that is the point.** Assembling one is
     a dozen queries and a contact sheet; a caller asking about a channel outside its complaint
@@ -226,6 +328,11 @@ def complaint_report(actor, run, *, complaint_number, channel_id, complaints,
     The format is not a second definition: the HTML comes from `build_report_html`, the same
     string the console's PDF is printed from, so the two carry the same sections in the same
     order.
+
+    **A renderer is a container, never a second report.** `renderer.render` is handed the same
+    HTML string, which is what makes "the Word file they receive is the report the console
+    shows" true by construction rather than by intention -- a writer walking the case file on
+    its own would be a second definition of the format, and the drift would be invisible.
     """
     check_reportable(actor, complaint_number=complaint_number, channel_id=channel_id,
                      complaints=complaints)
@@ -239,6 +346,7 @@ def complaint_report(actor, run, *, complaint_number, channel_id, complaints,
         "issued_for": f"complaint {complaint_number}",
     }
     document = channel_report.build_report_html(case, meta)
+    body = document if renderer is None else renderer.render(document)
 
     if audit is not None:
         # What left, not what was in it. The complaint number is the reason this document
@@ -248,11 +356,14 @@ def complaint_report(actor, run, *, complaint_number, channel_id, complaints,
             actor, Action.COMPLAINT_READ, outcome="ok", run=run,
             target_platform="telegram", target_key=str(channel_id),
             detail={"complaint_number": complaint_number,
-                    "format": "html",
+                    # Read off the instance, not the module: a module-level-only constant
+                    # logged every Word report as a PDF until a test caught it.
+                    "format": getattr(renderer, "FORMAT", "html"),
                     "format_version": channel_report.FORMAT_VERSION,
-                    "bytes": len(document.encode("utf-8")),
+                    "bytes": len(body if isinstance(body, bytes)
+                                 else body.encode("utf-8")),
                     "messages": len(case.get("messages") or [])})
-    return document
+    return body
 
 
 def _who(actor):

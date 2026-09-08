@@ -59,6 +59,11 @@ CREATE TABLE IF NOT EXISTS complaints.targets (
     -- because a rejected target was never queued.
     rejected_reason   TEXT,
 
+    -- THEIRS, and never invented here. Their callback resolves a job on the job id, so
+    -- without it a finished result cannot be pushed back at all -- it can only be polled for.
+    -- NULL is ordinary: a target filed before this existed, or by a caller that only polls.
+    job_id            TEXT,
+
     added_at          TIMESTAMP NOT NULL DEFAULT NOW(),
 
     -- One row per named target per complaint, so re-filing is idempotent and a channel named
@@ -74,10 +79,50 @@ CREATE INDEX IF NOT EXISTS complaints_targets_channel_idx
 -- "What is still outstanding" -- the console's work queue reads by complaint.
 CREATE INDEX IF NOT EXISTS complaints_targets_case_idx
     ON complaints.targets (complaint_number);
+
+-- Additive, for a table that already exists in every deployment that filed anything.
+ALTER TABLE complaints.targets ADD COLUMN IF NOT EXISTS job_id TEXT;
+
+-- What we have told the complaint-tracking tool, when, and whether it landed.
+--
+-- **This is not the state table the header refuses.** A target's state stays derived. This
+-- records a COMMUNICATION -- an outbound POST, its attempts, its answer -- which is a fact of
+-- ours that nothing else holds and that cannot go stale, because what we said last Tuesday
+-- does not change when a worker finishes something today.
+--
+-- A row is written when we decide to send, never at filing: no row means nothing has become
+-- deliverable yet, which keeps "is there anything to do" one indexed query.
+CREATE TABLE IF NOT EXISTS complaints.deliveries (
+    complaint_number  BIGINT NOT NULL,
+    raw_text          TEXT   NOT NULL,
+
+    -- What we told them. Their model is binary: completed | failed.
+    outcome           TEXT   NOT NULL,
+    -- Our own eight-state name for the same moment. Kept beside it because `failed` alone
+    -- loses whether it was unreachable, not_a_channel or rejected -- the first question
+    -- anybody asks when a result is disputed.
+    state_sent        TEXT   NOT NULL,
+
+    attempts          INT    NOT NULL DEFAULT 0,
+    next_attempt_at   TIMESTAMP,     -- NULL once delivered, or once given up on
+    delivered_at      TIMESTAMP,
+    http_status       INT,
+    last_error        TEXT,
+
+    created_at        TIMESTAMP NOT NULL DEFAULT NOW(),
+
+    PRIMARY KEY (complaint_number, raw_text),
+    FOREIGN KEY (complaint_number, raw_text)
+        REFERENCES complaints.targets (complaint_number, raw_text) ON DELETE CASCADE
+);
+
+-- "What is due to be sent" -- the dispatcher's only query.
+CREATE INDEX IF NOT EXISTS complaints_deliveries_due_idx
+    ON complaints.deliveries (next_attempt_at) WHERE next_attempt_at IS NOT NULL;
 """
 
 
 def ensure_schema(conn):
-    """Create the complaints schema and its two tables if they are not already there."""
+    """Create the complaints schema and its tables if they are not already there."""
     with conn.cursor() as cur:
         cur.execute(DDL)

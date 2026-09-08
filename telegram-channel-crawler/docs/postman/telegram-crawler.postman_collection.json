@@ -339,7 +339,7 @@
                 }
               ]
             },
-            "description": "Every complaint, newest first. The console's work queue reads this."
+            "description": "Every complaint, newest first, with how its channels are going. The work queue.\n\n`states` and `deliveries` are counts derived from the same reading every other caller\nuses, so the listing and a complaint's own page cannot disagree about what is finished."
           },
           "response": []
         },
@@ -382,9 +382,52 @@
                 "{{channel_id}}",
                 "report"
               ],
+              "query": [
+                {
+                  "key": "format",
+                  "value": "html",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "The channel report: HTML **inline** so it opens in a tab, or Word to keep.\n\nNo `Content-Disposition` on the HTML. The console's report route sets `attachment`, which\nmakes a browser save the file instead of rendering it; their backend fetches this with its\nown token and shows the HTML to their analysts, so saving it would be the wrong half. The\nWord file is the other case and is sent as an attachment: nothing renders a `.docx` in a\ntab, and it is the container their analysts annotate and file.\n\n**Both come from one HTML string**, through `build_report_html`, so the two cannot describe\ndifferent facts and neither can drop a section the other carries.\n\n**404 when the complaint does not name the channel.** That scoping is the permission, not\na lookup: it is what stops `COMPLAINT_READ` becoming a general report-generation\ncredential, which is why `REPORT_GENERATE` itself stays withheld from services.\n\n**409 when the channel has not been read yet**, carrying the state it is in. Never an\nempty report -- a document with every section empty cannot be told apart from a channel\ninvestigated and found clean, and these get handed on."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/complaints/{complaint_number}/resend",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/complaints/{{complaint_number}}/resend",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "complaints",
+                "{{complaint_number}}",
+                "resend"
+              ],
               "query": []
             },
-            "description": "The channel report as HTML, **inline** so it opens in a tab.\n\nNo `Content-Disposition`. The console's report route sets `attachment`, which makes a\nbrowser save the file instead of rendering it; their backend fetches this with its own\ntoken and shows the HTML to their analysts, so saving it would be the wrong half.\n\n**404 when the complaint does not name the channel.** That scoping is the permission, not\na lookup: it is what stops `COMPLAINT_READ` becoming a general report-generation\ncredential, which is why `REPORT_GENERATE` itself stays withheld from services.\n\n**409 when the channel has not been read yet**, carrying the state it is in. Never an\nempty report -- a document with every section empty cannot be told apart from a channel\ninvestigated and found clean, and these get handed on."
+            "description": "Make one dead-lettered delivery due again. 202: the dispatcher sends it, not this.\n\nA button that posted to their callback directly would be a second sender, with its own\nerror handling and outside the advisory lock the timer runs under. This only moves the row\nback into the queue the dispatcher already drains.\n\n404 when there is no delivery row: nothing has ever been sent for that target, so there is\nnothing to send *again* -- it is either still being worked or already due.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"channel\": \"@mahadev_book_official\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "response": []
         }

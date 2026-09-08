@@ -505,6 +505,22 @@ def complaints():
 
 
 @contextmanager
+def complaint_console():
+    """(ComplaintRepository, DeliveryRepository, AuditLog) for the complaints work queue.
+
+    The outbox comes with it because the console is the only reader that needs it: their tool
+    is being told, so what we have said is our record rather than an answer to their question.
+    """
+    from crawler.adapters.persistence.postgres.complaints.cases import ComplaintRepository
+    from crawler.adapters.persistence.postgres.complaints.deliveries import DeliveryRepository
+    with run_connection(RUN) as conn:
+        conn.autocommit = True
+        with registry_connection() as reg:
+            reg.autocommit = True
+            yield ComplaintRepository(conn), DeliveryRepository(conn), AuditLog(reg)
+
+
+@contextmanager
 def complaint_intake():
     """(ComplaintRepository, SeedRepository, SeedRegistry, AuditLog) for filing a complaint.
 
@@ -520,6 +536,31 @@ def complaint_intake():
             reg.autocommit = True
             yield (ComplaintRepository(conn), SeedRepository(conn), SeedRegistry(reg),
                    AuditLog(reg))
+
+
+@contextmanager
+def complaint_delivery():
+    """(ComplaintRepository, DeliveryRepository, case-file repositories, AuditLog).
+
+    What the dispatcher needs to decide, render and record in one pass. One run connection for
+    all of it, for the reason `complaint_report` states: a result is a single claim about a
+    channel at one moment, and the state it is delivered under must be the state its document
+    was built from.
+    """
+    from crawler.adapters.persistence.postgres.complaints.cases import ComplaintRepository
+    from crawler.adapters.persistence.postgres.complaints.deliveries import DeliveryRepository
+    with run_connection(RUN) as conn:
+        conn.autocommit = True
+        with registry_connection() as reg:
+            reg.autocommit = True
+            yield ComplaintRepository(conn), DeliveryRepository(conn), {
+                "channels": ChannelRepository(conn),
+                "evidence": ChannelEvidenceRepository(conn),
+                "messages": MessageRepository(conn),
+                "graph": GraphRepository(conn),
+                "investigation": InvestigationRepository(conn),
+                "websites": WebsiteLookupRepository(conn),
+            }, AuditLog(reg)
 
 
 @contextmanager

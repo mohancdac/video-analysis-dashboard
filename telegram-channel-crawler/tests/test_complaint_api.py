@@ -27,6 +27,7 @@ from crawler.adapters.persistence.postgres.connection import run_connection
 from crawler.adapters.persistence.postgres.registry.schema import (
     ensure_schema as ensure_registry,
 )
+from crawler.domain.entities.analyst import Analyst, Role
 from crawler.domain.entities.service import ServiceClient
 from crawler.presentation.api import app as api
 from crawler.presentation.api import deps, security
@@ -37,6 +38,10 @@ from db_pg import get_db, init_db
 #: analyst on purpose: an analyst holds `REPORT_GENERATE` and would pass the report gate for
 #: reasons that have nothing to do with the complaint scoping under test.
 TOOL = ServiceClient(service_id=1, name="complaints")
+
+#: An analyst at the console. The work queue is theirs, not the filing tool's: `VIEW_COMPLAINTS`
+#: is deliberately withheld from a service token, which holds only "file" and "read one".
+ANALYST = Analyst(analyst_id=2, username="ana", role=Role.ANALYST, display_name="ana")
 
 NUMBER = 88101
 
@@ -54,20 +59,25 @@ class Stub:
     def __init__(self, rows=()):
         self.rows = [dict(r) for r in rows]
         self.queued = []
+        #: The outbox, keyed by the target's raw text. One object plays both repositories here
+        #: on purpose: the routes take them from one context manager and a test that had to
+        #: keep two doubles in step would be testing its own bookkeeping.
+        self.deliveries = {}
+        self.resent = []
 
     def remember(self, number, *, filed_by, note=None):
         return {"complaint_number": number, "filed_by": filed_by, "note": note,
                 "received_at": None, "last_added_at": None, "submissions": 1}
 
     def add_target(self, number, *, raw_text, kind=None, identifier=None,
-                   channel_id=None, rejected_reason=None):
+                   channel_id=None, rejected_reason=None, job_id=None):
         self.rows.append({"raw_text": raw_text, "kind": kind, "identifier": identifier,
                           "channel_id": channel_id, "rejected_reason": rejected_reason,
-                          "added_at": None})
+                          "job_id": job_id, "added_at": None})
         return self.rows[-1], True
 
-    def targets(self, number):
-        return [dict(r) for r in self.rows]
+    def targets(self, number=None):
+        return [dict(r, complaint_number=NUMBER) for r in self.rows]
 
     def case(self, number):
         return {"complaint_number": number, "filed_by": "svc:complaints", "note": None,
@@ -75,6 +85,20 @@ class Stub:
 
     def register(self, *, limit=200):
         return [self.case(NUMBER)]
+
+    # ---------------------------------------------------------------- the outbox
+    def for_complaint(self, number):
+        return dict(self.deliveries)
+
+    def all(self, *, limit=2000):
+        return {(NUMBER, raw): row for raw, row in self.deliveries.items()}
+
+    def resend(self, number, raw):
+        row = self.deliveries.get(raw)
+        if row is None:
+            return None
+        self.resent.append((number, raw))
+        return {**row, "next_attempt_at": "now", "delivered_at": None}
 
 
 class Queue:
@@ -102,11 +126,16 @@ def stubbed(monkeypatch):
         yield store
 
     @contextlib.contextmanager
+    def console():
+        yield store, store, None
+
+    @contextlib.contextmanager
     def report():
         yield store, {}, None
 
     monkeypatch.setattr(deps, "complaint_intake", intake)
     monkeypatch.setattr(deps, "complaints", read)
+    monkeypatch.setattr(deps, "complaint_console", console)
     monkeypatch.setattr(deps, "complaint_report", report)
     api.app.dependency_overrides[security.actor] = lambda: TOOL
     yield store
@@ -132,6 +161,23 @@ def test_one_unreadable_channel_is_a_rejected_row_and_not_a_400(stubbed):
     assert r.status_code == 202, r.text
     assert r.json()["counts"] == {"accepted": 1, "already_present": 0, "rejected": 1}
     assert [t for t in r.json()["targets"] if t["state"] == "rejected"][0]["reason"]
+
+
+def test_a_filing_may_carry_their_job_id_per_channel(stubbed):
+    """The object form and the plain string mix in one list. Both are crawled the same and
+    both can be reported on: their callback matches a result on the complaint number and the
+    channel as filed. The job id names their dispatch attempt and is passed back when sent."""
+    r = TestClient(api.app).post("/api/complaints", json={
+        "complaint_number": NUMBER,
+        "channels": [
+            {"target": "@mahadev_book", "job_id": "tg-8f73c2a1"},
+            "@lotus_book",
+        ]})
+    assert r.status_code == 202, r.text
+    pushed, polled = r.json()["targets"]
+    assert pushed["job_id"] == "tg-8f73c2a1"
+    assert polled["job_id"] is None, "a plain string carries none, and needs none"
+    assert sorted(stubbed.queued) == [("lotus_book", 30), ("mahadev_book", 30)]
 
 
 def test_more_channels_than_the_cap_never_reaches_the_queue(stubbed):
@@ -168,6 +214,68 @@ def test_the_status_carries_what_was_filed_beside_what_it_resolved_to(stubbed):
     assert target["raw"] == "https://t.me/lotus_book"
     assert target["identifier"] == "lotus_book"
     assert r.json()["counts"] == {"queued": 1}
+
+
+def test_the_status_says_what_we_have_told_them_about_each_target(stubbed):
+    """A dead letter nobody can see is data loss with extra steps. With polling a missed
+    delivery is harmless because they ask again; with push it is a result that exists here and
+    nowhere else."""
+    stubbed.rows = [{"raw_text": "@ready_book", "kind": "PUBLIC_USERNAME",
+                     "identifier": "ready_book", "channel_id": 13, "title": "Ready",
+                     "last_crawled": "2026-09-01", "rejected_reason": None}]
+    stubbed.deliveries = {"@ready_book": {"raw_text": "@ready_book", "attempts": 6,
+                                          "delivered_at": None, "next_attempt_at": None,
+                                          "http_status": 500, "last_error": "boom"}}
+    target = TestClient(api.app).get(f"/api/complaints/{NUMBER}").json()["targets"][0]
+    assert target["delivery"] == "dead"
+    assert target["delivery_attempts"] == 6
+    assert target["delivery_error"] == "boom" and target["delivery_status"] == 500
+
+
+def test_a_target_nothing_was_ever_sent_for_says_so_rather_than_saying_nothing(stubbed):
+    stubbed.rows = [{"raw_text": "@ready_book", "kind": "PUBLIC_USERNAME",
+                     "identifier": "ready_book", "channel_id": 13, "title": "Ready",
+                     "last_crawled": "2026-09-01", "rejected_reason": None}]
+    target = TestClient(api.app).get(f"/api/complaints/{NUMBER}").json()["targets"][0]
+    assert target["delivery"] == "not_sent"
+    assert target["delivery_attempts"] == 0
+
+
+def test_the_register_carries_the_state_counts_the_work_queue_is_read_by(stubbed):
+    api.app.dependency_overrides[security.actor] = lambda: ANALYST
+    stubbed.rows = [
+        {"raw_text": "@ready_book", "kind": "PUBLIC_USERNAME", "identifier": "ready_book",
+         "channel_id": 13, "title": "Ready", "last_crawled": "2026-09-01",
+         "rejected_reason": None},
+        {"raw_text": "@slow_book", "kind": "PUBLIC_USERNAME", "identifier": "slow_book",
+         "channel_id": 14, "title": "Slow", "last_crawled": None, "rejected_reason": None},
+    ]
+    row = TestClient(api.app).get("/api/complaints").json()["complaints"][0]
+    assert row["states"] == {"ready": 1, "crawling": 1}
+    assert row["deliveries"] == {"not_sent": 2}
+
+
+def test_a_dead_letter_can_be_made_due_again(stubbed):
+    """The console's button, and an analyst's: the filing tool is refused it. They can already
+    fetch the result by polling, and the button exists for a delivery that failed at THEIR end.
+
+    The button does not send: the dispatcher does, on its next pass. A second sender would
+    have its own error handling and would run outside the timer's advisory lock."""
+    api.app.dependency_overrides[security.actor] = lambda: ANALYST
+    stubbed.deliveries = {"@ready_book": {"raw_text": "@ready_book", "attempts": 6,
+                                          "delivered_at": None, "next_attempt_at": None}}
+    r = TestClient(api.app).post(f"/api/complaints/{NUMBER}/resend",
+                                 json={"channel": "@ready_book"})
+    assert r.status_code == 202, r.text
+    assert stubbed.resent == [(NUMBER, "@ready_book")]
+    assert r.json()["attempts"] == 6, "the count is a record of what happened, not a budget"
+
+
+def test_resending_something_never_sent_is_404(stubbed):
+    api.app.dependency_overrides[security.actor] = lambda: ANALYST
+    r = TestClient(api.app).post(f"/api/complaints/{NUMBER}/resend",
+                                 json={"channel": "@never_sent"})
+    assert r.status_code == 404, r.text
 
 
 def test_a_report_for_a_channel_outside_the_complaint_is_404(stubbed, monkeypatch):
@@ -219,6 +327,69 @@ def test_a_ready_channel_serves_html_inline(stubbed, monkeypatch):
     # The reason the document exists, on the document. A report a service pulled without
     # holding `REPORT_GENERATE` has to say what entitled it.
     assert f"complaint {NUMBER}" in r.text
+
+
+def test_a_ready_channel_serves_word_as_an_attachment(stubbed, monkeypatch):
+    """The other container, and the one a callback attaches. An attachment because nothing
+    renders a `.docx` in a tab -- the opposite call from the HTML above, for the same reason:
+    what the recipient can actually do with it."""
+    stubbed.rows = [{"raw_text": "@ready_book", "kind": "PUBLIC_USERNAME",
+                     "identifier": "ready_book", "channel_id": 13, "title": "Ready",
+                     "last_crawled": "2026-09-01", "rejected_reason": None}]
+    monkeypatch.setattr(complaint_routes, "build_case",
+                        lambda repos, channel_id, **kw: {"channel": {"channel_id": channel_id,
+                                                                     "title": "Ready"}})
+    r = TestClient(api.app).get(
+        f"/api/complaints/{NUMBER}/channels/13/report", params={"format": "docx"})
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"].startswith(
+        "application/vnd.openxmlformats-officedocument.wordprocessingml")
+    assert r.headers["content-disposition"].startswith("attachment")
+    assert r.content[:2] == b"PK", "a .docx is a zip; this is not one"
+
+
+def test_the_word_file_is_rendered_from_the_report_and_not_written_a_second_time(
+        stubbed, monkeypatch):
+    """A writer walking the case file on its own would be a second definition of the format,
+    and the two would drift invisibly. The renderer is handed the report's own HTML."""
+    stubbed.rows = [{"raw_text": "@ready_book", "kind": "PUBLIC_USERNAME",
+                     "identifier": "ready_book", "channel_id": 13, "title": "Ready",
+                     "last_crawled": "2026-09-01", "rejected_reason": None}]
+    monkeypatch.setattr(complaint_routes, "build_case",
+                        lambda repos, channel_id, **kw: {"channel": {"channel_id": channel_id,
+                                                                     "title": "Ready"}})
+    seen = []
+
+    class Spy:
+        FORMAT = EXTENSION = "docx"
+        MIME = "application/octet-stream"
+
+        def render(self, document):
+            seen.append(document)
+            return b"PK-stub"
+
+    monkeypatch.setattr(complaint_routes.reports, "renderer_for", lambda fmt: Spy())
+    r = TestClient(api.app).get(
+        f"/api/complaints/{NUMBER}/channels/13/report", params={"format": "docx"})
+    assert r.status_code == 200, r.text
+    assert len(seen) == 1 and f"complaint {NUMBER}" in seen[0], \
+        "the renderer was not handed the report's own HTML"
+
+
+def test_an_unknown_format_is_refused_before_the_case_file_is_built(stubbed, monkeypatch):
+    """400 with the list, not a 500 from a renderer that does not exist."""
+    stubbed.rows = [{"raw_text": "@ready_book", "kind": "PUBLIC_USERNAME",
+                     "identifier": "ready_book", "channel_id": 13, "title": "Ready",
+                     "last_crawled": "2026-09-01", "rejected_reason": None}]
+
+    def never(*a, **k):
+        raise AssertionError("a case file was assembled for a format we cannot serve")
+
+    monkeypatch.setattr(complaint_routes, "build_case", never)
+    r = TestClient(api.app).get(
+        f"/api/complaints/{NUMBER}/channels/13/report", params={"format": "pdf"})
+    assert r.status_code == 400, r.text
+    assert "html" in r.json()["detail"] and "docx" in r.json()["detail"]
 
 
 def test_a_service_cannot_reach_the_ordinary_report_route(stubbed):

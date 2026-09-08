@@ -48,26 +48,35 @@ class ComplaintRepository:
             return dict(cur.fetchone())
 
     def add_target(self, complaint_number, *, raw_text, kind=None, identifier=None,
-                   channel_id=None, rejected_reason=None):
+                   channel_id=None, rejected_reason=None, job_id=None):
         """Record one named channel. Returns (row, was_new).
 
         Idempotent per (complaint, raw text): a channel named twice in one filing, or named
         again in a later one, is one row. `was_new` is what tells the caller whether to queue
         it -- see `complaint_intake.file_complaint`, which also re-queues a target whose
         earlier resolve failed.
+
+        **Their job id is the one thing a re-filing overwrites.** It is minted by their
+        dispatcher, and a second filing carrying a different one means they have re-dispatched
+        this target -- a callback for the old job would address a job they have already closed.
+        Only a supplied id replaces one: a filing that omits it (their poller, or the console)
+        leaves what is already there.
         """
         with self._cur() as cur:
             cur.execute("""
                 INSERT INTO complaints.targets
-                    (complaint_number, raw_text, kind, identifier, channel_id, rejected_reason)
-                VALUES (%s, %s, %s, %s, %s, %s)
+                    (complaint_number, raw_text, kind, identifier, channel_id,
+                     rejected_reason, job_id)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
                 ON CONFLICT (complaint_number, raw_text) DO UPDATE SET
-                    -- Nothing about a known target is overwritten. Re-filing the same channel
+                    -- Nothing the crawl learned is overwritten. Re-filing the same channel
                     -- must not undo what has been learned about it since, and the parse cannot
-                    -- change: the same text yields the same identifier every time.
-                    raw_text = complaints.targets.raw_text
+                    -- change: the same text yields the same identifier every time. Their own
+                    -- job id is the exception, and only when this filing carried one.
+                    job_id = COALESCE(EXCLUDED.job_id, complaints.targets.job_id)
                 RETURNING *, (xmax = 0) AS was_new
-            """, (complaint_number, raw_text, kind, identifier, channel_id, rejected_reason))
+            """, (complaint_number, raw_text, kind, identifier, channel_id, rejected_reason,
+                  job_id))
             row = dict(cur.fetchone())
             return row, row.pop("was_new")
 
@@ -80,8 +89,13 @@ class ComplaintRepository:
             row = cur.fetchone()
             return dict(row) if row else None
 
-    def targets(self, complaint_number):
+    def targets(self, complaint_number=None):
         """Every channel the complaint names, with the facts each state is decided from.
+
+        `None` reads every complaint's targets in one pass. The console's work queue needs a
+        state per target across all of them, and asking per complaint would be one of these
+        joins per row on the screen. One query and one code path, so a listing and a detail
+        page cannot come to disagree about what state something is in.
 
         **`channel_id` is resolved here, not written by a worker.** Nothing in the crawl knows
         this schema exists, so a column filled at resolve time would need the worker to learn
@@ -96,7 +110,9 @@ class ComplaintRepository:
         with self._cur() as cur:
             cur.execute("""
                 SELECT
+                    t.complaint_number,
                     t.raw_text, t.kind, t.identifier, t.rejected_reason, t.added_at,
+                    t.job_id,
                     COALESCE(t.channel_id, o.channel_id, cu.channel_id, al.channel_id)
                         AS channel_id,
                     rnc.kind AS settled,
@@ -140,8 +156,8 @@ class ComplaintRepository:
                 LEFT JOIN channels ch
                        ON ch.channel_id = COALESCE(t.channel_id, o.channel_id,
                                                    cu.channel_id, al.channel_id)
-                WHERE t.complaint_number = %(number)s
-                ORDER BY t.added_at, t.raw_text
+                WHERE (%(number)s::bigint IS NULL OR t.complaint_number = %(number)s)
+                ORDER BY t.complaint_number, t.added_at, t.raw_text
             """, {"number": complaint_number,
                   "username_kind": seed_kinds.PUBLIC_USERNAME})
             return [dict(r) for r in cur.fetchall()]

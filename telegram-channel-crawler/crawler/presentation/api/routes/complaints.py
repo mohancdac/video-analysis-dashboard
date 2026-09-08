@@ -19,9 +19,30 @@ from crawler.application.complaint_intake import ComplaintError, NotNamed, NotRe
 from crawler.domain.policy import complaints as policy
 from crawler.presentation.api import deps, security
 from crawler.presentation.api.responses import iso
+from crawler.presentation.api.routes import reports
 from crawler.presentation.api.routes.reports import build_case
 
 router = APIRouter(tags=["complaints"])
+
+#: What a complaint report may be asked for. A subset of the console's four, on purpose: `json`
+#: is a case file rather than a document, and `pdf` needs a browser on the box that a headless
+#: deployment may not have -- a container that answers 503 on a delivery is worse than one that
+#: was never offered. `docx` is what a callback attaches and what their analysts annotate.
+FORMATS = ("html", "docx")
+
+
+class NamedChannel(BaseModel):
+    """One channel a complaint names, with the job id their dispatcher minted for it.
+
+    **The id is theirs and cannot be invented here.** It names their dispatch attempt, and it
+    is passed back on the callback when a filing carried one. It is not what a result is
+    matched on -- their callback resolves that from the complaint number and the channel as
+    filed -- so a target without one is reported on exactly like any other.
+    """
+
+    #: A public username, a `t.me` link, a join link or a bare channel id.
+    target: str
+    job_id: str | None = None
 
 
 class Filing(BaseModel):
@@ -44,7 +65,11 @@ class Filing(BaseModel):
     #: Public usernames, `t.me` links, join links, or bare channel ids. Never a display title:
     #: `parse_target` refuses anything it cannot resolve, and that refusal is reported per
     #: target rather than failing the filing.
-    channels: list[str]
+    #:
+    #: **A plain string is still a whole filing.** It means "crawl this, I will ask you about
+    #: it", which is what their poller does today and what the console sends. The object form
+    #: adds the job id their dispatcher minted; the two mix freely in one list.
+    channels: list[str | NamedChannel]
     note: str | None = None
 
 
@@ -84,18 +109,24 @@ async def file_complaint(body: Filing, principal=Depends(security.actor)):
             "counts": counts,
             "targets": [{"raw": t["raw"], "kind": t["kind"], "identifier": t["identifier"],
                          "channel_id": t["channel_id"], "state": t["state"],
-                         "queued": t["queued"], "reason": t["reason"]}
+                         "queued": t["queued"], "reason": t["reason"],
+                         "job_id": t["job_id"]}
                         for t in targets]}
 
 
 @router.get("/api/complaints")
 async def register(limit: int = Query(200, ge=1, le=1000),
                    principal=Depends(security.actor)):
-    """Every complaint, newest first. The console's work queue reads this."""
-    with deps.complaints() as complaints:
+    """Every complaint, newest first, with how its channels are going. The work queue.
+
+    `states` and `deliveries` are counts derived from the same reading every other caller
+    uses, so the listing and a complaint's own page cannot disagree about what is finished.
+    """
+    with deps.complaint_console() as (complaints, deliveries, _audit):
         rows = complaint_intake.complaint_register(principal, complaints=complaints,
-                                                   limit=limit)
-    return {"complaints": [_case_json(r) for r in rows]}
+                                                   deliveries=deliveries, limit=limit)
+    return {"complaints": [{**_case_json(r), "states": r.get("states") or {},
+                            "deliveries": r.get("deliveries") or {}} for r in rows]}
 
 
 @router.get("/api/complaints/{complaint_number}")
@@ -105,9 +136,10 @@ async def status(complaint_number: int, principal=Depends(security.actor)):
     `counts` by state as well as the list, so the tool can decide whether to poll again
     without walking it.
     """
-    with deps.complaints() as complaints:
+    with deps.complaint_console() as (complaints, deliveries, _audit):
         answer = complaint_intake.complaint_status(
-            principal, complaint_number=complaint_number, complaints=complaints)
+            principal, complaint_number=complaint_number, complaints=complaints,
+            deliveries=deliveries)
     if answer is None:
         raise HTTPException(status_code=404, detail="no such complaint")
     return {**_case_json(answer["case"]),
@@ -115,14 +147,49 @@ async def status(complaint_number: int, principal=Depends(security.actor)):
             "targets": [_target_json(t) for t in answer["targets"]]}
 
 
+class Resend(BaseModel):
+    """Which target to send again. The channel exactly as it was filed, which is the key the
+    outbox holds and the string their callback matches on."""
+
+    channel: str
+
+
+@router.post("/api/complaints/{complaint_number}/resend", status_code=202)
+async def resend(complaint_number: int, body: Resend, principal=Depends(security.actor)):
+    """Make one dead-lettered delivery due again. 202: the dispatcher sends it, not this.
+
+    A button that posted to their callback directly would be a second sender, with its own
+    error handling and outside the advisory lock the timer runs under. This only moves the row
+    back into the queue the dispatcher already drains.
+
+    404 when there is no delivery row: nothing has ever been sent for that target, so there is
+    nothing to send *again* -- it is either still being worked or already due.
+    """
+    with deps.complaint_console() as (_complaints, deliveries, audit):
+        row = complaint_intake.resend_result(
+            principal, deps.RUN, complaint_number=complaint_number, channel=body.channel,
+            complaints=_complaints, deliveries=deliveries, audit=audit)
+    if row is None:
+        raise HTTPException(status_code=404,
+                            detail="nothing has been sent for that target yet")
+    return {"complaint_number": complaint_number, "channel": body.channel,
+            "attempts": row.get("attempts"), "queued": True}
+
+
 @router.get("/api/complaints/{complaint_number}/channels/{channel_id}/report")
 async def report(complaint_number: int, channel_id: int,
+                 format: str = Query("html", max_length=8),
                  principal=Depends(security.actor)):
-    """The channel report as HTML, **inline** so it opens in a tab.
+    """The channel report: HTML **inline** so it opens in a tab, or Word to keep.
 
-    No `Content-Disposition`. The console's report route sets `attachment`, which makes a
-    browser save the file instead of rendering it; their backend fetches this with its own
-    token and shows the HTML to their analysts, so saving it would be the wrong half.
+    No `Content-Disposition` on the HTML. The console's report route sets `attachment`, which
+    makes a browser save the file instead of rendering it; their backend fetches this with its
+    own token and shows the HTML to their analysts, so saving it would be the wrong half. The
+    Word file is the other case and is sent as an attachment: nothing renders a `.docx` in a
+    tab, and it is the container their analysts annotate and file.
+
+    **Both come from one HTML string**, through `build_report_html`, so the two cannot describe
+    different facts and neither can drop a section the other carries.
 
     **404 when the complaint does not name the channel.** That scoping is the permission, not
     a lookup: it is what stops `COMPLAINT_READ` becoming a general report-generation
@@ -132,18 +199,31 @@ async def report(complaint_number: int, channel_id: int,
     empty report -- a document with every section empty cannot be told apart from a channel
     investigated and found clean, and these get handed on.
     """
+    if format not in FORMATS:
+        raise HTTPException(status_code=400,
+                            detail=f"format must be one of {', '.join(FORMATS)}")
+    renderer = reports.renderer_for(format)
+
     with deps.complaint_report() as (complaints, repos, audit):
         try:
-            document = complaint_intake.complaint_report(
+            body = complaint_intake.complaint_report(
                 principal, deps.RUN, complaint_number=complaint_number,
                 channel_id=channel_id, complaints=complaints,
-                build_case=lambda: build_case(repos, channel_id), audit=audit)
+                build_case=lambda: build_case(repos, channel_id),
+                renderer=renderer if format != "html" else None, audit=audit)
         except NotNamed as exc:
             raise HTTPException(status_code=404, detail=str(exc))
         except NotReady as exc:
             raise HTTPException(status_code=409,
                                 detail={"state": exc.state, "message": str(exc)})
-    return Response(content=document, media_type="text/html; charset=utf-8")
+
+    if format == "html":
+        return Response(content=body, media_type="text/html; charset=utf-8")
+    return Response(
+        content=body, media_type=renderer.MIME,
+        headers={"Content-Disposition":
+                 f'attachment; filename="complaint-{complaint_number}-channel-'
+                 f'{channel_id}.{renderer.EXTENSION}"'})
 
 
 def _case_json(case):
@@ -171,6 +251,16 @@ def _target_json(row):
         "channel_id": row.get("channel_id"),
         "state": row["state"],
         "report_available": row["report_available"],
+        "job_id": row.get("job_id"),
+        # What we have told their tool about this target, and how that went. Present on every
+        # row, `not_sent` included: a missing key reads as "no information" on a screen whose
+        # job is to say whether the result got there.
+        "delivery": row.get("delivery"),
+        "delivery_attempts": row.get("delivery_attempts"),
+        "delivery_error": row.get("delivery_error"),
+        "delivery_status": row.get("delivery_status"),
+        "delivered_at": iso(row.get("delivered_at")),
+        "delivery_next_attempt_at": iso(row.get("delivery_next_attempt_at")),
         # An `unreachable` target the crawl set aside on its own judgement, which for a
         # complaint is a person's request quietly dropped. Flagged rather than reported as a
         # settled fact about the world -- see `policy.unreachable_needs_review`.

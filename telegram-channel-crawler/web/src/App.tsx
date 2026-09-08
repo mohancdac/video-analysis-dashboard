@@ -19,6 +19,7 @@ import { Investigation } from "@/pages/Investigation";
 import { ControlCenter } from "@/pages/ControlCenter";
 import { ApiReference } from "@/pages/ApiReference";
 import { Labelling } from "@/pages/Labelling";
+import { Complaints } from "@/pages/Complaints";
 import { AppShell, Banner, ErrorBoundary, SpinnerIcon } from "@/components";
 
 /** A screen this analyst may not use. Reachable by typing the URL, so it is answered here. */
@@ -91,6 +92,10 @@ export function App() {
           element={<Guarded action="view_investigation" label="Investigation"><Investigation /></Guarded>}
         />
         <Route path="/fetch" element={<Guarded action="crawl_request" label="The Fetch screen"><Fetch /></Guarded>} />
+        <Route
+          path="/complaints"
+          element={<Guarded action="view_complaints" label="Complaints"><Complaints /></Guarded>}
+        />
         <Route path="/seeds" element={<Guarded action="seed_add" label="Seeds"><Seeds /></Guarded>} />
         <Route
           path="/analysts"

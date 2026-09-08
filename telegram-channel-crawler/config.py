@@ -143,6 +143,20 @@ DOWNLOAD_APK = os.getenv("DOWNLOAD_APK", "0") not in ("0", "false", "False", "")
 # 0 disables it, for an operator who would rather run scripts/refresh_intel.py from cron.
 INTEL_REFRESH_SECONDS = int(os.getenv("INTEL_REFRESH_SECONDS", "900"))
 
+# --- Pushing complaint results back to the complaint-tracking tool ---
+# Their callback, which scripts/dispatch_complaint_results.py posts a finished channel to.
+#
+# **Unset means the whole feature is off** and the dispatcher exits immediately. A deployment
+# nobody has given a URL must not half-work: a delivery loop running against an empty string
+# would count attempts, widen its backoff and dead-letter every result, and the console would
+# show real failures for a system that was never switched on.
+#
+# The token is optional because their callback currently enforces nothing -- see
+# adapters/notify/complaint_callback.py. It is read here so that the day they turn
+# authentication on, this is a line in .env rather than a code change.
+COMPLAINT_CALLBACK_URL = os.getenv("COMPLAINT_CALLBACK_URL", "")
+COMPLAINT_CALLBACK_TOKEN = os.getenv("COMPLAINT_CALLBACK_TOKEN", "")
+
 # --- Storage ---
 DB_DSN = os.getenv("DB_DSN", "postgresql://crawler:crawler@localhost:5432/telegram_crawler")
 DB_PATH = "crawler.db"   # SQLite file, created automatically

@@ -67,7 +67,7 @@ and no data moves.
 ### Cutting over
 
 ```bash
-cd /home/vedant/Documents/crawler/telegram-channel-crawler
+cd /home/vedant/Desktop/gaming-analysis/gaming-app-analysis/telegram-channel-crawler
 
 # 1. The console+API as a service. It was a hand-started uvicorn until now, which meant a
 #    reboot left the LAN with no console at all.
@@ -149,7 +149,7 @@ first power cut.
 ## Installing the two missing services
 
 ```bash
-cd /home/vedant/Documents/crawler/telegram-channel-crawler
+cd /home/vedant/Desktop/gaming-analysis/gaming-app-analysis/telegram-channel-crawler
 
 # Anything hand-started on these ports must go first, or the service cannot bind.
 ss -ltnp | grep -E ':(8600|8601) '        # note the pids

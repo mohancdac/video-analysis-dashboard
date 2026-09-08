@@ -69,7 +69,6 @@ def file_complaint(actor, run, *, complaint_number, channels, note=None,
                      target_platform="telegram", target_key=str(complaint_number),
                      detail={"channels": len(named),
                              "queued": sum(1 for r in results if r["queued"]),
-                             "deliverable": sum(1 for r in results if r["deliverable"]),
                              "rejected": sum(1 for r in results
                                              if r["state"] == policy.REJECTED),
                              "submissions": case.get("submissions")})
@@ -146,16 +145,14 @@ def _result(raw, ids, *, kind=None, identifier=None, channel_id=None, state, que
             reason=None):
     """What the filing says back about one target.
 
-    **`deliverable` is answered per target, at filing time.** A target with no job id is
-    crawled exactly like any other and can only ever be polled for; saying so in the response
-    is the difference between them knowing that and their job sitting open for ever waiting on
-    a callback that was never possible.
+    **`job_id` travels but decides nothing.** Their callback matches a result on the complaint
+    number and the channel as filed, so every target here can be reported on. The job id is
+    passed back when a filing carried one, because they accept it and it names the dispatch
+    attempt on their side.
     """
-    problem = policy.id_problem(ids.get("job_id"))
     return {"raw": raw, "kind": kind, "identifier": identifier, "channel_id": channel_id,
             "state": state, "queued": queued, "reason": reason,
-            "job_id": ids.get("job_id"),
-            "deliverable": problem is None, "delivery_note": problem}
+            "job_id": ids.get("job_id")}
 
 
 def state_of(row):
@@ -187,13 +184,8 @@ def complaint_status(actor, *, complaint_number, complaints):
     for row in complaints.targets(complaint_number):
         state = state_of(row)
         counts[state] = counts.get(state, 0) + 1
-        problem = policy.id_problem(row.get("job_id"))
         rows.append({**row, "state": state,
                      "report_available": policy.report_available(state),
-                     # Whether a finished result can be pushed to them at all, which is a
-                     # question about the job id they filed and not about the crawl.
-                     "deliverable": problem is None,
-                     "delivery_note": problem,
                      "needs_review": policy.unreachable_needs_review(
                          state, row.get("settled"))})
     return {"case": case, "targets": rows, "counts": counts}

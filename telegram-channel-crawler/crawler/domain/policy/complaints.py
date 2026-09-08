@@ -197,15 +197,57 @@ def deliverable(state):
     return COMPLETED if state == READY else FAILED_OUT
 
 
-def id_problem(job_id):
-    """Why a result for this target cannot be pushed back to their callback, or None.
+#: Their callback matches a result on the complaint number and the channel URL we were given,
+#: in normalised form -- `t.me/x`, `telegram.me/x` and `@x` all resolve to the same target. So
+#: the identity of a result is something we already hold for every target, and nothing has to
+#: be minted or echoed exactly.
+#:
+#: `job_id` is theirs and is sent when a filing carried one. It identifies the dispatch attempt
+#: rather than the target, so it is passed through and never invented: an id we made up would
+#: address nothing at their end, and a missing one costs nothing because it is not what the
+#: result is matched on.
 
-    The job id is minted by their dispatcher and is what their callback resolves on. We never
-    invent one -- an id we made up addresses nothing -- so a target filed without it is
-    recorded and crawled exactly as any other and simply cannot be pushed. The filing response
-    says so per target, because silently accepting a target we can never report on is the
-    failure this exists to avoid.
+#: How long to wait before each retry of a delivery, in minutes, indexed by attempts already
+#: made. Widening on purpose: their service being down for a minute and their service being
+#: down for an afternoon are the same event seen at two scales, and a fixed one-minute retry
+#: turns the second into thousands of pointless requests against a box that is already ill.
+DELIVERY_BACKOFF_MINUTES = (1, 5, 15, 60, 240)
+
+#: After this many attempts the delivery is a dead letter: `next_attempt_at` NULL, the last
+#: error kept, and nothing will try again on its own. It is deliberately not silent -- the
+#: console shows it and an analyst can send it again.
+#:
+#: One more than the number of waits, because n attempts need n-1 waits between them: six
+#: attempts spread over about five and a half hours, and the last one happens rather than
+#: being scheduled and abandoned.
+MAX_DELIVERY_ATTEMPTS = len(DELIVERY_BACKOFF_MINUTES) + 1
+
+
+def retry_delay_minutes(attempts):
+    """How long to wait after `attempts` failed attempts, or None once we give up.
+
+    Counting attempts and not retries, because that is what the row holds: after the first
+    failure `attempts` is 1 and the first wait applies.
     """
-    if not (job_id or "").strip():
-        return "no job_id was filed, so no result can be pushed back"
-    return None
+    if attempts < 1:
+        attempts = 1
+    if attempts >= MAX_DELIVERY_ATTEMPTS:
+        return None
+    return DELIVERY_BACKOFF_MINUTES[attempts - 1]
+
+
+def worth_retrying(status):
+    """Whether an answer of `status` is worth sending again. `None` means nothing answered.
+
+    **A 4xx other than 429 is not retried.** Their validator will refuse the same body
+    identically for ever, so five more attempts only delay the moment somebody looks at it --
+    and leave the dead letter reading like a network problem rather than a body they reject.
+
+    A timeout, a refused connection and a 5xx all are: those are their service having a bad
+    minute, which is the case retrying exists for.
+    """
+    if status is None:
+        return True
+    if status == 429:
+        return True
+    return not 400 <= status < 500

@@ -119,8 +119,7 @@ def test_a_filing_is_accepted_with_202(stubbed):
     r = TestClient(api.app).post(
         "/api/complaints", json={"complaint_number": NUMBER, "channels": ["@mahadev_book"]})
     assert r.status_code == 202, r.text
-    assert r.json()["counts"] == {"accepted": 1, "already_present": 0, "rejected": 0,
-                                  "deliverable": 0}, "a plain string filing has no job ids"
+    assert r.json()["counts"] == {"accepted": 1, "already_present": 0, "rejected": 0}
     assert stubbed.queued == [("mahadev_book", 30)], "not queued at ANALYST_REQUEST"
 
 
@@ -131,15 +130,14 @@ def test_one_unreadable_channel_is_a_rejected_row_and_not_a_400(stubbed):
         "/api/complaints",
         json={"complaint_number": NUMBER, "channels": ["@mahadev_book", "!!!"]})
     assert r.status_code == 202, r.text
-    assert r.json()["counts"] == {"accepted": 1, "already_present": 0, "rejected": 1,
-                                  "deliverable": 0}
+    assert r.json()["counts"] == {"accepted": 1, "already_present": 0, "rejected": 1}
     assert [t for t in r.json()["targets"] if t["state"] == "rejected"][0]["reason"]
 
 
 def test_a_filing_may_carry_their_job_id_per_channel(stubbed):
-    """The object form and the plain string mix in one list. Both are crawled the same; only
-    the object form can ever have its result pushed back, and the response says so per target
-    rather than leaving a job of theirs open waiting on a callback that was never possible."""
+    """The object form and the plain string mix in one list. Both are crawled the same and
+    both can be reported on: their callback matches a result on the complaint number and the
+    channel as filed. The job id names their dispatch attempt and is passed back when sent."""
     r = TestClient(api.app).post("/api/complaints", json={
         "complaint_number": NUMBER,
         "channels": [
@@ -148,9 +146,8 @@ def test_a_filing_may_carry_their_job_id_per_channel(stubbed):
         ]})
     assert r.status_code == 202, r.text
     pushed, polled = r.json()["targets"]
-    assert pushed["job_id"] == "tg-8f73c2a1" and pushed["deliverable"] is True
-    assert polled["deliverable"] is False and polled["delivery_note"]
-    assert r.json()["counts"]["deliverable"] == 1
+    assert pushed["job_id"] == "tg-8f73c2a1"
+    assert polled["job_id"] is None, "a plain string carries none, and needs none"
     assert sorted(stubbed.queued) == [("lotus_book", 30), ("mahadev_book", 30)]
 
 

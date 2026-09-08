@@ -290,13 +290,6 @@ def test_completed_is_said_for_exactly_the_states_a_report_is_issued_for():
         assert (policy.deliverable(state) == policy.COMPLETED) is policy.report_available(state)
 
 
-@pytest.mark.parametrize("job_id", [None, "", "   "])
-def test_a_target_without_a_job_id_cannot_be_pushed(job_id):
-    """We never mint one -- an id we made up addresses nothing at their end."""
-    assert policy.id_problem(job_id)
-    assert policy.id_problem("tg-8f73c2a1") is None
-
-
 def test_a_filing_carries_their_job_id_through_to_the_target_row():
     complaints, seeds = Complaints(), Seeds()
     _case, results = intake.file_complaint(
@@ -305,18 +298,19 @@ def test_a_filing_carries_their_job_id_through_to_the_target_row():
         complaints=complaints, seeds=seeds)
     written = [c for c in complaints.calls if c[0] == "add_target"][0][2]
     assert written["job_id"] == "tg-8f73c2a1"
-    assert results[0]["deliverable"] is True and results[0]["delivery_note"] is None
+    assert results[0]["job_id"] == "tg-8f73c2a1"
 
 
-def test_a_plain_string_is_still_a_whole_filing_and_says_it_cannot_be_pushed():
-    """Their poller and the console both send strings. The target is crawled exactly the same;
-    what changes is that the response says a result can only be polled for."""
+def test_a_plain_string_is_still_a_whole_filing():
+    """Their poller and the console both send strings, and a result for one is reported on
+    exactly like any other: their callback matches on the complaint number and the channel as
+    filed, neither of which a job id is needed for."""
     complaints, seeds = Complaints(), Seeds()
     _case, results = intake.file_complaint(ANALYST, "default", complaint_number=1,
                                            channels=["@mahadev_book"],
                                            complaints=complaints, seeds=seeds)
     assert seeds.calls, "still queued"
-    assert results[0]["deliverable"] is False and results[0]["delivery_note"]
+    assert results[0]["job_id"] is None
 
 
 def test_a_job_id_reaches_a_target_that_is_already_present():
@@ -334,4 +328,4 @@ def test_a_job_id_reaches_a_target_that_is_already_present():
         complaints=complaints, seeds=seeds)
     assert seeds.calls == [], "recording ids must not spend a resolve"
     assert [c for c in complaints.calls if c[0] == "add_target"][0][2]["job_id"] == "tg-2"
-    assert results[0]["deliverable"] is True
+    assert results[0]["job_id"] == "tg-2"

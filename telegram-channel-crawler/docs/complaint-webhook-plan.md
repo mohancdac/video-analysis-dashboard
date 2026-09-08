@@ -1,6 +1,6 @@
 # Complaint results by webhook: the plan
 
-**Status: stages 2 to 5 built (schema, filing ids, `deliverable`, DOCX); 6 to 8 not started.** Supersedes the delivery decision in
+**Status: stages 2 to 6 built. 7 (console) and 8 (docs) remain.** Supersedes the delivery decision in
 `docs/complaint-intake-plan.md` §0, which settled on polling. The complaint-tracking tool's
 owner asked for push instead; this is what push costs and how it is built.
 
@@ -56,6 +56,10 @@ crawled exactly as now — it simply cannot be pushed, and the response says so 
 mode this avoids.
 
 ### 1.2 Their callback has no authentication
+
+**Decided 2026-09-08: it stays open, for now.** They enforce nothing and we send nothing; the
+sender carries the bearer the moment `COMPLAINT_CALLBACK_TOKEN` is set, so turning it on is a
+line in `.env` rather than a code change. What that costs is below and has not changed.
 
 Every other endpoint on their service requires `HTTPBearer`. The callback — the one that
 **writes evidence into a complaint file** — requires nothing. Anyone on the LAN can post a
@@ -160,8 +164,9 @@ the same role `link_check.py` plays for website probes and `telethon_source.py` 
 Outbound HTTP from this box is not new: `link_check` already does it.
 
 - `requests`, already a dependency. No new package, no queue broker, no async framework.
-- multipart, exactly their field names: `job_id`, `complaint_id`, `status`, `url`, `error`,
-  `file`.
+- multipart with the report as a **file part**, not JSON with an HTML string. Both are
+  accepted; the file part carries its own filename and content type, so switching to PDF or
+  Word later is a different `ReportFile` and nothing else.
 - `file` only when `status=completed`; their handler answers 422 for a completed callback with
   no file, which is correct and we must not trip it.
 - `Authorization: Bearer` + `X-Signature: sha256=<hmac over the raw body>`.
@@ -219,12 +224,13 @@ nowhere else.
 | 3 | ~~**Filing accepts the job id**~~ **done** | Object and string forms both work; response says `deliverable` per target; old callers unaffected |
 | 4 | ~~**`deliverable()` in domain policy**~~ **done** | Exhaustive plain-call tests over all eight states |
 | 5 | ~~**DOCX on the complaint report**~~ **done** | `?format=docx` on `/api/complaints/{n}/channels/{id}/report`, rendered from the report's own HTML |
-| 6 | **Sender + dispatcher + timer** | Delivers against a stub server; retries and dead-letters on 5xx; does not retry 422 |
+| 6 | ~~**Sender + dispatcher + timer**~~ **done** | multipart with the report as a file part; retries and dead-letters on 5xx; does not retry 422 |
 | 7 | **Console delivery state and re-send** | A dead letter is visible and re-sendable |
 | 8 | **Docs and ratchets** | `telegram-integration.md` rewritten for push; route counts; `test_console_covers_the_api` back to 0 gaps |
 
 Stages 2 to 4 are safe to build before stage 1 lands — they change nothing outward-facing.
-**Stage 6 must not ship before stage 1.**
+~~**Stage 6 must not ship before stage 1.**~~ Stage 1 was decided rather than done: their
+callback stays open.
 
 *(§1.1 is closed. §1.2, the unauthenticated callback, is still open and is what stage 1 means
 now.)*

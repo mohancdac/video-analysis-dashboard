@@ -1244,7 +1244,7 @@ def test_the_report_serves_every_container_from_one_html_string():
 
     assert set(report_routes.FORMATS) == {"json", "html", "pdf", "docx"}
     for fmt in ("html", "pdf", "docx"):
-        assert report_routes._renderer(fmt) is not None
+        assert report_routes.renderer_for(fmt) is not None
     # The HTML renderer goes through `generate_channel_report` like the others, so it is
     # audited and stamped rather than short-circuited in the handler.
     assert hasattr(report_routes._HtmlRenderer, "FORMAT")
@@ -2177,7 +2177,7 @@ def test_an_unavailable_renderer_is_reported_as_unavailable(monkeypatch):
     class Missing:
         available = False
 
-    monkeypatch.setattr(reports_route, "_renderer", lambda fmt: Missing())
+    monkeypatch.setattr(reports_route, "renderer_for", lambda fmt: Missing())
     api.app.dependency_overrides[security.actor] = lambda: ANALYST
     try:
         body = TestClient(api.app).get("/api/reports/formats").json()

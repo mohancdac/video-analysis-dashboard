@@ -19,9 +19,16 @@ from crawler.application.complaint_intake import ComplaintError, NotNamed, NotRe
 from crawler.domain.policy import complaints as policy
 from crawler.presentation.api import deps, security
 from crawler.presentation.api.responses import iso
+from crawler.presentation.api.routes import reports
 from crawler.presentation.api.routes.reports import build_case
 
 router = APIRouter(tags=["complaints"])
+
+#: What a complaint report may be asked for. A subset of the console's four, on purpose: `json`
+#: is a case file rather than a document, and `pdf` needs a browser on the box that a headless
+#: deployment may not have -- a container that answers 503 on a delivery is worse than one that
+#: was never offered. `docx` is what a callback attaches and what their analysts annotate.
+FORMATS = ("html", "docx")
 
 
 class NamedChannel(BaseModel):
@@ -141,12 +148,18 @@ async def status(complaint_number: int, principal=Depends(security.actor)):
 
 @router.get("/api/complaints/{complaint_number}/channels/{channel_id}/report")
 async def report(complaint_number: int, channel_id: int,
+                 format: str = Query("html", max_length=8),
                  principal=Depends(security.actor)):
-    """The channel report as HTML, **inline** so it opens in a tab.
+    """The channel report: HTML **inline** so it opens in a tab, or Word to keep.
 
-    No `Content-Disposition`. The console's report route sets `attachment`, which makes a
-    browser save the file instead of rendering it; their backend fetches this with its own
-    token and shows the HTML to their analysts, so saving it would be the wrong half.
+    No `Content-Disposition` on the HTML. The console's report route sets `attachment`, which
+    makes a browser save the file instead of rendering it; their backend fetches this with its
+    own token and shows the HTML to their analysts, so saving it would be the wrong half. The
+    Word file is the other case and is sent as an attachment: nothing renders a `.docx` in a
+    tab, and it is the container their analysts annotate and file.
+
+    **Both come from one HTML string**, through `build_report_html`, so the two cannot describe
+    different facts and neither can drop a section the other carries.
 
     **404 when the complaint does not name the channel.** That scoping is the permission, not
     a lookup: it is what stops `COMPLAINT_READ` becoming a general report-generation
@@ -156,18 +169,31 @@ async def report(complaint_number: int, channel_id: int,
     empty report -- a document with every section empty cannot be told apart from a channel
     investigated and found clean, and these get handed on.
     """
+    if format not in FORMATS:
+        raise HTTPException(status_code=400,
+                            detail=f"format must be one of {', '.join(FORMATS)}")
+    renderer = reports.renderer_for(format)
+
     with deps.complaint_report() as (complaints, repos, audit):
         try:
-            document = complaint_intake.complaint_report(
+            body = complaint_intake.complaint_report(
                 principal, deps.RUN, complaint_number=complaint_number,
                 channel_id=channel_id, complaints=complaints,
-                build_case=lambda: build_case(repos, channel_id), audit=audit)
+                build_case=lambda: build_case(repos, channel_id),
+                renderer=renderer if format != "html" else None, audit=audit)
         except NotNamed as exc:
             raise HTTPException(status_code=404, detail=str(exc))
         except NotReady as exc:
             raise HTTPException(status_code=409,
                                 detail={"state": exc.state, "message": str(exc)})
-    return Response(content=document, media_type="text/html; charset=utf-8")
+
+    if format == "html":
+        return Response(content=body, media_type="text/html; charset=utf-8")
+    return Response(
+        content=body, media_type=renderer.MIME,
+        headers={"Content-Disposition":
+                 f'attachment; filename="complaint-{complaint_number}-channel-'
+                 f'{channel_id}.{renderer.EXTENSION}"'})
 
 
 def _case_json(case):

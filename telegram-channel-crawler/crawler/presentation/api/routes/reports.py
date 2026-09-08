@@ -118,7 +118,7 @@ async def channel_report_document(channel_id: int,
                 headers=_attachment(
                     channel_report.report_filename(case, extension="json")))
 
-        renderer = _renderer(format)
+        renderer = renderer_for(format)
         try:
             with deps.audit() as audit:
                 body = channel_report.generate_channel_report(
@@ -149,7 +149,7 @@ async def formats(principal=Depends(security.actor)):
         if name == "json":
             out.append({"format": name, "available": True, "why": None})
             continue
-        renderer = _renderer(name)
+        renderer = renderer_for(name)
         available = bool(getattr(renderer, "available", True))
         out.append({
             "format": name,
@@ -164,7 +164,7 @@ async def formats(principal=Depends(security.actor)):
 _WHY = {"pdf": "no Chrome or Chromium on this machine"}
 
 
-def _renderer(format):
+def renderer_for(format):
     """The container for this format. `html` is the report's own bytes, unrendered."""
     if format == "html":
         return _HtmlRenderer()

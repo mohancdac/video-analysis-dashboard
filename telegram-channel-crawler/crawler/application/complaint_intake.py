@@ -252,8 +252,8 @@ def check_reportable(actor, *, complaint_number, channel_id, complaints):
 
 
 def complaint_report(actor, run, *, complaint_number, channel_id, complaints,
-                     build_case, audit=None):
-    """The channel report as HTML, for a channel this complaint names.
+                     build_case, renderer=None, audit=None):
+    """The channel report for a channel this complaint names. HTML, or a renderer's bytes.
 
     **`build_case` is a callable, not a case file, and that is the point.** Assembling one is
     a dozen queries and a contact sheet; a caller asking about a channel outside its complaint
@@ -267,6 +267,11 @@ def complaint_report(actor, run, *, complaint_number, channel_id, complaints,
     The format is not a second definition: the HTML comes from `build_report_html`, the same
     string the console's PDF is printed from, so the two carry the same sections in the same
     order.
+
+    **A renderer is a container, never a second report.** `renderer.render` is handed the same
+    HTML string, which is what makes "the Word file they receive is the report the console
+    shows" true by construction rather than by intention -- a writer walking the case file on
+    its own would be a second definition of the format, and the drift would be invisible.
     """
     check_reportable(actor, complaint_number=complaint_number, channel_id=channel_id,
                      complaints=complaints)
@@ -280,6 +285,7 @@ def complaint_report(actor, run, *, complaint_number, channel_id, complaints,
         "issued_for": f"complaint {complaint_number}",
     }
     document = channel_report.build_report_html(case, meta)
+    body = document if renderer is None else renderer.render(document)
 
     if audit is not None:
         # What left, not what was in it. The complaint number is the reason this document
@@ -289,11 +295,14 @@ def complaint_report(actor, run, *, complaint_number, channel_id, complaints,
             actor, Action.COMPLAINT_READ, outcome="ok", run=run,
             target_platform="telegram", target_key=str(channel_id),
             detail={"complaint_number": complaint_number,
-                    "format": "html",
+                    # Read off the instance, not the module: a module-level-only constant
+                    # logged every Word report as a PDF until a test caught it.
+                    "format": getattr(renderer, "FORMAT", "html"),
                     "format_version": channel_report.FORMAT_VERSION,
-                    "bytes": len(document.encode("utf-8")),
+                    "bytes": len(body if isinstance(body, bytes)
+                                 else body.encode("utf-8")),
                     "messages": len(case.get("messages") or [])})
-    return document
+    return body
 
 
 def _who(actor):

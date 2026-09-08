@@ -1,6 +1,6 @@
 # Complaint results by webhook: the plan
 
-**Status: stages 2 to 4 built (schema, filing ids, `deliverable`); 5 to 8 not started.** Supersedes the delivery decision in
+**Status: stages 2 to 5 built (schema, filing ids, `deliverable`, DOCX); 6 to 8 not started.** Supersedes the delivery decision in
 `docs/complaint-intake-plan.md` §0, which settled on polling. The complaint-tracking tool's
 owner asked for push instead; this is what push costs and how it is built.
 
@@ -218,7 +218,7 @@ nowhere else.
 | 2 | ~~**Schema**~~ **done** | `job_id` on targets, `deliveries` table; applied to `default` |
 | 3 | ~~**Filing accepts the job id**~~ **done** | Object and string forms both work; response says `deliverable` per target; old callers unaffected |
 | 4 | ~~**`deliverable()` in domain policy**~~ **done** | Exhaustive plain-call tests over all eight states |
-| 5 | **DOCX on the complaint report** | `?format=docx` on `/api/complaints/{n}/channels/{id}/report`, same bytes as the console's Word export |
+| 5 | ~~**DOCX on the complaint report**~~ **done** | `?format=docx` on `/api/complaints/{n}/channels/{id}/report`, rendered from the report's own HTML |
 | 6 | **Sender + dispatcher + timer** | Delivers against a stub server; retries and dead-letters on 5xx; does not retry 422 |
 | 7 | **Console delivery state and re-send** | A dead letter is visible and re-sendable |
 | 8 | **Docs and ratchets** | `telegram-integration.md` rewritten for push; route counts; `test_console_covers_the_api` back to 0 gaps |

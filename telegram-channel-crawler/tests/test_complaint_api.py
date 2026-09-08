@@ -241,6 +241,69 @@ def test_a_ready_channel_serves_html_inline(stubbed, monkeypatch):
     assert f"complaint {NUMBER}" in r.text
 
 
+def test_a_ready_channel_serves_word_as_an_attachment(stubbed, monkeypatch):
+    """The other container, and the one a callback attaches. An attachment because nothing
+    renders a `.docx` in a tab -- the opposite call from the HTML above, for the same reason:
+    what the recipient can actually do with it."""
+    stubbed.rows = [{"raw_text": "@ready_book", "kind": "PUBLIC_USERNAME",
+                     "identifier": "ready_book", "channel_id": 13, "title": "Ready",
+                     "last_crawled": "2026-09-01", "rejected_reason": None}]
+    monkeypatch.setattr(complaint_routes, "build_case",
+                        lambda repos, channel_id, **kw: {"channel": {"channel_id": channel_id,
+                                                                     "title": "Ready"}})
+    r = TestClient(api.app).get(
+        f"/api/complaints/{NUMBER}/channels/13/report", params={"format": "docx"})
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"].startswith(
+        "application/vnd.openxmlformats-officedocument.wordprocessingml")
+    assert r.headers["content-disposition"].startswith("attachment")
+    assert r.content[:2] == b"PK", "a .docx is a zip; this is not one"
+
+
+def test_the_word_file_is_rendered_from_the_report_and_not_written_a_second_time(
+        stubbed, monkeypatch):
+    """A writer walking the case file on its own would be a second definition of the format,
+    and the two would drift invisibly. The renderer is handed the report's own HTML."""
+    stubbed.rows = [{"raw_text": "@ready_book", "kind": "PUBLIC_USERNAME",
+                     "identifier": "ready_book", "channel_id": 13, "title": "Ready",
+                     "last_crawled": "2026-09-01", "rejected_reason": None}]
+    monkeypatch.setattr(complaint_routes, "build_case",
+                        lambda repos, channel_id, **kw: {"channel": {"channel_id": channel_id,
+                                                                     "title": "Ready"}})
+    seen = []
+
+    class Spy:
+        FORMAT = EXTENSION = "docx"
+        MIME = "application/octet-stream"
+
+        def render(self, document):
+            seen.append(document)
+            return b"PK-stub"
+
+    monkeypatch.setattr(complaint_routes.reports, "renderer_for", lambda fmt: Spy())
+    r = TestClient(api.app).get(
+        f"/api/complaints/{NUMBER}/channels/13/report", params={"format": "docx"})
+    assert r.status_code == 200, r.text
+    assert len(seen) == 1 and f"complaint {NUMBER}" in seen[0], \
+        "the renderer was not handed the report's own HTML"
+
+
+def test_an_unknown_format_is_refused_before_the_case_file_is_built(stubbed, monkeypatch):
+    """400 with the list, not a 500 from a renderer that does not exist."""
+    stubbed.rows = [{"raw_text": "@ready_book", "kind": "PUBLIC_USERNAME",
+                     "identifier": "ready_book", "channel_id": 13, "title": "Ready",
+                     "last_crawled": "2026-09-01", "rejected_reason": None}]
+
+    def never(*a, **k):
+        raise AssertionError("a case file was assembled for a format we cannot serve")
+
+    monkeypatch.setattr(complaint_routes, "build_case", never)
+    r = TestClient(api.app).get(
+        f"/api/complaints/{NUMBER}/channels/13/report", params={"format": "pdf"})
+    assert r.status_code == 400, r.text
+    assert "html" in r.json()["detail"] and "docx" in r.json()["detail"]
+
+
 def test_a_service_cannot_reach_the_ordinary_report_route(stubbed):
     """The complaint route exists precisely because `REPORT_GENERATE` stays withheld from
     services. If a service could pull any channel's report directly, the scoping above would

@@ -23,9 +23,9 @@ Requires=postgresql.service
 Type=oneshot
 User=vedant
 Group=vedant
-WorkingDirectory=/home/vedant/Documents/crawler/telegram-channel-crawler
+WorkingDirectory=/home/vedant/Desktop/gaming-analysis/gaming-app-analysis/telegram-channel-crawler
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/home/vedant/Documents/crawler/telegram-channel-crawler/.venv/bin/python \
+ExecStart=/home/vedant/Desktop/gaming-analysis/gaming-app-analysis/telegram-channel-crawler/.venv/bin/python \
           scripts/dispatch_complaint_results.py
 
 # A pass that hangs on their box must not overlap the next one. The advisory lock in the

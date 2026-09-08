@@ -195,6 +195,36 @@ return the same HTML shell as `/`. If it 404s, the catch-all is not reaching uvi
 page works, sign-in works, and every link an analyst pastes to a colleague is dead. `-k` is
 needed because the certificate is self-signed.
 
+## The name gate can run on another machine
+
+The gate that decides whether a discovered channel is in scope is an LM Studio server speaking
+the OpenAI API. It does not have to be this box:
+
+```bash
+# in .env, then restart the workers -- config is read once at startup
+NAME_GATE_URL=http://10.244.1.54:1234
+```
+
+Two things have to be true of that machine, and both are checkable in one request:
+
+```bash
+curl -s http://10.244.1.54:1234/v1/models     # must list NAME_GATE_MODEL exactly
+```
+
+The model id must match `NAME_GATE_MODEL` (`google/gemma-4-e4b`), and the machine must stay
+reachable while the crawl runs. Measured across the LAN on 2026-09-08: **6.5 s for the first
+call** while it caches the ~1,700-token prompt prefix, then **0.8 s per name** -- faster than
+the same model on the crawler box, which was 2-3 s.
+
+**The prompt is still sent from this repository on every call**, never read from a preset on
+that machine. A preset is invisible state, and editing it in the GUI would change what the
+crawl considers in scope with nothing recording that it happened.
+
+**If that machine goes away, the crawl says so rather than quietly narrowing.** No opinion
+means skip, so an unreachable gate would otherwise look exactly like a crawl finding nothing
+of interest -- the worker counts every give-up, prints it, and raises `NameGateUnavailable`
+past `NAME_GATE_UNDECIDED_LIMIT` instead of returning another False.
+
 ## Where to look when something is wrong
 
 Work outward from the browser. Each layer has its own log and they say different things.

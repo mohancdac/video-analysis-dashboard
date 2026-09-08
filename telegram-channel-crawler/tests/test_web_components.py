@@ -618,3 +618,11 @@ def test_each_link_on_a_channel_row_names_what_it_opens():
     assert ">Telegram</a>" in source
     assert ">case file</a>" in source
     assert ">open</a>" not in source, "a link still says only 'open'"
+
+
+def test_any_number_of_worker_logs_can_be_open_at_once():
+    """One at a time meant an operator comparing two workers had to keep closing one. A set,
+    and each panel still unmounts its poller when closed."""
+    source = (WEB / "pages" / "control" / "WorkersTab.tsx").read_text()
+    assert "useState<Set<string>>" in source
+    assert "openLogs.has(a.session)" in source

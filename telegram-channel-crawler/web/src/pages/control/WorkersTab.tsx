@@ -35,7 +35,17 @@ export function WorkersTab({ accounts, loading, onChanged, onNotify, removedCoun
 }) {
   const [busy, setBusy] = useState(false);
   // One at a time: every open panel is its own poll, and an analyst reads one worker.
-  const [openLog, setOpenLog] = useState("");
+  // A set, not one session: an operator comparing two workers wants both logs on screen.
+  // Each open panel is its own poller, which is why this was one at a time -- with four
+  // accounts that is four small tail requests, and closing a panel unmounts its poller.
+  const [openLogs, setOpenLogs] = useState<Set<string>>(new Set());
+  const toggleLog = (session: string, open: boolean) =>
+    setOpenLogs((prev) => {
+      const next = new Set(prev);
+      if (open) next.add(session);
+      else next.delete(session);
+      return next;
+    });
   const [caps, setCaps] = useState<Record<string, string>>({});
   const [openRemove, setOpenRemove] = useState("");
   // The session whose removal has been confirmed. One at a time, so a tick left on one
@@ -353,16 +363,16 @@ export function WorkersTab({ accounts, loading, onChanged, onNotify, removedCoun
             {a.has_log && (
               <details
                 className="mt-3"
-                open={openLog === a.session}
-                onToggle={(e) => setOpenLog(e.currentTarget.open ? a.session : "")}
+                open={openLogs.has(a.session)}
+                onToggle={(e) => toggleLog(a.session, e.currentTarget.open)}
               >
                 <summary className="cursor-pointer text-md text-ink-body">
                   Log{a.running ? " (live)" : ""}
                 </summary>
-                {/* Mounted only while open, and one at a time, so a panel nobody is reading
-                    polls nothing. `open` is controlled for that reason: two expanded panels
-                    would be two pollers against a box whose whole job is the crawl. */}
-                {openLog === a.session && (
+                {/* Mounted only while open, so a panel nobody is reading polls nothing.
+                    `open` stays controlled so closing one unmounts its poller rather than
+                    leaving it running behind a collapsed summary. */}
+                {openLogs.has(a.session) && (
                   <div className="mt-2">
                     <LogTail src={`/api/workers/${encodeURIComponent(a.session)}/log`} running={a.running} />
                   </div>

@@ -42,8 +42,16 @@ const REFRESH_MS = 20000;
 /** States that mean a worker is on it, or about to be. What "running now" counts. */
 const IN_FLIGHT = ["queued", "resolving", "crawling"];
 
-function total(counts: Record<string, number>, keys: string[]) {
-  return keys.reduce((sum, key) => sum + (counts[key] ?? 0), 0);
+/**
+ * Counts are read defensively on purpose.
+ *
+ * `states` and `deliveries` were added to this response after the page existed, and an API
+ * that has not been restarted yet serves rows without them. A screen that throws on a missing
+ * field takes its whole panel down and reports it as "the fault is in the console" -- which is
+ * true, and useless. A missing count is zero, and the rest of the page still reads.
+ */
+function total(counts: Record<string, number> | undefined, keys: string[]) {
+  return keys.reduce((sum, key) => sum + (counts?.[key] ?? 0), 0);
 }
 
 function when(value: string | null | undefined) {
@@ -117,8 +125,8 @@ export function Complaints() {
 
   const chosen = cases?.find((c) => c.complaint_number === open) ?? null;
   const running = cases?.reduce((sum, c) => sum + total(c.states, IN_FLIGHT), 0) ?? 0;
-  const dead = cases?.reduce((sum, c) => sum + (c.deliveries.dead ?? 0), 0) ?? 0;
-  const ready = cases?.reduce((sum, c) => sum + (c.states.ready ?? 0), 0) ?? 0;
+  const dead = cases?.reduce((sum, c) => sum + (c.deliveries?.dead ?? 0), 0) ?? 0;
+  const ready = cases?.reduce((sum, c) => sum + (c.states?.ready ?? 0), 0) ?? 0;
 
   const columns: Column<ComplaintCase>[] = [
     {
@@ -137,7 +145,7 @@ export function Complaints() {
       render: (row) => (
         <div className="min-w-[13rem]">
           <StackedBar
-            segments={segmentsFor(row.states)}
+            segments={segmentsFor(row.states ?? {})}
             caption={`${row.targets ?? 0} named`}
           />
         </div>
@@ -149,10 +157,10 @@ export function Complaints() {
       align: "right",
       render: (row) => (
         <div>
-          <div>{row.deliveries.delivered ?? 0} of {row.targets ?? 0}</div>
-          {(row.deliveries.dead ?? 0) > 0 && (
+          <div>{row.deliveries?.delivered ?? 0} of {row.targets ?? 0}</div>
+          {(row.deliveries?.dead ?? 0) > 0 && (
             <div className="text-sm text-risk-high-text">
-              {row.deliveries.dead} {(DELIVERY_LABEL.dead ?? "gave up").toLowerCase()}
+              {row.deliveries?.dead} {(DELIVERY_LABEL.dead ?? "gave up").toLowerCase()}
             </div>
           )}
         </div>

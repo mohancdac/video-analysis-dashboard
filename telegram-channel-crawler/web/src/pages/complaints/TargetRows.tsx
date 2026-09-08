@@ -9,7 +9,7 @@
 import { Link } from "react-router-dom";
 import type { ComplaintTarget } from "@/lib/api";
 import { Button, Column, EmptyState, Mono, Pill, Table } from "@/components";
-import { DELIVERY_LABEL, DELIVERY_TONE, STATE_LABEL, STATE_TONE } from "./states";
+import { DELIVERY_LABEL, DELIVERY_TONE, RETRYABLE, STATE_LABEL, STATE_TONE } from "./states";
 
 /** A timestamp as the console writes them elsewhere: short, local, and never "just now". */
 function when(value: string | null | undefined) {
@@ -18,10 +18,13 @@ function when(value: string | null | undefined) {
   return Number.isNaN(at.getTime()) ? "—" : at.toLocaleString();
 }
 
-export function TargetRows({ targets, busy, onResend }: {
+export function TargetRows({ targets, busy, onResend, onRetry }: {
   targets: ComplaintTarget[];
+  /** The one row with a request in flight, so a double press cannot queue two jobs. */
   busy: string | null;
   onResend: (channel: string) => void;
+  /** Queue the target again, on the crawler chosen above the table. */
+  onRetry: (raw: string) => void;
 }) {
   const columns: Column<ComplaintTarget>[] = [
     {
@@ -94,7 +97,19 @@ export function TargetRows({ targets, busy, onResend }: {
       header: "",
       align: "right",
       render: (row) => (
-        <div className="flex justify-end gap-2">
+        <div className="flex items-center justify-end gap-2">
+          {/* Before the delivery controls, because it acts on the CRAWL rather than on what
+              we told them. An analyst's request overrules the crawl's skip-list without
+              asking: a person typed this target, which is the strongest signal we get. */}
+          {RETRYABLE.includes(row.state) && (
+            <Button
+              className="h-control-sm px-2.5"
+              disabled={busy === row.raw}
+              onClick={() => onRetry(row.raw)}
+            >
+              Retry
+            </Button>
+          )}
           {row.channel_id && (
             <Link
               className="text-sm text-accent-link underline"

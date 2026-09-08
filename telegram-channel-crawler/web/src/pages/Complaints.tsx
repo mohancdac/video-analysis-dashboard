@@ -16,7 +16,9 @@
  * number we invented is one their tool cannot find.
  */
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, complaints as api, type ComplaintCase, type ComplaintTarget } from "@/lib/api";
+import {
+  ApiError, complaints as api, crawl, type ComplaintCase, type ComplaintTarget, type Crawler,
+} from "@/lib/api";
 import { useToasts } from "@/lib/useToasts";
 import {
   Button,
@@ -29,6 +31,7 @@ import {
   MetricRow,
   Mono,
   PageHeader,
+  Select,
   StackedBar,
   Table,
   ToastStack,
@@ -68,6 +71,11 @@ export function Complaints() {
   const [targets, setTargets] = useState<ComplaintTarget[] | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const [fleet, setFleet] = useState<Crawler[]>([]);
+  //: Which crawler a retry runs on. Chosen once above the table rather than per row: the
+  //: answer is the same for every target in a complaint, and a select in each row is a
+  //: decision asked twenty times.
+  const [runOn, setRunOn] = useState<string>("");
 
   const loadCases = useCallback(() => {
     api.list()
@@ -91,6 +99,12 @@ export function Complaints() {
   }, [push]);
 
   useEffect(() => { loadCases(); }, [loadCases]);
+
+  // The roster, once. A retry needs it and nothing else on this page does, so a failure here
+  // leaves the rest of the screen alone: the picker simply offers "any crawler".
+  useEffect(() => {
+    crawl.crawlers().then((answer) => setFleet(answer.crawlers)).catch(() => setFleet([]));
+  }, []);
 
   useEffect(() => {
     if (open === null) return;
@@ -117,6 +131,21 @@ export function Complaints() {
         // what keeps one sender and one set of error handling.
         push("ok", `${channel} is queued to be sent again. The dispatcher takes it within a minute.`);
         loadOne(open);
+      })
+      .catch((error) => push("error",
+        error instanceof ApiError ? error.message : "Could not queue it again."))
+      .finally(() => setBusy(null));
+  };
+
+  const retry = (raw: string) => {
+    setBusy(raw);
+    // The launch path, not a second queueing route: it registers the nomination, overrules
+    // the crawl's skip-list for a target a person named, and honours a pinned account. A
+    // button that queued a task directly would be the copy that goes one line short.
+    crawl.launch({ target: raw, account_id: runOn ? Number(runOn) : null })
+      .then((result) => {
+        push("ok", result.message);
+        if (open !== null) loadOne(open);
       })
       .catch((error) => push("error",
         error instanceof ApiError ? error.message : "Could not queue it again."))
@@ -275,9 +304,30 @@ export function Complaints() {
                 .join(" · ") || "no channels"}
             </p>
 
+            <div className="flex flex-wrap items-end gap-3">
+              <Select
+                label="Retry runs on"
+                value={runOn}
+                onChange={(e) => setRunOn(e.target.value)}
+                options={[
+                  { value: "", label: "Any free crawler" },
+                  ...fleet.map((c) => ({
+                    value: String(c.account_id),
+                    label: `${c.name}${c.worker_running ? "" : " (worker stopped)"}`
+                      + ` — ${c.invites_used}/${c.invite_cap} invite checks used`,
+                  })),
+                ]}
+              />
+              <p className="pb-1.5 text-sm text-ink-faint">
+                A pinned crawler is the only one that can take the job. It cannot fall back, so
+                a crawler at its invite cap, or one with no read access, leaves the target
+                waiting rather than passing it on.
+              </p>
+            </div>
+
             {targets === null
               ? <Loading label="Reading its channels" />
-              : <TargetRows targets={targets} busy={busy} onResend={resend} />}
+              : <TargetRows targets={targets} busy={busy} onResend={resend} onRetry={retry} />}
           </div>
         </Card>
       )}

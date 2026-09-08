@@ -85,3 +85,14 @@ export function segmentsFor(counts: Record<string, number>) {
     className: STATE_FILL[state] ?? "bg-surface-line",
   }));
 }
+
+
+/**
+ * States a retry is offered for: the crawl is finished with the target and did not get there.
+ *
+ * Not `queued`/`resolving`/`crawling` -- a second request for something already moving spends
+ * a resolve confirming what is already known, out of the budget that caps the whole crawl.
+ * Not `ready` either: reading more of a channel already read is the case file's job, where the
+ * whole fetch window is offered rather than a bare button.
+ */
+export const RETRYABLE = ["unreachable", "failed", "not_a_channel", "rejected"];

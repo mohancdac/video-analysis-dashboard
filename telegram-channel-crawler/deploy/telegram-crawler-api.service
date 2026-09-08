@@ -46,6 +46,17 @@ RestartSec=5
 
 # Unlike the console, nothing here spawns detached children, so the default kill behaviour is
 # correct — there is no crawl to orphan.
+# KillMode=process, for the same reason the console's unit carries it, and learned the hard
+# way here: the Control Center starts crawl workers as children of THIS process, each in its
+# own session (`preexec_fn=os.setsid`) so it outlives a restart. systemd's default signals
+# every process in the service's cgroup, which setsid does not leave -- so on 2026-09-08 a
+# plain `systemctl restart telegram-crawler-api` killed all four crawlers and both OCR readers
+# mid-task, and the only trace was "signal 15" in the OCR log.
+#
+# The cost is that stopping this service leaves workers running. That is the right trade:
+# stopping crawls is a deliberate act with its own control in the Control Center, not a side
+# effect of restarting an API.
+KillMode=process
 TimeoutStopSec=15
 NoNewPrivileges=yes
 

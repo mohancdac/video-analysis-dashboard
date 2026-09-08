@@ -356,7 +356,6 @@ assumption without independent evidence.
 
 | Document | Contents |
 |---|---|
-| `CLAUDE.md` | The full engineering guide: every measurement, every invariant, and why each is there. **Kept on the build machine and deliberately not in this repository.** Ask the crawler team for it before changing anything below the presentation layer. |
 | [`docs/how-the-crawl-works.md`](docs/how-the-crawl-works.md) | The Telegram layer, and how a reference becomes a crawled channel. Measured. |
 | [`docs/unified-index.md`](docs/unified-index.md) | The design note for the `intel` schema. |
 | [`deploy/README.md`](deploy/README.md) | How to host the console. The certificate, nginx, systemd. |

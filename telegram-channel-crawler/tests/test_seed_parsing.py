@@ -204,3 +204,21 @@ def test_an_empty_target_is_refused():
 def test_nonsense_is_refused():
     with pytest.raises(ValueError):
         seeds.parse_target("!!")
+
+
+# ---------------------------------------------------------------- percent-encoded links
+def test_a_percent_encoded_invite_is_read_as_an_invite():
+    """`%2B` is `+`. `https://t.me/%2BpXWgfsKdWNQ5ZGRl` arrived in a real filing and was
+    refused as unreadable, which reads as "that channel does not exist" rather than "we did
+    not decode your link"."""
+    seed = seeds.parse_seed("https://t.me/%2BpXWgfsKdWNQ5ZGRl")
+    assert seed.kind == seeds.PRIVATE_INVITE
+    assert seed.identifier == "pXWgfsKdWNQ5ZGRl", "the hash is case-sensitive and opaque"
+    assert seeds.parse_target("https://t.me/%2BpXWgfsKdWNQ5ZGRl").seed == seed
+
+
+def test_decoding_changes_nothing_for_a_string_that_carries_no_escapes():
+    """A username cannot contain a percent sign, so this may not become a second parsing rule
+    that ordinary targets travel through."""
+    for text in ("@mahadev_book", "https://t.me/lotus_book", "t.me/joinchat/AbC-123"):
+        assert seeds.parse_seed(text) == seeds.parse_seed(text.replace("%", ""))

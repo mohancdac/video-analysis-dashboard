@@ -73,7 +73,18 @@ class ComplaintRepository:
                     -- must not undo what has been learned about it since, and the parse cannot
                     -- change: the same text yields the same identifier every time. Their own
                     -- job id is the exception, and only when this filing carried one.
-                    job_id = COALESCE(EXCLUDED.job_id, complaints.targets.job_id)
+                    job_id = COALESCE(EXCLUDED.job_id, complaints.targets.job_id),
+
+                    -- The other exception: a target we once refused to parse, which parses
+                    -- now. A successful parse arrives with a `kind`, and it clears the old
+                    -- reason -- left behind, `state_for` would keep reading the row as
+                    -- `rejected` while the crawl was already working it.
+                    kind       = COALESCE(EXCLUDED.kind, complaints.targets.kind),
+                    identifier = COALESCE(EXCLUDED.identifier, complaints.targets.identifier),
+                    rejected_reason = CASE WHEN EXCLUDED.kind IS NOT NULL THEN NULL
+                                           ELSE COALESCE(EXCLUDED.rejected_reason,
+                                                         complaints.targets.rejected_reason)
+                                      END
                 RETURNING *, (xmax = 0) AS was_new
             """, (complaint_number, raw_text, kind, identifier, channel_id, rejected_reason,
                   job_id))

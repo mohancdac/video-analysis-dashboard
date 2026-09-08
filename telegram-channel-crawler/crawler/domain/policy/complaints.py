@@ -146,19 +146,24 @@ def unreachable_needs_review(state, settled):
 
 
 def should_requeue(state):
-    """Whether re-filing a complaint should queue this target again.
+    """Whether re-filing a complaint should work this target again.
 
-    **Only a failure.** A target already `queued`, `resolving`, `crawling` or `ready` is
-    working or worked, and re-queueing it would spend a resolve confirming what is already
-    known -- against the budget that caps the entire crawl. A terminal one would be spent
-    finding out the same thing twice.
+    **Two states, for two different reasons.**
 
-    A `failed` one is the case this exists for: the queue retries a few times and then gives
-    up, and after that nothing anywhere tries again. Left alone the complaint stays incomplete
-    for ever, and the only sign is one row reading `failed`. Their tool re-files a complaint to
-    add channels as a matter of course, so this costs them nothing.
+    `failed` is the queue giving up: it retries a few times and then stops, and after that
+    nothing anywhere tries again. Left alone the complaint stays incomplete for ever with one
+    row reading `failed`.
+
+    `rejected` is *our parser* having refused the text. That verdict is only as good as the
+    parser was on the day, and the parser changes: a percent-encoded invite link
+    (`t.me/%2B<hash>`) was refused as unreadable until it was taught to decode one. Re-reading
+    a rejected target costs a string operation and no API budget, and if it still does not
+    parse the row simply stays as it is.
+
+    Everything else is working or worked, and re-queueing it would spend a resolve confirming
+    what is already known -- against the budget that caps the entire crawl.
     """
-    return state == FAILED
+    return state in (FAILED, REJECTED)
 
 
 def report_available(state):

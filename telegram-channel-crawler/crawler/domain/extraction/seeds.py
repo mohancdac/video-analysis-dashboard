@@ -12,6 +12,7 @@ multi-hour flood wait, so the kind is decided once, at the point of entry, and r
 
 import re
 from dataclasses import dataclass
+from urllib.parse import unquote
 
 PUBLIC_USERNAME = "PUBLIC_USERNAME"
 PRIVATE_INVITE = "PRIVATE_INVITE"
@@ -32,6 +33,21 @@ SEED_STATUSES = (QUEUED, RESOLVED, NOT_A_CHANNEL, FAILED)
 #: FAILED seed is deliberately absent: a flood wait or a temporary block is worth another
 #: attempt, and refusing one would make a recoverable failure permanent.
 SETTLED = (RESOLVED, NOT_A_CHANNEL)
+
+def percent_decoded(text):
+    """A pasted link with its percent-escapes resolved.
+
+    **`%2B` is the one that matters.** A private invite is `t.me/+<hash>`, and a `+` survives
+    a copy out of a browser bar, a redirect or a JSON field as `%2B` -- so
+    `https://t.me/%2BpXWgfsKdWNQ5ZGRl` reached us from a real filing and was refused as
+    unreadable, which reads as "that channel does not exist" rather than "we did not decode
+    your link".
+
+    Safe on anything else: a username cannot contain a percent sign, so decoding a string
+    with no escapes returns it unchanged.
+    """
+    return unquote(text) if "%" in text else text
+
 
 _TG_HOST = r"(?:t\.me|telegram\.me|telegram\.dog)"
 _INVITE_RE = re.compile(_TG_HOST + r"/(?:joinchat/|\+)([a-zA-Z0-9_-]+)")
@@ -62,7 +78,7 @@ def parse_seed(text):
     are opaque case-sensitive tokens, and folding one produces a hash that resolves to
     nothing.
     """
-    seed = (text or "").strip().rstrip("/")
+    seed = percent_decoded((text or "").strip().rstrip("/"))
     if not seed:
         raise ValueError("Empty seed provided.")
 
@@ -123,7 +139,7 @@ def parse_target(text):
     and MTProto does not, so the same channel is `-1002138301371` in one place and
     `2138301371` in the other, and an analyst copying from either must land on the same row.
     """
-    raw = (text or "").strip()
+    raw = percent_decoded((text or "").strip())
     if not raw:
         raise ValueError("Type a channel to investigate.")
 

@@ -31,7 +31,6 @@ import {
   MetricRow,
   Mono,
   PageHeader,
-  Select,
   StackedBar,
   Table,
   ToastStack,
@@ -72,10 +71,6 @@ export function Complaints() {
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [fleet, setFleet] = useState<Crawler[]>([]);
-  //: Which crawler a retry runs on. Chosen once above the table rather than per row: the
-  //: answer is the same for every target in a complaint, and a select in each row is a
-  //: decision asked twenty times.
-  const [runOn, setRunOn] = useState<string>("");
 
   const loadCases = useCallback(() => {
     api.list()
@@ -137,12 +132,12 @@ export function Complaints() {
       .finally(() => setBusy(null));
   };
 
-  const retry = (raw: string) => {
+  const retry = (raw: string, accountId: number | null) => {
     setBusy(raw);
     // The launch path, not a second queueing route: it registers the nomination, overrules
     // the crawl's skip-list for a target a person named, and honours a pinned account. A
     // button that queued a task directly would be the copy that goes one line short.
-    crawl.launch({ target: raw, account_id: runOn ? Number(runOn) : null })
+    crawl.launch({ target: raw, account_id: accountId })
       .then((result) => {
         push("ok", result.message);
         if (open !== null) loadOne(open);
@@ -304,30 +299,16 @@ export function Complaints() {
                 .join(" · ") || "no channels"}
             </p>
 
-            <div className="flex flex-wrap items-end gap-3">
-              <Select
-                label="Retry runs on"
-                value={runOn}
-                onChange={(e) => setRunOn(e.target.value)}
-                options={[
-                  { value: "", label: "Any free crawler" },
-                  ...fleet.map((c) => ({
-                    value: String(c.account_id),
-                    label: `${c.name}${c.worker_running ? "" : " (worker stopped)"}`
-                      + ` — ${c.invites_used}/${c.invite_cap} invite checks used`,
-                  })),
-                ]}
-              />
-              <p className="pb-1.5 text-sm text-ink-faint">
-                A pinned crawler is the only one that can take the job. It cannot fall back, so
-                a crawler at its invite cap, or one with no read access, leaves the target
-                waiting rather than passing it on.
-              </p>
-            </div>
+            <p className="text-sm text-ink-faint">
+              A retry is offered where the crawl is finished and did not get there. Pinning a
+              crawler means only that one can take the job: it cannot fall back, so a crawler
+              at its invite cap, or without read access, leaves the target waiting.
+            </p>
 
             {targets === null
               ? <Loading label="Reading its channels" />
-              : <TargetRows targets={targets} busy={busy} onResend={resend} onRetry={retry} />}
+              : <TargetRows targets={targets} fleet={fleet} busy={busy} onResend={resend}
+                            onRetry={retry} />}
           </div>
         </Card>
       )}

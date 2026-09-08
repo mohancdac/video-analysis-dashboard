@@ -165,7 +165,17 @@ class ComplaintRepository:
                 ) al ON TRUE
 
                 -- What the crawl concluded about the identifier and will not revisit.
-                LEFT JOIN resolved_non_channels rnc ON rnc.identifier = t.identifier
+                --
+                -- **`lower()` on both sides, as every other reader of this table does.**
+                -- `mark_invite_handled` stores `lower(identifier)`, while an invite hash is
+                -- case-sensitive and is kept as filed here -- so a raw join matched nothing
+                -- for exactly the targets whose outcome matters most. Complaint 214 had four
+                -- invites Telegram had already answered ("approves join requests by hand")
+                -- reported as `queued` for ever, because a missing skip-list row and an
+                -- unstarted target are indistinguishable to `state_for`. There is an index on
+                -- `lower(identifier)`, so this costs nothing.
+                LEFT JOIN resolved_non_channels rnc
+                       ON lower(rnc.identifier) = lower(t.identifier)
 
                 -- Whatever is in flight for it, by channel once known and by identifier
                 -- before that. A resolve is keyed by the text; a fetch by the channel.

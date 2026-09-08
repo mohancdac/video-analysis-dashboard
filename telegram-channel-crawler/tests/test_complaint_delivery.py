@@ -236,6 +236,16 @@ def test_the_report_travels_as_a_file_part():
     assert kw["data"]["status"] == "completed"
 
 
+def test_the_field_names_are_the_ones_their_service_accepts():
+    """Settled against their running service, not read from a schema: their handler parses the
+    request itself, so its OpenAPI entry declares no body at all. `complaint_number` alone is
+    refused; `complaint_number` + `channel` passes validation and reaches the lookup."""
+    http = _Http(_Response(200))
+    ComplaintCallback("http://x/callback", session=http).send(
+        complaint_number=4417, channel="@ready_book", status="failed", error="a bot")
+    assert set(http.calls[0][1]["data"]) == {"complaint_number", "channel", "status", "error"}
+
+
 def test_nothing_is_attached_when_there_is_no_report():
     """Their handler answers 422 for a completed callback with no file, which is correct. A
     failed one has nothing to attach and must not send an empty part."""

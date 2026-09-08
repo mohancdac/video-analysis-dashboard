@@ -96,14 +96,16 @@ class ComplaintCallback:
         `job_id` rides along when the filing carried one. It names their dispatch attempt, they
         accept it, and it is what ties a result to the job they raised.
 
-        The channel goes under both names their handler documents. That is two copies of one
-        value, which this codebase otherwise refuses -- it is here because their handler reads
-        the request itself rather than a declared schema, so the field names are not knowable
-        from the outside, and a result they cannot parse is a result that does not exist.
-        **Trim to the one they use once it is confirmed.**
+        **The field names were settled against their running service on 2026-09-08**, because
+        their handler reads the request itself rather than a declared schema, so nothing in
+        their OpenAPI document states them. A callback carrying only `complaint_number` is
+        refused with "must include complaint_number and the channel URL we submitted"; adding
+        `channel` gets past validation and reaches the complaint lookup. So `channel` is the
+        name, `complaint_number` is the other, and the earlier belt-and-braces `channel_url`
+        was removed rather than left as a second copy of one value.
         """
         fields = {"complaint_number": str(complaint_number),
-                  "channel": channel, "channel_url": channel,
+                  "channel": channel,
                   "status": status}
         if job_id:
             fields["job_id"] = job_id

@@ -1,6 +1,6 @@
 # Complaint results by webhook: the plan
 
-**Status: stages 2 to 7 built. 8 (docs) remains.** Supersedes the delivery decision in
+**Status: built, stages 2 to 8. Delivering as soon as the timer is installed.** Supersedes the delivery decision in
 `docs/complaint-intake-plan.md` §0, which settled on polling. The complaint-tracking tool's
 owner asked for push instead; this is what push costs and how it is built.
 
@@ -167,6 +167,12 @@ Outbound HTTP from this box is not new: `link_check` already does it.
 - multipart with the report as a **file part**, not JSON with an HTML string. Both are
   accepted; the file part carries its own filename and content type, so switching to PDF or
   Word later is a different `ReportFile` and nothing else.
+- **Field names settled against their running service, 2026-09-08.** `complaint_number` alone
+  is refused ("must include complaint_number and the channel URL we submitted"); adding
+  `channel` passes validation and reaches the complaint lookup, which answered
+  `RESOURCE_NOT_FOUND` for a number they do not hold. So the fields are `complaint_number`,
+  `channel`, `status`, `file`, `error`, `job_id`, and the belt-and-braces `channel_url` was
+  removed rather than left as a second copy of one value.
 - `file` only when `status=completed`; their handler answers 422 for a completed callback with
   no file, which is correct and we must not trip it.
 - `Authorization: Bearer` + `X-Signature: sha256=<hmac over the raw body>`.
@@ -226,7 +232,7 @@ nowhere else.
 | 5 | ~~**DOCX on the complaint report**~~ **done** | `?format=docx` on `/api/complaints/{n}/channels/{id}/report`, rendered from the report's own HTML |
 | 6 | ~~**Sender + dispatcher + timer**~~ **done** | multipart with the report as a file part; retries and dead-letters on 5xx; does not retry 422 |
 | 7 | ~~**Console delivery state and re-send**~~ **done** | `/complaints`: the register, one complaint's channels, and a dead letter with a Send again button |
-| 8 | **Docs and ratchets** | `telegram-integration.md` rewritten for push; route counts; `test_console_covers_the_api` back to 0 gaps |
+| 8 | ~~**Docs and ratchets**~~ **done** | `telegram-integration.md` rewritten for push; routes 103; `test_console_covers_the_api` back to 0 gaps |
 
 Stages 2 to 4 are safe to build before stage 1 lands — they change nothing outward-facing.
 ~~**Stage 6 must not ship before stage 1.**~~ Stage 1 was decided rather than done: their

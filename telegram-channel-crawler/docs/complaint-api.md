@@ -10,6 +10,10 @@ contract. Where the two disagree, the running code is right and both should be c
   certificate or told to trust that host explicitly. Do not disable verification globally.
 - **Auth** `Authorization: Bearer tgc_...` on every request
 - **Encoding** JSON in, JSON out, UTF-8. The one exception is the report, which is HTML.
+- **Results are also pushed.** Each channel is POSTed to the caller's own callback as it
+  finishes, one per channel, with the report as a file part. Polling is unchanged and is the
+  fallback. `docs/telegram-integration.md` §1 is the callback contract, and
+  `docs/complaint-webhook-plan.md` is its design record.
 - **Interactive schema** `GET /api/docs` (Swagger) and `GET /api/openapi.json`.
   `GET /api/reference` adds the permission each endpoint needs. All three need a credential.
 
@@ -31,7 +35,8 @@ contract drift, and the drift is invisible until an integrator follows the wrong
        |                                    |
        |          (crawler accounts resolve, join, read and score, at ANALYST_REQUEST)
        |                                    |
-       |  GET /api/complaints/4417          |  polled until the states stop moving
+       |  <-- POST .../telegram/callback    |  pushed, one per channel, as each finishes
+       |  GET /api/complaints/4417          |  still readable, and the fallback
        |----------------------------------->|
        |  <-- 200                           |
        |                                    |
@@ -253,7 +258,7 @@ officer; it is written for them.
 
 ---
 
-## 4. `GET /api/complaints/{complaint_number}` — what to poll
+## 4. `GET /api/complaints/{complaint_number}` — what a caller reads
 
 ### Response — `200 OK`
 

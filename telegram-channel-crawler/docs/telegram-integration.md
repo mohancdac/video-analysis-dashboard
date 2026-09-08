@@ -11,28 +11,59 @@ it does not know about your web scraper or your web investigator.
 - **Certificate** self-signed. Your client must be given the certificate or told to trust that
   host. Do not disable verification globally.
 - **Encoding** JSON in, JSON out. The report is a document, not JSON.
+- **Callback** we POST each finished channel to
+  `http://10.244.0.148:8000/api/v1/ingestion/telegram/callback`, multipart, with the report as
+  a file part.
 
 ---
 
-## 1. Read this first: we do not call you back
+## 1. Read this first: we call you back, and we also still answer polling
 
-Your other services push. **This one does not.** There is no callback, no webhook, and this
-machine makes no outbound network connections at all — deliberately, because it runs crawler
-accounts against the channels it is investigating and must not be reachable outward from them.
+Each channel is pushed to your callback **as it finishes**, one callback per channel. You do not
+have to poll. `GET /api/complaints/{n}` stays exactly as it was, and is the fallback: if your
+service is down while we are delivering, we retry for about five hours and then stop, and the
+result is still readable by asking for it.
 
-Your `POST /ingestion/telegram/callback` endpoint is therefore never called by us.
+**What we send**, to `POST /api/v1/ingestion/telegram/callback`, as `multipart/form-data`:
 
-**This does not mean changing your application.** Section 3 is a small adapter that runs beside
-your tool, polls us, and posts into your own callback on localhost. Your dispatcher, your
-`ExternalProcessingJob` rows, your storage and your download endpoint all stay exactly as they
-are. The adapter is the only new piece, it is about sixty lines, and it is in this document.
+| field | | |
+|---|---|---|
+| `complaint_number` | always | the integer you filed |
+| `channel` | always | **exactly the string you filed**, not our normalised form |
+| `status` | always | `completed` or `failed` |
+| `file` | `completed` only | the report, as a file part: `text/html`, named `complaint-<n>-channel-<id>.html` |
+| `error` | `failed` only | one sentence, written for a person |
+| `job_id` | when you filed one | echoed back untouched |
 
-Two things you get for free by doing it that way:
+Those field names were settled against your running service on 2026-09-08: a callback carrying
+only `complaint_number` is refused with *"must include complaint_number and the channel URL we
+submitted"*, and adding `channel` gets past validation to the complaint lookup.
 
-- Your callback endpoint stops being reachable from the network. Today it is protected only by
-  knowledge of `(service, job_id, target_id)`, which is not a secret if a target id ever appears
-  in your own UI or API — and a POST to it writes evidence into a complaint file.
-- No new credential has to be minted, held or rotated on either box. You already hold ours.
+**The report travels as a file part rather than a JSON string** so that the day you want PDF or
+Word instead, only the part's filename and content type change. Nothing about the request shape
+moves, and nothing at your end has to.
+
+### 1.1 What we need from you
+
+- **A 2xx means you have it.** We record the delivery and never send that channel again. Any
+  other answer is a failure on our side and is retried.
+- **Retries**: 1, 5, 15, 60 and 240 minutes, six attempts, then we stop and the delivery is
+  shown in our console as given up on, with your status code and your error text. A person here
+  can send it again from that screen.
+- **A 4xx other than 429 is never retried.** Your validator refusing a body will refuse it
+  identically for ever; retrying only delays somebody looking at it. So if you reject something
+  you did want, tell us rather than waiting for it to arrive.
+- **One callback per channel per complaint.** A second crawl of the same channel does not
+  produce a second callback. If you re-dispatch, file it again with a new `job_id`.
+
+### 1.2 Your callback is unauthenticated, and that is your decision
+
+Every other endpoint on your service requires a bearer token. This one requires nothing, so
+anyone who can reach your box can post a report against any complaint number they can guess, and
+neither of us can tell that delivery from ours. We are the wrong side of that to fix.
+
+We already send `Authorization: Bearer` whenever a token is configured here. Give us one and
+enforce it, and this closes with a line in our `.env` and no code change on either side.
 
 ---
 
@@ -51,13 +82,12 @@ You give us a channel. We work it through a queue and end in one of a few states
        |     joins if it must, reads the history, extracts
        |     identifiers, and scores the channel
        |                                  |
-       |  GET /api/complaints/{n}         |  polled; per-channel state
+       |  <-- POST /ingestion/telegram/   |  one callback PER CHANNEL, as each finishes,
+       |      callback                    |  carrying the report as a file part
+       |                                  |
+       |  GET /api/complaints/{n}         |  still available, and still the fallback
        |--------------------------------->|
        |  <-- 200                         |
-       |                                  |
-       |  GET .../channels/{id}/report    |  once that channel is ready
-       |--------------------------------->|
-       |  <-- 200, the report             |
 ```
 
 **202 means recorded and queued. It never means the channel has been read.** A public handle is
@@ -67,23 +97,20 @@ this whole system.
 
 ---
 
-## 3. The adapter
-
-One worker, beside your app. It owns the mapping between your job model and ours.
+## 3. What you store, and what you send us
 
 ### 3.1 What you store
 
-When your dispatcher creates the Telegram batch, it already has a `job_id` and a `target_id`
-per target. Add two columns, or a small side table:
-
 | yours | ours |
 |---|---|
-| `job_id` | `complaint_number` — see 3.2 |
-| `target_id` | `channel_id`, once we resolve it. Null until then |
-| the target's raw text | `raw`, echoed back by us exactly as you sent it |
+| your complaint id | `complaint_number` -- a positive integer, see 3.2 |
+| your `job_id` | send it per channel; we echo it back on the callback |
+| your target row | matched by the **raw text you filed**, which is what the callback carries |
+| `channel_id` | ours, appears once we resolve the target. Null until then |
 
-**`channel_id` is the key for the report.** Not the username: a channel renames, and an invite
-hash is single-use.
+**Match a callback on `complaint_number` + the channel string you filed.** That pair is what we
+send, and it is a pair you already hold at dispatch time, so nothing has to be minted or looked
+up.
 
 ### 3.2 The complaint number
 
@@ -94,7 +121,7 @@ handed and never mint one.
 One integer per complaint, not per job. Filing the same number again **adds** channels to it,
 which is how a complaint grows.
 
-### 3.3 Dispatch — one call for the whole Telegram batch
+### 3.3 Dispatch -- one call for the whole Telegram batch
 
 ```python
 import os
@@ -110,96 +137,44 @@ crawler.verify = "/etc/ssl/certs/crawler-console.pem"
 
 
 def dispatch_telegram_batch(complaint_number: int, targets: list[dict], note: str = ""):
-    """`targets` is [{"target_id": ..., "raw": "@channel_or_link"}, ...], at most 50.
+    """`targets` is [{"job_id": ..., "raw": "@channel_or_link"}, ...], at most 50.
 
-    `fail_now` and `mark_dispatched` are yours -- they write your ExternalProcessingJob rows.
+    `fail_now` and `mark_dispatched` are yours -- they write your own job rows.
     """
     r = crawler.post(f"{CRAWLER}/complaints", timeout=30,
                      json={"complaint_number": complaint_number,
-                           "channels": [t["raw"] for t in targets],
+                           "channels": [{"target": t["raw"], "job_id": t["job_id"]}
+                                        for t in targets],
                            "note": note})
     r.raise_for_status()          # 202 on success
     body = r.json()
 
-    by_raw = {t["raw"]: t["target_id"] for t in targets}
     for row in body["targets"]:
-        target_id = by_raw[row["raw"]]
         if row["state"] == "rejected":
-            # We could not read the identifier. Nothing was queued, and nothing ever will be.
-            # Fail the job now with our reason -- it is written for the filing officer.
-            fail_now(target_id, row["reason"])
+            # We could not read the identifier. Nothing was queued, and nothing ever will be,
+            # so no callback is coming for this one. Fail it now, with our reason -- it is
+            # written for the filing officer.
+            fail_now(row["raw"], row["reason"])
         else:
-            mark_dispatched(target_id, complaint_number)
+            mark_dispatched(row["raw"], complaint_number)
     return body
 ```
+
+A plain string is still accepted in `channels`: `["@mahadev_book_official"]` files the channel
+with no job id, is crawled identically, and its callback simply carries no `job_id`.
 
 **A channel we cannot parse is one `rejected` row, never a failed request.** Refusing the whole
 filing because one line was malformed would lose the nine that were right.
 
-### 3.4 Poll, and post into your own callback
+### 3.4 Polling, if you want it
 
-```python
-CALLBACK = "http://127.0.0.1:8000/ingestion/telegram/callback"
+You do not need to poll. If you keep it as a safety net, `GET /api/complaints/{n}` is unchanged
+and costs us nothing -- it is a plain database read and spends no Telegram budget. Every five
+minutes while anything is unfinished is plenty: throughput here is capped at roughly **110
+resolves an hour across the whole crawl**, so a large complaint genuinely takes hours.
 
-#: Our state -> what your callback should be told. None means "not finished, do not call back".
-YOUR_STATUS = {
-    "queued":       None,
-    "resolving":    None,
-    "crawling":     None,
-    "ready":        "completed",
-    "rejected":     "failed",
-    "not_a_channel": "failed",
-    "unreachable":  "failed",
-    "failed":       "failed",
-}
-
-def poll_and_deliver(complaint_number: int):
-    """`job_for` is yours: the ExternalProcessingJob for this complaint and raw target."""
-    r = crawler.get(f"{CRAWLER}/complaints/{complaint_number}", timeout=30)
-    if r.status_code == 404:
-        return
-    r.raise_for_status()
-
-    for row in r.json()["targets"]:
-        job = job_for(complaint_number, row["raw"])
-        if job is None or job.is_finished:
-            continue                       # already delivered; never deliver twice
-
-        outcome = YOUR_STATUS[row["state"]]
-        if outcome is None:
-            continue                       # still moving
-
-        if outcome == "failed":
-            post_callback(job, status="failed",
-                          error=row.get("rejected_reason") or f"channel is {row['state']}")
-            continue
-
-        doc = crawler.get(
-            f"{CRAWLER}/complaints/{complaint_number}"
-            f"/channels/{row['channel_id']}/report", timeout=120)
-        if doc.status_code == 409:
-            continue                       # not ready after all; try next tick
-        doc.raise_for_status()
-        post_callback(job, status="completed", file_bytes=doc.content)
-
-
-def post_callback(job, *, status, file_bytes=None, error=None):
-    files = {"file": (f"{job.target_id}.html", file_bytes,
-                      "text/html")} if file_bytes else None
-    requests.post(CALLBACK, timeout=60,
-                  data={"job_id": job.job_id, "complaint_id": job.complaint_id,
-                        "target_id": job.target_id, "status": status,
-                        "url": job.raw, "error": error or ""},
-                  files=files)
-```
-
-### 3.5 How often to poll
-
-- Every **5 minutes** while any target is `queued`, `resolving` or `crawling`.
-- Stop when every target has been delivered.
-- Back off to hourly after 24 hours. Throughput here is capped at roughly **110 resolves an
-  hour across the whole crawl**, so a large complaint genuinely takes hours.
-- Polling costs us nothing. It is a plain database read and spends no Telegram budget.
+Section 4 is the table your poller would need. It is the same mapping we apply before calling
+you, so a polled answer and a callback can never disagree.
 
 ---
 
@@ -208,16 +183,16 @@ def post_callback(job, *, status, file_bytes=None, error=None):
 Your model is binary — completed or failed. Ours has eight states, and three of them are "still
 working". This table is the whole translation.
 
-| our `state` | means | your job |
+| our `state` | means | what we send you |
 |---|---|---|
-| `queued` | Accepted, waiting for a crawler | **do not call back** |
-| `resolving` | A crawler is identifying it right now | **do not call back** |
-| `crawling` | It resolved to a channel; the history is not read yet | **do not call back** |
+| `queued` | Accepted, waiting for a crawler | **nothing yet** |
+| `resolving` | A crawler is identifying it right now | **nothing yet** |
+| `crawling` | It resolved to a channel; the history is not read yet | **nothing yet** |
 | `ready` | A crawl completed. A report can be issued | `completed`, with the document |
 | `rejected` | We could not read the identifier. Nothing was queued | `failed`, with `rejected_reason` |
 | `not_a_channel` | It resolved to a user or a bot, or the handle does not exist | `failed` |
 | `unreachable` | Private, and no crawler account can read it, or the invite needs an admin's approval | `failed`, but see 4.2 |
-| `failed` | The resolve was attempted and did not succeed | `failed`, and **retryable** — see 4.3 |
+| `failed` | The resolve was attempted and did not succeed | `failed`, and **retryable**, see 4.3 |
 
 `queued` and `resolving` are separate on purpose. A target sitting at `queued` for a day is a
 budget problem on our side; one at `resolving` is not.
@@ -262,14 +237,21 @@ that target.
 
 ```json
 { "complaint_number": 4417,
-  "channels": ["@mahadev_book_official", "https://t.me/+IuLh62A9WFJkNzJl"],
+  "channels": [
+    { "target": "@mahadev_book_official", "job_id": "tg-8f73c2a1" },
+    "https://t.me/+IuLh62A9WFJkNzJl"
+  ],
   "note": "optional, from the filing officer" }
 ```
+
+**Both forms are accepted and they mix in one list.** A plain string is a whole filing; the
+object adds your `job_id`, which we echo back on that channel's callback. Neither changes how
+the channel is crawled.
 
 | Field | Rules |
 |---|---|
 | `complaint_number` | Positive integer. Yours |
-| `channels` | 1 to **50** per request |
+| `channels` | 1 to **50** per request. A string, or `{"target": ..., "job_id": ...}` |
 | `note` | Up to 1000 characters. Kept from the first filing; later ones do not overwrite it |
 
 ```json
@@ -280,7 +262,8 @@ that target.
   "targets": [
     { "raw": "@mahadev_book_official", "kind": "PUBLIC_USERNAME",
       "identifier": "mahadev_book_official", "channel_id": null,
-      "state": "queued", "queued": true, "reason": null }
+      "state": "queued", "queued": true, "reason": null,
+      "job_id": "tg-8f73c2a1" }
   ] }
 ```
 
@@ -290,9 +273,12 @@ again. `rejected` could not be read; `reason` says why.
 **`raw` is echoed back exactly as you sent it.** If we normalised an identifier wrongly, your
 original string is the only way to see it.
 
-### 5.2 Poll a complaint
+### 5.2 Read a complaint
 
 `GET /api/complaints/{complaint_number}` → **200**, or **404** if that number was never filed.
+
+Unchanged, and no longer something you have to run on a timer: it is the fallback for a
+callback that never landed, and the answer to "what is happening with 4417" when somebody asks.
 
 ```json
 { "complaint_number": 4417,
@@ -343,11 +329,10 @@ assessment and who set it; websites and identifiers; attachments; the reference 
 of messages. An empty section says it is empty rather than disappearing. The footer carries a
 document id, the generation time, the format version, and `issued for complaint 4417`.
 
-> **Open item.** Your storage and download path are built for DOCX. We render the identical
-> report as a Word document from the same source, and adding `?format=docx` here is small. It is
-> **not built yet** — say if you need it and it will be, rather than you converting HTML.
-> Until then, serve what you store: your download endpoint currently labels every stored file as
-> a Word document regardless of what arrived.
+**`?format=docx` is available.** The same report as a Word document, rendered from the same
+HTML, served as an attachment. `?format=html` is the default and is what the callback attaches
+today. If you would rather receive Word, say so: it is the file part's filename and content
+type and nothing else changes.
 
 ---
 
@@ -434,12 +419,14 @@ channel ids.
 
 Things that need a decision, not implementation guesses.
 
-1. **DOCX.** Do you need `?format=docx` on the report, or will you store HTML? See 5.3.
-2. **Complaint numbers.** Confirm you can supply a positive integer per complaint and keep the
+1. **Authentication on your callback.** It currently enforces nothing, and a POST to it writes
+   evidence into a complaint file. Issue us a token and enforce it. See 1.2.
+2. **HTML or Word on the callback?** We attach HTML today. Word is one line here. See 5.3.
+3. **Complaint numbers.** Confirm you can supply a positive integer per complaint and keep the
    mapping to your own id.
-3. **`needs_review`.** Decide where a machine-set-aside target goes in your tool. It should not
+4. **`needs_review`.** Decide where a machine-set-aside target goes in your tool. It should not
    be a silently closed job. See 4.2.
-4. **The certificate.** Tell us where to send it, or which trust store to add it to.
+5. **The certificate.** Tell us where to send it, or which trust store to add it to.
 
 ---
 

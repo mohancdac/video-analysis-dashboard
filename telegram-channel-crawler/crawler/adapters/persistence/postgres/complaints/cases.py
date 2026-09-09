@@ -73,7 +73,18 @@ class ComplaintRepository:
                     -- must not undo what has been learned about it since, and the parse cannot
                     -- change: the same text yields the same identifier every time. Their own
                     -- job id is the exception, and only when this filing carried one.
-                    job_id = COALESCE(EXCLUDED.job_id, complaints.targets.job_id)
+                    job_id = COALESCE(EXCLUDED.job_id, complaints.targets.job_id),
+
+                    -- The other exception: a target we once refused to parse, which parses
+                    -- now. A successful parse arrives with a `kind`, and it clears the old
+                    -- reason -- left behind, `state_for` would keep reading the row as
+                    -- `rejected` while the crawl was already working it.
+                    kind       = COALESCE(EXCLUDED.kind, complaints.targets.kind),
+                    identifier = COALESCE(EXCLUDED.identifier, complaints.targets.identifier),
+                    rejected_reason = CASE WHEN EXCLUDED.kind IS NOT NULL THEN NULL
+                                           ELSE COALESCE(EXCLUDED.rejected_reason,
+                                                         complaints.targets.rejected_reason)
+                                      END
                 RETURNING *, (xmax = 0) AS was_new
             """, (complaint_number, raw_text, kind, identifier, channel_id, rejected_reason,
                   job_id))
@@ -129,16 +140,42 @@ class ComplaintRepository:
                 FROM complaints.targets t
 
                 -- The identifier a human gave, followed to the channel it turned out to be.
-                LEFT JOIN observations o
-                       ON o.type = t.kind AND o.identifier = t.identifier
-                      AND o.channel_id IS NOT NULL
-                LEFT JOIN channels cu
-                       ON t.kind = %(username_kind)s AND lower(cu.username) = t.identifier
-                LEFT JOIN channel_aliases al
-                       ON t.kind = %(username_kind)s AND lower(al.alias) = t.identifier
+                --
+                -- **LATERAL with LIMIT 1, not a plain join, and that is not tidiness.**
+                -- `observations` holds one row per sighting, so a channel named three times
+                -- has three rows for one identifier -- and a plain join multiplied the target
+                -- by three. Seen live on complaint 214: 21 filed channels came back as 27
+                -- rows, three of them repeated, with every state count inflated to match.
+                -- `channel_aliases` fans out the same way once a channel has been renamed.
+                LEFT JOIN LATERAL (
+                    SELECT o2.channel_id FROM observations o2
+                    WHERE o2.type = t.kind AND o2.identifier = t.identifier
+                      AND o2.channel_id IS NOT NULL
+                    ORDER BY o2.channel_id LIMIT 1
+                ) o ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT c2.channel_id FROM channels c2
+                    WHERE t.kind = %(username_kind)s AND lower(c2.username) = t.identifier
+                    ORDER BY c2.channel_id LIMIT 1
+                ) cu ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT a2.channel_id FROM channel_aliases a2
+                    WHERE t.kind = %(username_kind)s AND lower(a2.alias) = t.identifier
+                    ORDER BY a2.channel_id LIMIT 1
+                ) al ON TRUE
 
                 -- What the crawl concluded about the identifier and will not revisit.
-                LEFT JOIN resolved_non_channels rnc ON rnc.identifier = t.identifier
+                --
+                -- **`lower()` on both sides, as every other reader of this table does.**
+                -- `mark_invite_handled` stores `lower(identifier)`, while an invite hash is
+                -- case-sensitive and is kept as filed here -- so a raw join matched nothing
+                -- for exactly the targets whose outcome matters most. Complaint 214 had four
+                -- invites Telegram had already answered ("approves join requests by hand")
+                -- reported as `queued` for ever, because a missing skip-list row and an
+                -- unstarted target are indistinguishable to `state_for`. There is an index on
+                -- `lower(identifier)`, so this costs nothing.
+                LEFT JOIN resolved_non_channels rnc
+                       ON lower(rnc.identifier) = lower(t.identifier)
 
                 -- Whatever is in flight for it, by channel once known and by identifier
                 -- before that. A resolve is keyed by the text; a fetch by the channel.

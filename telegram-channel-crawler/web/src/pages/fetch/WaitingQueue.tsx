@@ -7,6 +7,7 @@
 import { useState } from "react";
 import type { Crawler, WaitingTask } from "@/lib/api";
 import { crawl } from "@/lib/api";
+import { crawlerName } from "@/lib/crawlers";
 import {
   Banner, Button, Card, CardHeader, Loading, Pill, ProgressBar, ScrollArea, Select,
 } from "@/components";
@@ -188,7 +189,7 @@ function TaskCard({
               onChange={(e) => setMoveTo(e.target.value)}
               options={[
                 { value: "", label: "Any free crawler" },
-                ...eligible.map((c) => ({ value: String(c.account_id), label: c.name })),
+                ...eligible.map((c) => ({ value: String(c.account_id), label: crawlerName(c) })),
               ]}
             />
             <Button

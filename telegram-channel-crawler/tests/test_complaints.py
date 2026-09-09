@@ -329,3 +329,24 @@ def test_a_job_id_reaches_a_target_that_is_already_present():
     assert seeds.calls == [], "recording ids must not spend a resolve"
     assert [c for c in complaints.calls if c[0] == "add_target"][0][2]["job_id"] == "tg-2"
     assert results[0]["job_id"] == "tg-2"
+
+
+def test_a_target_our_parser_once_refused_IS_tried_again():
+    """A `rejected` verdict is only as good as the parser was on the day, and the parser
+    changes: a percent-encoded invite was refused as unreadable until it was taught to decode
+    one. Re-reading it costs a string operation and no API budget."""
+    complaints = Complaints(targets=[{"raw_text": "https://t.me/%2BpXWgfsKdWNQ5ZGRl",
+                                      "kind": None, "identifier": None, "channel_id": None,
+                                      "title": None, "last_crawled": None, "settled": None,
+                                      "task_status": None, "job_id": None,
+                                      "rejected_reason": "Could not parse it."}])
+    seeds = Seeds()
+    _case, results = intake.file_complaint(
+        ANALYST, "default", complaint_number=1,
+        channels=["https://t.me/%2BpXWgfsKdWNQ5ZGRl"], complaints=complaints, seeds=seeds)
+    assert seeds.calls, "a target that parses now must reach the queue"
+    assert results[0]["state"] == policy.QUEUED
+    # The stale reason has to go with it: left behind, every reader keeps calling the row
+    # rejected while the crawl is already working it.
+    written = [c for c in complaints.calls if c[0] == "add_target"][0][2]
+    assert written["kind"] == "PRIVATE_INVITE" and written.get("rejected_reason") is None

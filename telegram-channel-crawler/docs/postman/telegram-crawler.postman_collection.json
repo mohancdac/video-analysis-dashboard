@@ -3424,6 +3424,61 @@
           "response": []
         }
       ]
+    },
+    {
+      "name": "diagnostics",
+      "item": [
+        {
+          "name": "GET /api/diagnostics/streams",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/diagnostics/streams",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "diagnostics",
+                "streams"
+              ],
+              "query": []
+            },
+            "description": "What can be followed, and which question each pane answers."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/diagnostics/{stream}/log",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/diagnostics/{{stream}}/log",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "diagnostics",
+                "{{stream}}",
+                "log"
+              ],
+              "query": [
+                {
+                  "key": "offset",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "New output since `offset`. Omit it for the tail.\n\n`offset` is a string because the two kinds of log number themselves differently: a byte\nposition for a file, an opaque cursor for a journal unit. A client sends back what it was\ngiven and never reads it, so one panel follows either.\n\nThe four flags mean what they mean for a worker log: `rotated` (the file was replaced),\n`skipped` (more arrived than one poll may carry), `missing` (there is nothing to read --\nthe unit has never run, or journalctl is not available)."
+          },
+          "response": []
+        }
+      ]
     }
   ]
 }

@@ -130,3 +130,28 @@ deploy/cert/crawler-console.crt
 
 # The IDE workspace file. Per-machine paths and editor settings, not project code.
 /telegram-channel-crawler.code-workspace
+
+# --- Plans, notes and handouts: yours, not the repository's -------------------------------
+# The design records and reference material under docs/ are working notes. They are kept on
+# the machine and out of version control deliberately; the package READMEs and CLAUDE.md are
+# what a reader is meant to find.
+#
+# **Four files stay tracked, and they are not documentation.**
+#
+#   channel-name-gate.prompt.txt  is READ AT RUNTIME. `config.NAME_GATE_PROMPT_FILE` points
+#                                 at it and it is sent on every gate call, deliberately rather
+#                                 than kept as an LM Studio preset -- a preset is invisible
+#                                 state, and editing it would change what the crawl considers
+#                                 in scope with nothing recording that it happened. Untracked,
+#                                 a fresh clone cannot gate a name at all.
+#   postman/                      is generated from the live schema and read by
+#                                 tests/test_postman_collection.py, which fails without it.
+#   complaint-api.md              is the contract another team writes a client against, and
+#   telegram-integration.md       is the guide handed to the complaint-tracking tool's owner.
+#                                 A contract that lives on one laptop is a contract nobody
+#                                 else can check against.
+/docs/*
+!/docs/channel-name-gate.prompt.txt
+!/docs/postman/
+!/docs/complaint-api.md
+!/docs/telegram-integration.md

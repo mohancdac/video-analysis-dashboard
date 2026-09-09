@@ -2,7 +2,7 @@
 
 The dependency rule: inner layers know nothing about outer ones.
 
-    presentation   Streamlit views, CLI entry points
+    presentation   the HTTP API and the console bundle it serves, CLI entry points
     adapters       Postgres repositories, Telethon, HTTP
     application    use cases — one per thing the system does
     domain         entities, extraction, classification, policy (stdlib only)

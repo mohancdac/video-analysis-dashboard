@@ -841,6 +841,8 @@ def test_every_route_module_is_mounted():
 def test_the_route_table_is_the_size_it_was_last_agreed_to_be():
     """A count, deliberately needing an edit when the surface changes.
 
+    105 with the two diagnostics reads: which logs this machine keeps, and a tail of one.
+    Admin only, and reads -- nothing there starts, stops or retries anything;
     103 with the dead-letter re-send, which is the console's button on the complaints page;
     102 with complaint intake: filing one, the register, one complaint's status, and the
     report a complaint entitles its filer to. Three paths, four operations -- the register
@@ -863,7 +865,7 @@ def test_the_route_table_is_the_size_it_was_last_agreed_to_be():
     it makes a change to the published surface something somebody confirmed.
     """
     paths = _api_paths()
-    assert len(paths) == 103, sorted(paths)
+    assert len(paths) == 105, sorted(paths)
     for expected in ("/api/health", "/api/auth/login", "/api/auth/me", "/api/channels",
                      "/api/channels/{channel_id}/recheck", "/api/iocs/{kind}", "/api/search"):
         assert expected in paths, f"{expected} is gone from the route table"

@@ -14,6 +14,8 @@ import sys
 
 from psycopg2.extras import DictCursor, Json
 
+from crawler.adapters import request_context
+
 
 class AuditLog:
     """Appends to `registry.audit_log`. Wraps one connection; does not own it."""
@@ -31,6 +33,12 @@ class AuditLog:
         """
         analyst_id = getattr(actor, "analyst_id", None)
         username = getattr(actor, "username", None)
+        # Which HTTP call this row belongs to, when there was one. None for a worker, a script
+        # or a test, and that absence is itself informative: it says nobody asked through the
+        # API. Never overwritten if a caller already put one in `detail`.
+        rid = request_context.request_id()
+        if rid and isinstance(detail, dict) and "request_id" not in detail:
+            detail = {**detail, "request_id": rid}
         try:
             with self._conn.cursor() as cur:
                 cur.execute(

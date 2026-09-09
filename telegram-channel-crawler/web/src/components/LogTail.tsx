@@ -28,15 +28,24 @@ const MAX_LINES = 2000;
 /** How close to the bottom still counts as "following". Allows for a partial line. */
 const STICK_PX = 40;
 
-export function LogTail({ src, running }: {
+export function LogTail({ src, running, missingNote }: {
   /** Path to poll. It must answer `{lines, offset, rotated, skipped, missing}`. */
   src: string;
   running: boolean;
+  /**
+   * What "there is nothing to read" means for this source.
+   *
+   * A worker log and a systemd unit are absent for different reasons, and "this worker has
+   * never run" is a wrong sentence in front of a journal that simply has no entries yet.
+   */
+  missingNote?: string;
 }) {
   const [lines, setLines] = useState<string[]>([]);
   const [note, setNote] = useState("");
   const [failed, setFailed] = useState("");
-  const offset = useRef<number | undefined>(undefined);
+  // A byte position for a file, an opaque cursor for a journal unit. Held and echoed, never
+  // read: one panel follows either kind because it does not care which it has.
+  const offset = useRef<number | string | undefined>(undefined);
   const box = useRef<HTMLDivElement | null>(null);
   const following = useRef(true);
 
@@ -45,11 +54,15 @@ export function LogTail({ src, running }: {
       const batch: WorkerLog = await api.get<WorkerLog>(
         // Omitted, not sent empty: `offset=` is an empty string to FastAPI and fails int
         // parsing, so a client that always appends it gets a 422 on its very first poll.
-        offset.current === undefined ? src : `${src}?offset=${offset.current}`);
+        offset.current === undefined
+          ? src
+          // Encoded: a journal cursor carries `=` and `;`, which are query syntax unescaped.
+          : `${src}?offset=${encodeURIComponent(String(offset.current))}`);
       offset.current = batch.offset;
       setFailed("");
       if (batch.missing) {
-        setNote("This worker has never run on this machine, so there is no log for it.");
+        setNote(missingNote
+          ?? "This worker has never run on this machine, so there is no log for it.");
         return;
       }
       // Both are gaps in what the reader is seeing, and saying nothing would let the log look
@@ -64,7 +77,7 @@ export function LogTail({ src, running }: {
       // ordinary case, and a panel that gives up on the first failure has to be reopened by hand.
       setFailed(error instanceof Error ? error.message : "Could not read the log.");
     }
-  }, [src]);
+  }, [src, missingNote]);
 
   useEffect(() => {
     let timer: number | undefined;

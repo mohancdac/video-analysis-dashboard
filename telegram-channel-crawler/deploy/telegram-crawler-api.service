@@ -35,11 +35,19 @@ Environment=PYTHONPATH=/home/vedant/Desktop/gaming-analysis/gaming-app-analysis/
 # Telegram login holds a live Telethon client in a module global between `begin_login` and
 # `complete_login`, so a login started on one worker cannot be finished on another. Adding
 # `--workers` would break account sign-in and nothing else, which is the worst way to find out.
+#
+# --log-level info, not warning. At warning this unit logged 26 lines in a day and not one of
+# them was a request: uvicorn's access log is suppressed below info, so "what did this API do"
+# had no answer anywhere on the box. At info every request and every traceback reaches the
+# journal, which is what the Control Center's Terminal tab follows.
+#
+# Bodies are never logged at any level. They carry bearer tokens, login codes, 2FA passwords
+# and the evidence itself.
 ExecStart=/home/vedant/Desktop/gaming-analysis/gaming-app-analysis/telegram-channel-crawler/.venv/bin/uvicorn \
     crawler.presentation.api.app:app \
     --host 127.0.0.1 \
     --port 8601 \
-    --log-level warning
+    --log-level info
 
 Restart=always
 RestartSec=5

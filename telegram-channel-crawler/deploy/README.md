@@ -225,6 +225,37 @@ means skip, so an unreachable gate would otherwise look exactly like a crawl fin
 of interest -- the worker counts every give-up, prints it, and raises `NameGateUnavailable`
 past `NAME_GATE_UNDECIDED_LIMIT` instead of returning another False.
 
+## Following the logs from the console
+
+The Control Center has a **Terminal** tab, admin only (`view_diagnostics`). It follows four
+logs this box already keeps, live:
+
+| Pane | Source | The question it answers |
+|---|---|---|
+| API traffic | `/var/log/nginx/access.log` | who called what, and what came back |
+| API faults | `journalctl -u telegram-crawler-api` | what broke, with the traceback |
+| Result delivery | `journalctl -u complaint-dispatch` | did a finished channel reach the tracking tool |
+| Console | `journalctl -u telegram-crawler-ui` | what Streamlit raised; the browser shows none of it |
+
+**Nothing there is a log the console writes.** Every pane reads what nginx or systemd already
+keeps, so there is no second rotation policy to get wrong and nothing new on disk.
+
+**No request or response bodies, at any level.** They carry bearer tokens, session cookies,
+login codes, 2FA passwords and the evidence itself. What is recorded is metadata: address,
+method, path, status, bytes, and whatever the process said.
+
+Two things make it work, and both are easy to undo by accident:
+
+- `--log-level info` on `telegram-crawler-api`. At `warning` uvicorn suppresses its access log,
+  and the unit journal held 26 lines a day with not one request among them.
+- The service account is in the **`adm`** group, which is what makes nginx's log readable. If
+  that changes, add the group back -- never a sudo rule for a log reader.
+
+Every response now carries **`X-Request-Id`**, and an audit row written while serving a request
+carries the same id in its `detail`. A caller's own id is honoured when it sends one, so a
+sister project's id and ours can name the same exchange. That is what ties a line in the nginx
+log to a traceback in the journal to a row in the audit log.
+
 ## Where to look when something is wrong
 
 Work outward from the browser. Each layer has its own log and they say different things.

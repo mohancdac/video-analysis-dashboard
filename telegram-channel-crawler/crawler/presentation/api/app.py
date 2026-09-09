@@ -18,6 +18,7 @@ that grows an endpoint per feature stops being readable at about the size of a p
     routes/case.py       one channel's websites, promotions, cluster and stored images
     routes/control.py    what the crawl is doing, the queue, the tunables, the OCR desktops
     routes/complaints.py complaints filed from outside, and the reports they entitle
+    routes/diagnostics.py this machine's own logs -- nginx, the journal -- admin only
     routes/research.py   the labelling study's gold set -- temporary, and self-contained
 
     spa.py               the built React console, served at / from this same process
@@ -50,9 +51,12 @@ Bind to loopback and proxy under /api/, so it inherits the TLS the console alrea
 terminates. Bearer tokens cross the wire on every call.
 """
 
+import uuid
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from crawler.adapters import request_context
 from crawler.domain.policy.permissions import NotAuthorized
 from crawler.presentation.api import spa
 from crawler.presentation.api.routes import (
@@ -64,6 +68,7 @@ from crawler.presentation.api.routes import (
     control,
     corpus,
     crawlers,
+    diagnostics,
     meta,
     overview,
     operations,
@@ -98,6 +103,35 @@ app.include_router(crawlers.router)
 app.include_router(overview.router)
 app.include_router(case.router)
 app.include_router(control.router)
+app.include_router(diagnostics.router)
+
+
+@app.middleware("http")
+async def name_the_request(request: Request, call_next):
+    """Give every request an id, and hand it back in `X-Request-Id`.
+
+    **The one thing three logs cannot be tied together without.** nginx records the line, the
+    journal records the traceback, `registry.audit_log` records what was written -- and until
+    now nothing said those three were the same call. The id is echoed on the response so the
+    caller can quote it, and read by the audit log from a ContextVar so no use case has to
+    thread it through its signature.
+
+    A caller's own `X-Request-Id` is honoured when it sends one, which is what lets the
+    complaint-tracking tool's id and ours name the same exchange. It is bounded and stripped of
+    anything but plain text first: it lands in a log line and a header, and a caller must not be
+    able to write a newline into either.
+    """
+    given = (request.headers.get("x-request-id") or "")[:64]
+    clean = "".join(c for c in given if c.isalnum() or c in "-_") or uuid.uuid4().hex[:12]
+    token = request_context.set_request_id(clean)
+    try:
+        response = await call_next(request)
+    finally:
+        # Reset, or a background task started by this request inherits its id and an audit row
+        # written later is filed under a call that has already finished.
+        request_context.reset(token)
+    response.headers["X-Request-Id"] = clean
+    return response
 app.include_router(complaints.router)
 # The labelling study. Contained deliberately: it reads `public` and writes only
 # `research`, and removing this line plus `routes/research.py` removes it whole.

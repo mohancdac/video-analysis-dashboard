@@ -14,6 +14,7 @@ import { useToasts } from "@/lib/useToasts";
 import { OcrTab } from "./control/OcrTab";
 import { OverviewTab } from "./control/OverviewTab";
 import { QueueTab } from "./control/QueueTab";
+import { TerminalTab } from "./control/TerminalTab";
 import { TuningTab } from "./control/TuningTab";
 import { WorkersTab } from "./control/WorkersTab";
 
@@ -23,6 +24,9 @@ const TABS: Tab[] = [
   { key: "queue", label: "Queue" },
   { key: "ocr", label: "OCR" },
   { key: "tuning", label: "Tuning" },
+  // Last, and admin only behind `view_diagnostics`. It is where somebody goes when something
+  // has already gone wrong, not part of the daily round.
+  { key: "terminal", label: "Terminal" },
 ];
 
 export function ControlCenter() {
@@ -85,6 +89,7 @@ export function ControlCenter() {
             )}
             {tab === "ocr" && <OcrTab onNotify={push} />}
             {tab === "tuning" && <TuningTab onNotify={push} />}
+            {tab === "terminal" && <TerminalTab />}
           </ErrorBoundary>
         </Tabs>
       )}

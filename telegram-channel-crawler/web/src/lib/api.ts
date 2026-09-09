@@ -1089,7 +1089,8 @@ export const reference = {
 export interface WorkerLog {
   session: string;
   lines: string[];
-  offset: number;
+  /** A byte offset for a file, an opaque cursor for a journal unit. Echoed back, never read. */
+  offset: number | string;
   size: number;
   /** The worker restarted and this is a new file: what came before is gone. */
   rotated: boolean;
@@ -1308,4 +1309,23 @@ export const complaints = {
   resend: (complaintNumber: number, channel: string) =>
     api.post<{ queued: boolean; attempts: number | null }>(
       `/api/complaints/${complaintNumber}/resend`, { channel }),
+};
+
+
+// ------------------------------------------------------------------------- diagnostics
+
+/** One log this machine keeps, and the question it answers. Admin only. */
+export interface DiagnosticStream {
+  stream: string;
+  label: string;
+  asks: string;
+  note: string;
+  source: string;
+}
+
+export const diagnostics = {
+  streams: () => api.get<{ streams: DiagnosticStream[] }>("/api/diagnostics/streams"),
+  // The tail itself is not fetched here. `LogTail` owns the offset and builds the URL where
+  // it is used, exactly as the worker panels do -- the browser issues that request, not this
+  // client, and a path hidden behind a helper here is one nothing can see is still reached.
 };

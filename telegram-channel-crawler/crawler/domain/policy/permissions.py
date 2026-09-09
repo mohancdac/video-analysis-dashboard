@@ -97,6 +97,7 @@ class Action(str, Enum):
     COMPLAINT_READ = "complaint_read"        # read one, and report on the channels it names
     VIEW_COMPLAINTS = "view_complaints"      # the console's work queue
     COMPLAINT_RESEND = "complaint_resend"    # send a dead-lettered result to their tool again
+    VIEW_DIAGNOSTICS = "view_diagnostics"    # the machine's own logs: requests, faults, units
 
     # -- the labelling study ---------------------------------------------------------
     # Reading channels and writing a judgement to `research.channel_labels`, which nothing

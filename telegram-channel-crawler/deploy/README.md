@@ -27,7 +27,7 @@ Find the current address on the box:
 
 ```bash
 ip -4 -o addr show scope global | awk '{print $4}'      # e.g. 10.244.1.96/23
-curl -sk -o /dev/null -w '%{http_code}\n' https://$(hostname -I | awk '{print $1}')/_stcore/health
+curl -sk -o /dev/null -w '%{http_code}\n' https://$(hostname -I | awk '{print $1}')/api/health
 ```
 
 **The durable fix is a DHCP reservation or a static address**, from whoever runs the network.
@@ -53,72 +53,36 @@ Every analyst sees a new fingerprint after that, and anyone who installed the ol
 has to install the new one — so do it once, deliberately, not as routine maintenance. The
 fingerprint below belongs to the **old** certificate and must be re-read after any reissue.
 
-## The console on the LAN is now React, not Streamlit
+## The console is React, served by the API process
 
-Since 2026-09-03 nginx proxies the LAN to **one uvicorn on 127.0.0.1:8601**, which serves both
-the built React console at `/` and the API under `/api/`. Streamlit is **still running on
-127.0.0.1:8501** and is reachable from this host only — it was taken off the network by
-deleting a proxy block, not by being stopped.
+nginx proxies the LAN to **one uvicorn on 127.0.0.1:8601**, which serves both the built React
+console at `/` and the API under `/api/`. One origin for both, which is what lets the session
+cookie stay `SameSite=Strict`.
 
-That distinction is the whole point of doing it in this order. Falling back is putting the
-block back and reloading nginx; nothing has to be reinstalled, no process has to be started,
-and no data moves.
+**Streamlit was the previous console and was deleted on 2026-09-09.** It had been off the LAN
+since 2026-09-03 -- taken off by removing a proxy block rather than by being stopped, so that
+the rollback was a config change. That rollback was kept for six days, was never needed, and
+the code went with it: `crawler/presentation/streamlit/`, `app.py`, the
+`telegram-crawler-ui` unit and 9,339 lines of views.
 
-### Cutting over
+If the React console is ever missing something, the way back is the git history, not a
+running process. Nothing on this box serves 8501 any more.
 
-```bash
-cd /home/vedant/Desktop/gaming-analysis/gaming-app-analysis/telegram-channel-crawler
-
-# 1. The console+API as a service. It was a hand-started uvicorn until now, which meant a
-#    reboot left the LAN with no console at all.
-sudo cp deploy/telegram-crawler-api.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now telegram-crawler-api
-systemctl is-active telegram-crawler-api        # expect: active
-
-# 2. nginx sends / and /api/ to it.
-sudo cp deploy/nginx-crawler-console.conf /etc/nginx/sites-available/crawler-console
-sudo nginx -t                                    # MUST pass before the reload
-sudo systemctl reload nginx
-```
-
-Kill the hand-started uvicorn first if one is running, or the service will fail to bind:
+### Rebuilding the console after a change
 
 ```bash
-ss -ltnp | grep 8601                             # find it
-kill <pid>
+cd web && npm run build          # writes web/dist, which the API serves
+sudo systemctl restart telegram-crawler-api
 ```
 
-### Checking it, from another machine
-
-```bash
-curl -k https://10.244.0.203/api/health          # {"ok":true,...}
-curl -k -o /dev/null -w '%{http_code}\n' https://10.244.0.203/          # 200
-curl -k -o /dev/null -w '%{http_code}\n' https://10.244.0.203/dashboard # 200, the SPA route
-```
-
-The third one matters most. React routes on the client, so `/dashboard` has to return the
-same HTML shell as `/` — if it 404s, the catch-all is not reaching uvicorn and every link
-an analyst pastes to a colleague will break while the home page looks fine.
-
-### Rolling back
-
-```bash
-sudo nano /etc/nginx/sites-available/crawler-console   # point location / at 127.0.0.1:8501,
-                                                       # and restore the Upgrade headers
-sudo nginx -t && sudo systemctl reload nginx
-```
-
-Streamlit needs the `Upgrade` and `Connection: upgrade` headers or it loads once and then sits
-on "Connecting…" forever, which reads as the app being broken rather than as a proxy problem.
-The removed block is in this file's git history.
-
-**Do not delete `crawler/presentation/streamlit/` while it is the rollback.**
+The API reads `web/dist` from disk on each request, so a rebuild alone is usually enough; the
+restart is for changes to Python.
 
 ## What runs, where, and what starts itself
 
-Four processes serve this system. Two are systemd services; the other two were hand-started
-in a terminal and **do not survive a reboot** until the units below are installed.
+Three processes serve this system, plus the timer that pushes complaint results. Two of the
+three are systemd services; the API was hand-started in a terminal for a while and **does not
+survive a reboot** until its unit is installed.
 
 | Port | What | Unit | Autostarts today |
 |---|---|---|---|
@@ -126,7 +90,6 @@ in a terminal and **do not survive a reboot** until the units below are installe
 | 5432 | PostgreSQL | `postgresql` | yes |
 | 8601 | **the console + API** (React bundle at `/`, endpoints at `/api/`) | `telegram-crawler-api` | **no — install it** |
 | 8600 | the OCR pull API, where desktops claim work | `telegram-crawler-ocr-api` | **no — install it** |
-| 8501 | Streamlit, the old console | `telegram-crawler-ui` | yes (off the LAN, see above) |
 
 Crawl workers are **not** services. They are tracked by pidfile in `run/` and started from the
 Control Center, deliberately: a worker is a job somebody starts, not a daemon, and systemd
@@ -135,10 +98,10 @@ restarting one mid-flood-wait would be worse than leaving it stopped.
 ### Check what is up, in one command
 
 ```bash
-for u in nginx postgresql telegram-crawler-api telegram-crawler-ocr-api telegram-crawler-ui; do
+for u in nginx postgresql telegram-crawler-api telegram-crawler-ocr-api complaint-dispatch; do
   printf '%-28s %s / %s\n' "$u" "$(systemctl is-active $u)" "$(systemctl is-enabled $u)"
 done
-ss -ltnp | grep -E ':(80|443|8501|8600|8601) '
+ss -ltnp | grep -E ':(80|443|8600|8601) '
 ```
 
 `active / enabled` is the pair that matters. **`active` means it is running now; `enabled`
@@ -227,7 +190,7 @@ past `NAME_GATE_UNDECIDED_LIMIT` instead of returning another False.
 
 ## Following the logs from the console
 
-The Control Center has a **Terminal** tab, admin only (`view_diagnostics`). It follows four
+The Control Center has a **Terminal** tab, admin only (`view_diagnostics`). It follows three
 logs this box already keeps, live:
 
 | Pane | Source | The question it answers |
@@ -235,7 +198,6 @@ logs this box already keeps, live:
 | API traffic | `/var/log/nginx/access.log` | who called what, and what came back |
 | API faults | `journalctl -u telegram-crawler-api` | what broke, with the traceback |
 | Result delivery | `journalctl -u complaint-dispatch` | did a finished channel reach the tracking tool |
-| Console | `journalctl -u telegram-crawler-ui` | what Streamlit raised; the browser shows none of it |
 
 **Nothing there is a log the console writes.** Every pane reads what nginx or systemd already
 keeps, so there is no second rotation policy to get wrong and nothing new on disk.
@@ -288,7 +250,6 @@ time, and it is where this section starts for a reason.
 | Home page fine, `/dashboard` 404s | nginx catch-all not reaching uvicorn | the `location /` block |
 | Every `/api/` call 404s but the page loads | a trailing slash on `proxy_pass` stripped the prefix | `location /api/`, see the comment in the conf |
 | Console loads, sign-in fails silently | Postgres down, or the registry schema is unreachable | `journalctl -u telegram-crawler-api` |
-| "Connecting…" forever | you rolled back to Streamlit and dropped the `Upgrade` headers | the proxy block |
 | Certificate warning | expected — the certificate is self-signed | nothing to fix |
 | Worker says `running: True` but nothing happens | it has hung; the claim is still held | Control Center → Executing now → **Last update** |
 
@@ -351,17 +312,11 @@ account every time rather than trusting what the session recorded at sign-in.
 ## 1. Install the service
 
 ```bash
-sudo cp deploy/telegram-crawler-ui.service /etc/systemd/system/
+sudo cp deploy/telegram-crawler-api.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now telegram-crawler-ui
-systemctl status telegram-crawler-ui --no-pager
-```
-
-Errors go to the journal, never to the browser (`--client.showErrorDetails none`), so this is
-where you look when an analyst reports something odd:
-
-```bash
-journalctl -u telegram-crawler-ui -f
+sudo systemctl enable --now telegram-crawler-api
+systemctl status telegram-crawler-api --no-pager
+journalctl -u telegram-crawler-api -f
 ```
 
 ## 2. Open the port to the LAN only
@@ -384,26 +339,22 @@ connections from anywhere the box is routable from, which on a network with a VP
 uplink is more than you meant. Postgres needs **no** rule — the app talks to it over
 localhost; only browsers come from the network.
 
-> **Ignore the "External URL" Streamlit prints on startup.** It reports
-> `http://210.212.200.62:8501` — a public address. That address is *not* bound to this
-> machine (the only local address is `<box>/23`); Streamlit looks up the NAT gateway's
-> public IP and prints it regardless of whether anything forwards to you. So the console is
-> not currently internet-facing. It is one port-forward away from being so, though, and with
-> passwords in clear text — which is the second reason the ufw rule names the subnet
-> explicitly rather than opening the port to all comers.
+> **The console is not internet-facing today, and is one port-forward away from being so.**
+> The only address bound to this machine is on the local subnet; a public address seen anywhere
+> in tooling output is the NAT gateway's, not this box's. That is the second reason the ufw
+> rule names the subnet explicitly rather than opening the port to all comers -- passwords
+> cross this link, and the certificate is self-signed.
 
 ## 3. Check it from another machine
 
 From a colleague's laptop, not from the server:
 
 ```bash
-curl -sk -o /dev/null -w '%{http_code}\n' https://<box>/_stcore/health   # 200
+curl -sk -o /dev/null -w '%{http_code}\n' https://<box>/api/health   # 200
 ```
 
-Then open `https://<box>` and sign in. If the page loads but stays "Connecting…", the
-HTTPS port is open and the websocket is not. Check `proxy_set_header Upgrade` / `Connection`
-in the nginx config, and confirm HTTP/2 is still off — see the comment on the `listen`
-directive, which is the non-obvious cause.
+Then open `https://<box>` and sign in. A blank page with a 200 is the SPA loading and the API
+refusing: open the browser console, and check `journalctl -u telegram-crawler-api`.
 
 ## 4. Give people accounts
 
@@ -421,7 +372,7 @@ account.
 Already deployed; this is the map, not a to-do list.
 
 ```
-browser --HTTPS/443--> nginx --HTTP--> 127.0.0.1:8501 (Streamlit)
+browser --HTTPS/443--> nginx --HTTP--> 127.0.0.1:8601 (console + API, one uvicorn)
         --HTTP/80----> 301 redirect to HTTPS
 ```
 
@@ -430,16 +381,16 @@ browser --HTTPS/443--> nginx --HTTP--> 127.0.0.1:8501 (Streamlit)
 | nginx site | `/etc/nginx/sites-available/crawler-console`, from `deploy/nginx-crawler-console.conf` |
 | certificate | `/etc/ssl/certs/crawler-console.crt` (public copy in `deploy/cert/`) |
 | private key | `/etc/ssl/private/crawler-console.key`, root-only, **never** in the repository |
-| Streamlit | `127.0.0.1:8501` — loopback only, so TLS cannot be bypassed by hitting the port directly |
+| the app | `127.0.0.1:8601` — loopback only, so TLS cannot be bypassed by hitting the port directly |
 
-Streamlit *can* terminate TLS itself with `server.sslCertFile`, and its own configuration text
-says not to: *"DO NOT USE THIS OPTION IN A PRODUCTION ENVIRONMENT. It has not gone through
-security audits or performance tests. For a production environment, we recommend performing
-SSL termination through a load balancer or reverse proxy."* Hence nginx.
+uvicorn can terminate TLS itself. It is not asked to: a certificate and a private key in the
+application process is a key one traceback away from a log, and the reverse proxy is where a
+key belongs. The previous console (Streamlit) said the same thing in its own configuration
+text, and that reasoning outlived it.
 
-Verified after deployment: `https://…/` 200, `https://…/reverse-lookup` 200, websocket
-handshake 101 over HTTP/1.1, `http://…/` 301 to HTTPS, TLS 1.3 / `TLS_AES_256_GCM_SHA384`, and
-`http://<box>:8501` refusing connections.
+Verified after deployment: `https://…/` 200, `https://…/api/health` 200, `http://…/` 301 to
+HTTPS, and TLS 1.3 / `TLS_AES_256_GCM_SHA384`. The websocket line that used to be checked here
+went with Streamlit: the React console opens none.
 
 **To swap in a CDAC-issued certificate**, replace those two files and reload — nothing else
 changes:
@@ -493,8 +444,9 @@ One Python process serves every analyst, so:
   change", not 500 MB per person.
 - **Postgres is nowhere near its limit.** Connections are opened and closed per query
   (`db_pg.get_db`), `max_connections` is 100 and about 6 are in use at rest.
-- **Each analyst has their own selected run and their own sign-in.** That is what
-  `presentation/streamlit/context.py` exists for; it is per-session state, not module globals.
+- **Each analyst has their own sign-in, and the server holds no per-analyst state.** The
+  console is a browser application talking to one API; a session is a signed cookie, so two
+  analysts cannot see each other's selections the way one process serving both once could.
 - **Crawl tuning is not per-analyst.** The 11 values in the Control Center are process-wide
   and only take effect for *newly started* workers — see *Known gaps* in `CLAUDE.md`. An admin
   retuning mid-shift does not change what the running workers are doing.
@@ -507,7 +459,7 @@ and a dashboard restart should not abandon a crawl mid-channel. The corollary is
 `systemctl stop` does **not** stop crawling; use **Stop all** in the Control Center for that.
 
 ```bash
-sudo systemctl restart telegram-crawler-ui   # safe with crawls running
+sudo systemctl restart telegram-crawler-api  # safe with crawls running: KillMode=process
 ```
 
 ---

@@ -1263,17 +1263,10 @@ def test_the_report_serves_every_container_from_one_html_string():
     assert hasattr(report_routes._HtmlRenderer, "MIME")
 
 
-def test_the_csv_the_api_serves_is_the_one_the_console_serves():
-    """One definition of the fourteen columns, now in the application layer.
-
-    The Streamlit module is a re-export so its call sites read unchanged; if these two ever
-    stop being the same object, two exports that look comparable have stopped being so.
-    """
-    from crawler.application import exports as application_exports
-    from crawler.presentation.streamlit import exports as console_exports
-
-    assert console_exports.CHANNEL_COLUMNS is application_exports.CHANNEL_COLUMNS
-    assert console_exports.channels_csv is application_exports.channels_csv
+# `test_the_csv_the_api_serves_is_the_one_the_console_serves` was here. It pinned that the
+# Streamlit module and the application module were the same object, which was the whole point
+# while two consoles served the same file. Streamlit is retired, so there is one definition and
+# nothing left for it to compare -- `tests/test_channel_export.py` pins the columns themselves.
 
 
 # ------------------------------------------------------------------- Stage D: progress

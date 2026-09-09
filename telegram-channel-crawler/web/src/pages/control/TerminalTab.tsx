@@ -1,9 +1,9 @@
 /**
  * The machine's own logs, followed live. Admin only.
  *
- * Four panes because these are four different questions, and a single merged stream answers
- * none of them well: who called what, what broke, whether results reached the tracking tool,
- * and what the old console said. The API decides which streams exist and what each is for
+ * Three panes because these are three different questions, and a single merged stream answers
+ * none of them well: who called what, what broke, and whether results reached the tracking
+ * tool. The API decides which streams exist and what each is for
  * (`adapters/diagnostics.STREAMS`); this page draws whatever it is told, so a stream added
  * there appears here with its caption and needs nothing changed on this screen.
  *

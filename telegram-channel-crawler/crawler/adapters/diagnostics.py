@@ -59,13 +59,6 @@ STREAMS = {
         "unit": "complaint-dispatch",
         "note": "One line per pass of the dispatch timer, every minute.",
     },
-    "console": {
-        "label": "Console (Streamlit)",
-        "asks": "what the old console is doing, and what it raised",
-        "kind": "journal",
-        "unit": "telegram-crawler-ui",
-        "note": "Where a Streamlit traceback lands. The browser shows none of them.",
-    },
 }
 
 

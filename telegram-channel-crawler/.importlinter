@@ -91,7 +91,7 @@ forbidden_modules =
 #
 # `extractors`, `ui_common` and `link_check` were on this list and have been removed: they
 # are no longer flat legacy modules to be kept out of the core, they are now
-# crawler.domain.extraction.extractors, crawler.presentation.streamlit.evidence and
+# crawler.domain.extraction.extractors, crawler.application.channel_case and
 # crawler.adapters.link_check — part of the core. The contracts above cover them from here.
 
 
@@ -118,35 +118,42 @@ forbidden_modules =
 # the two most tempting things to reach for and the two heaviest to install.
 
 
-# ---------------------------------------------------------------- the view ratchet
-[importlinter:contract:views-hold-no-data-access]
-name = A view reads through a query service, never the database
+# ---------------------------------------------------------------- the handler ratchet
+[importlinter:contract:handlers-hold-no-data-access]
+name = A handler reads through a query service, never the database
 type = forbidden
 source_modules =
-    crawler.presentation.streamlit.views
+    crawler.presentation.api.routes
 forbidden_modules =
     db_pg
     psycopg2
     crawler.adapters.persistence
 allow_indirect_imports = True
-# The narrower half of the layers contract above. Presentation as a whole may reach
-# adapters -- `deps.py` is the composition root and must -- but a *view* may not. A query
-# written inside a page is a query no other caller can ever have: not an API endpoint,
-# not a script, not the front end that replaces this one. It also cannot be tested
-# without a database, which is why 61 of them have no test at all.
+ignore_imports =
+    crawler.presentation.api.routes.corpus -> crawler.adapters.persistence.postgres.ioc_rollup
+    crawler.presentation.api.routes.reports -> crawler.adapters.persistence.postgres.ioc_rollup
+# The two forgiven imports are the same one twice: `KINDS`, to answer 404 for an identifier
+# kind that does not exist. It is a **vocabulary constant, not a query** -- and it is derived
+# from `_KIND_SOURCES`, the table of SQL that implements each kind, so a copy in the domain
+# would be a second list that goes stale the day a kind is added. Naming it here is cheaper
+# than the drift, and it is two lines somebody has to delete on purpose.
 #
-# **Written as a ratchet, and the ratchet has run out.** It started with ten forgiven
-# imports across three views -- 61 raw queries between them -- listed in an
-# `ignore_imports` worklist so the contract stayed GREEN while the debt was visible and a
-# *new* violation still broke the build. All three views are done, so the worklist is
-# gone and this is now a plain rule: no view opens a cursor.
+# The narrower half of the layers contract above. Presentation as a whole may reach adapters
+# -- `deps.py` is the composition root and must -- but a *handler* may not. A query written
+# inside a handler is a query no other caller can ever have: not a second endpoint, not a
+# script, not a worker. It also cannot be tested without a database.
 #
-# `deps.py`, `login.py`, `api/ocr_api.py` and `cli/bootstrap_admin.py` are deliberately
-# outside the source module: each is an entry point that assembles repositories, which is
-# the job this contract pushes work towards rather than away from.
+# **This contract was written for the Streamlit views** and ran as a ratchet: ten forgiven
+# imports across three views, 61 raw queries between them, worked down to zero. Those views
+# are gone, and the rule they were pointed at is not -- so it now guards the handlers, which
+# are the presentation layer this project kept. It was GREEN against them on the day it moved,
+# which is why it moved as a plain rule rather than as a new worklist.
 #
-# `allow_indirect_imports` is the design, not a relaxation. Without it every view that
-# imports `deps` is reported, because `deps` imports fourteen repositories -- so the
-# correct path and the wrong one produce identical failures and the report is unreadable.
-# Direct only: a view may not name a repository, `db_pg` or `psycopg2` itself. Reaching
-# one through the composition root is the architecture.
+# `deps.py`, `api/ocr_api.py` and `cli/bootstrap_admin.py` are deliberately outside the source
+# module: each is an entry point that assembles repositories, which is the job this contract
+# pushes work towards rather than away from.
+#
+# `allow_indirect_imports` is the design, not a relaxation. Without it every handler that
+# imports `deps` is reported, because `deps` imports every repository -- so the correct path
+# and the wrong one produce identical failures and the report is unreadable. Direct only: a
+# handler may not name a repository, `db_pg` or `psycopg2` itself.

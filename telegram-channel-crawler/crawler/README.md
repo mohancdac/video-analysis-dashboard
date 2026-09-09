@@ -69,7 +69,7 @@ budget, is a guarded operation.
    connection.
 4. Write the result to the audit log. Write the refusals also. For anything that replaces a
    value, record the old value together with the new one.
-5. Connect the use case to a view through `presentation/streamlit/deps.py`. Catch
+5. Connect the use case to a handler through `presentation/api/deps.py`. Catch
    `NotAuthorized` and show it as a message.
 6. Test that the refusal **does not reach the repository**. A check that happens after the
    delete is decoration. Each guard test asserts `calls == []`.

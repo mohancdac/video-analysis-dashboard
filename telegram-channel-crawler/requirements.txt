@@ -1,6 +1,5 @@
 telethon>=1.44,<2
 networkx>=3.2
-streamlit>=1.60          # st.navigation / st.Page — role-based page lists need these
 pyvis>=0.3.2
 psycopg2-binary>=2.9     # was missing: db_pg imports psycopg2
 python-dotenv>=1.0       # was missing: config imports dotenv

@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-from crawler.presentation.streamlit import exports
+from crawler.application import exports
 
 #: The fourteen that predate the effective-risk change. Every one keeps its index.
 LEGACY_COLUMNS = [
@@ -242,14 +242,14 @@ def _original_dashboard_csv(channel_dict):
         "linked_domains", "evidence_message_count", "status", "niche_match", "language",
         "description"
     ])
-    from crawler.presentation.streamlit import evidence
+    from crawler.application import channel_case
     for channel_id, channel in channel_dict.items():
         writer.writerow([
             channel_id, channel.get("username", ""), channel.get("tme_link", ""),
             channel.get("title", ""),
             channel.get("member_count", 0),
             channel.get("risk_score", 0), channel.get("classifier_result", ""),
-            " | ".join(evidence.reason_text(r)
+            " | ".join(channel_case.reason_text(r)
                        for r in (channel.get("classifier_reasons") or [])),
             ", ".join(channel.get("linked_domains", [])),
             channel.get("evidence_count", 0), channel.get("status", ""),

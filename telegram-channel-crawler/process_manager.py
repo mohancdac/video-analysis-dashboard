@@ -356,7 +356,7 @@ def start_oneshot_worker(session_name, run, task_id, phone=None):
 
     Callers must check `get_worker_status(session)["running"]` first and simply wait: a running
     worker claims a FETCH_HISTORY within seconds, because FETCH_HISTORY outranks everything
-    else at the same origin. `presentation/streamlit/launcher._start_worker` does that.
+    else at the same origin. The API's worker-start handler does that.
     """
     _ensure_run_dir()
     run = run or "default"

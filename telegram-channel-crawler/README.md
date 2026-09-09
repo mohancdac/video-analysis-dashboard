@@ -46,11 +46,12 @@ each command.
 
 ```bash
 # The console, for development
-.venv/bin/streamlit run app.py
+cd web && npm run dev            # the console, against the API below
 
-# The console, as it is installed on the host. See deploy/README.md.
-sudo systemctl restart telegram-crawler-ui
-journalctl -u telegram-crawler-ui -f        # the tracebacks go here, not to the browser
+# The console and API, as installed on the host. See deploy/README.md.
+cd web && npm run build                     # writes web/dist, which the API serves at /
+sudo systemctl restart telegram-crawler-api
+journalctl -u telegram-crawler-api -f       # the tracebacks go here, not to the browser
 
 # A crawl worker
 .venv/bin/python worker.py --session <name> --run default
@@ -69,10 +70,10 @@ journalctl -u telegram-crawler-ui -f        # the tracebacks go here, not to the
 To install the development tools, use `pip install -r requirements-dev.txt`. This gives you
 `pytest`, `import-linter` and `pyflakes`.
 
-> **CAUTION: Streamlit keeps the imported modules in a cache.** If you add a view, or if you
-> change `nav.py`, you must restart the process. A rerun is not sufficient. The workers also
-> read their configuration one time, at start. Restart a worker after a change to the code or
-> to a tunable value.
+> **CAUTION: the workers read their configuration one time, at start.** Restart a worker after
+> a change to the code or to a tunable value, or it goes on running the old one. The same is
+> true of the API for Python changes; the console is a static bundle, so a `npm run build` is
+> enough for a change under `web/`.
 
 ---
 
@@ -81,7 +82,7 @@ To install the development tools, use `pip install -r requirements-dev.txt`. Thi
 The code has four layers. **An inner layer knows nothing about an outer layer.**
 
 ```
-presentation   The Streamlit views, the OCR pull API, the CLI entry points
+presentation   The HTTP API and the React console it serves, the OCR pull API, the CLI
 adapters       The Postgres repositories, Telethon, the media store, the PDF renderer
 application    The use cases. There is one module for each thing the system does.
 domain         The entities, the extraction, the classification, the policy   (stdlib only)
@@ -110,7 +111,7 @@ If a contract fails, the layers are wrong. The contract is not wrong.
 | [`crawler/domain/`](crawler/domain/) | The rules and the values. No database, no Telegram. |
 | [`crawler/application/`](crawler/application/) | The use cases. Each guarded operation is here. |
 | [`crawler/adapters/`](crawler/adapters/) | Postgres, Telethon, the disk, the renderers. |
-| [`crawler/presentation/`](crawler/presentation/) | The Streamlit pages, the OCR API, the CLI. |
+| [`crawler/presentation/`](crawler/presentation/) | The HTTP API, the OCR API, the CLI. The console itself is in [`web/`](web/). |
 | [`tests/`](tests/) | 1351 tests. Most of them need no database. |
 | [`scripts/`](scripts/) | The backfills. Each one has a `--dry-run` option. |
 | [`deploy/`](deploy/) | The systemd units, nginx, and the certificate. |
@@ -272,7 +273,7 @@ These files are before the layered package. They still do real work.
 nothing runs them; see that directory's README before running any of them.
 
 
-`ui_common.py` moved into `crawler/presentation/streamlit/evidence.py`, `link_check.py` into
+`ui_common.py` moved into `crawler/application/channel_case.py`, `link_check.py` into
 `crawler/adapters/link_check.py`, and `detect_backups.py` into `scripts/` — each is now
 where its layer or its "run by hand" nature says it belongs, with no callers left pointing
 at the old root-level path.
@@ -343,12 +344,10 @@ assumption without independent evidence.
   has never had a task created, so a sweep is a decision about the queue, not about the code.
 - **The OCR system is built, but it gets little work.** The pull API, the queue and the
   desktop client exist. Only six channels have images and no text.
-- **Streamlit is not a hardened web application.** Authentication and roles exist. They are
+- **This is not a hardened web application.** Authentication and roles exist. They are
   not a security boundary against a hostile network. The console is on the LAN, behind nginx,
-  which terminates TLS. Streamlit listens on `127.0.0.1:8501` only. The certificate is
-  self-signed.
-- **HTTP/2 must stay off in the nginx configuration.** WebSockets cannot use the HTTP
-  `Upgrade` mechanism with h2, and Streamlit uses WebSockets after the first paint.
+  which terminates TLS. The console and API listen on `127.0.0.1:8601` only. The certificate
+  is self-signed.
 
 ---
 

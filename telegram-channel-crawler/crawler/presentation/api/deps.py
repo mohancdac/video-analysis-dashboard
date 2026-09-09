@@ -382,9 +382,18 @@ def settings_store():
     They are process-wide rather than per-analyst, and `config.py` re-reads them at import, so
     a save affects **newly started** workers and not the ones already running.
     """
+    # `config` rather than a path constant of the API's own: config.py is what READS this
+    # file at import, and a worker started from here inherits that reading. Two spellings of
+    # where the overrides live is how the console saves to one file and the crawl reads
+    # another, with both looking correct.
+    import pathlib
+
+    import config
     from crawler.adapters.settings import RuntimeOverrides
-    from crawler.presentation.streamlit.paths import RUNTIME_OVERRIDES_FILE
-    return RuntimeOverrides(RUNTIME_OVERRIDES_FILE)
+    # `Path`, because `config` stores it as a string and `RuntimeOverrides` calls `.exists()`
+    # on what it is given. The old constant here was already a Path, so the conversion is the
+    # difference between the two spellings and not a new decision.
+    return RuntimeOverrides(pathlib.Path(config.RUNTIME_OVERRIDES_FILE))
 
 
 def reclassifier():

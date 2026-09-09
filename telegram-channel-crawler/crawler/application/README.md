@@ -62,7 +62,7 @@ Four properties are necessary:
    permission must get "not permitted". The caller must not get a parse error, because that
    suggests the operation was otherwise possible.
 2. **The dependencies are keyword arguments.** `*, investigation, audit=None`. The use case
-   never opens a connection. `presentation/streamlit/deps.py` builds them.
+   never opens a connection. `presentation/api/deps.py` builds them.
 3. **The audit log receives the result, and also the refusals.** For anything that replaces a
    value, record the old value together with the new one.
 4. **A test proves that the refusal does not reach the repository.** A check that happens

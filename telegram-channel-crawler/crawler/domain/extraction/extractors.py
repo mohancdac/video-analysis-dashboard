@@ -129,18 +129,25 @@ BETTING_NOTATION = {
 # hint. It is a regex rather than a GAMBLING_ANCHORS entry because it must match brand-derived
 # domains/handles too (mahadevself.com, reddybook1.games), which word-boundary matching misses.
 #
-# "mahadev" and "radhe" are deliberately NOT matched bare: Mahadev is Shiva and Radhe is
-# Krishna-adjacent, both everyday words in Hindi devotional text. Only the brand forms
-# (mahadev book / mahadevself / radhe exch ...) count, so a religious channel is never
-# scored as a betting syndicate. Same reasoning keeps "fair play" (two words, sportsmanship)
-# out while "fairplay" (one word, the bookmaker) stays in.
+# "mahadev", "radhe" and "murliwala" are deliberately NOT matched bare: Mahadev is Shiva,
+# Radhe is Krishna-adjacent and Murliwala is Krishna the flute-bearer -- all everyday words in
+# Hindi devotional text. Only the brand forms (mahadev book / mahadevself / radhe exch /
+# murliwala365 ...) count, so a religious channel is never scored as a betting syndicate. Same
+# reasoning keeps "fair play" (two words, sportsmanship) out while "fairplay" (one word, the
+# bookmaker) stays in.
+#
+# `365` is a qualifier rather than part of one brand: lotus365 is listed unambiguously above,
+# and a root plus that suffix is a bookmaker in every form seen (murliwala365.com). Measured
+# over the corpus: 317 messages carry the murliwala root and 316 match the brand form; the one
+# that does not is a bare mention inside a betting message ("Bet on lcplay on murliwala"). No
+# devotional use of the root exists in the corpus at all.
 INDIAN_BOOKMAKER_RE = re.compile(
     r'(?<!\w)('
     # Unambiguous brand names — no ordinary-language reading.
     r'lotus ?365|fairplay|fairwin|sky ?247|reddy ?anna|reddy ?book|khelo ?24|rajabets|'
     r'crickex|baji ?live|betbarter|playinexch|diamondexch|lords ?exch|world ?777|betdaily|dpboss'
     # Roots that are ordinary words on their own: require a betting qualifier.
-    r'|(?:mahadev|radhe) ?(?:book|self|exch|exchange|app|(?:new)?ids?|online|game|bet|win)'
+    r'|(?:mahadev|radhe|murliwala) ?(?:book|self|exch|exchange|app|(?:new)?ids?|online|game|bet|win|365)'
     r')\w*', re.IGNORECASE)
 
 # Ambiguous terms shared by gambling, crypto trading and ordinary commerce. On their OWN

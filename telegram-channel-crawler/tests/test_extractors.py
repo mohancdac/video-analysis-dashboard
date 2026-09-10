@@ -6,7 +6,10 @@ directly. They are unchanged in behaviour; only their location moved, alongside 
 Telegram reference patterns (TME_LINK_RE and friends) they are built from.
 """
 
+import pytest
+
 from crawler.domain.extraction.extractors import (
+    INDIAN_BOOKMAKER_RE,
     extract_refs,
     is_bot_username,
     is_reserved_mention,
@@ -109,3 +112,33 @@ def test_extract_refs_is_empty_for_blank_text():
 def test_extract_refs_deduplicates_and_sorts():
     refs = extract_refs("t.me/samechannel and @samechannel and t.me/samechannel again")
     assert refs == sorted(set(refs))
+
+
+# ------------------------------------------------------- INDIAN_BOOKMAKER_RE
+# A root that is also an ordinary Hindi word only counts with a betting qualifier. Mahadev is
+# Shiva, Radhe is Krishna-adjacent and Murliwala is Krishna the flute-bearer, so a bare match
+# would score devotional channels as betting syndicates. The brand forms are the whole signal:
+# without them "Murliwala Book" — 500 messages of cricket bet slips for murliwala365.com —
+# scored 0 and was labelled "Low Risk / Clean", the same failure MAHADEV BOOK produced.
+@pytest.mark.parametrize("text, expected", [
+    ("Murliwala Book 🦚", "Murliwala Book"),
+    ("murliwalabook", "murliwalabook"),
+    ("Only Available On Murliwala365.com", "Murliwala365"),
+    ("mahadev book", "mahadev book"),
+    ("radhe exch", "radhe exch"),
+    ("lotus365", "lotus365"),
+])
+def test_a_bookmaker_brand_is_matched(text, expected):
+    match = INDIAN_BOOKMAKER_RE.search(text)
+    assert match and match.group(0) == expected
+
+
+@pytest.mark.parametrize("text", [
+    "murliwala ji ki jai",
+    "Murliwala Krishna bhajan",
+    "radhe radhe",
+    "mahadev ke bhakt",
+    "fair play was shown by both teams",
+])
+def test_the_bare_root_alone_is_not_a_bookmaker(text):
+    assert INDIAN_BOOKMAKER_RE.search(text) is None

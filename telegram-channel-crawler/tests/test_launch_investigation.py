@@ -642,19 +642,46 @@ class _Tasks:
 class _Observations:
     def __init__(self):
         self.recorded = []
+        self.non_channels = []
 
     def record(self, kind, identifier):
         self.recorded.append((kind, identifier))
 
+    def mark_non_channel(self, identifier, kind="user"):
+        self.non_channels.append((identifier, kind))
 
-def _queue_with(monkeypatch, tasks):
+
+def _queue_with(monkeypatch, tasks, identifier="murliwalabook", observations=None):
     from crawler.adapters.persistence.postgres import seed_repository as module
     from crawler.domain.extraction import seeds as seed_kinds
 
     monkeypatch.setattr(module, "CrawlTaskRepository", lambda conn: tasks)
-    monkeypatch.setattr(module, "ObservationRepository", lambda conn: _Observations())
-    target = seed_kinds.SeedTarget("PUBLIC_USERNAME", "murliwalabook")
+    monkeypatch.setattr(module, "ObservationRepository",
+                        lambda conn: observations or _Observations())
+    target = seed_kinds.SeedTarget("PUBLIC_USERNAME", identifier)
     return module.SeedRepository(object()).queue(target, origin=30)
+
+
+def test_a_bot_is_settled_as_a_non_channel_rather_than_left_waiting(monkeypatch):
+    """Telegram enforces the `bot` suffix, so this is decided without asking anybody.
+
+    `create_resolve_task_if_new` already refused these, but said so by returning False and
+    recording nothing — so no channel, no task and no skip-list row existed, and
+    `complaints.state_for` reads that combination as `queued`. Complaints 182, 195 and 209
+    each named one bot and sat in `waiting` for ever. The conclusion goes in the skip-list,
+    which `_SETTLED` already maps to `not_a_channel`.
+    """
+    observations, tasks = _Observations(), _Tasks()
+    assert _queue_with(monkeypatch, tasks, "amit_dmbot", observations) is False
+    assert observations.non_channels == [("amit_dmbot", "bot")]
+    assert tasks.created == []                # and no API budget is spent finding out
+
+
+def test_a_bot_is_still_recorded_as_an_observation(monkeypatch):
+    """The reference was really seen. Refusing to crawl it is not a reason to forget it."""
+    observations = _Observations()
+    _queue_with(monkeypatch, _Tasks(), "amit_dmbot", observations)
+    assert observations.recorded == [("PUBLIC_USERNAME", "amit_dmbot")]
 
 
 def test_a_known_but_never_crawled_channel_gets_its_fetch_queued(monkeypatch):

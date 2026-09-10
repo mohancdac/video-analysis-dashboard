@@ -13,6 +13,7 @@ nothing above it does — which is the point of it being an adapter.
 
 from crawler.adapters.persistence.postgres.crawl_task_repository import CrawlTaskRepository
 from crawler.adapters.persistence.postgres.observation_repository import ObservationRepository
+from crawler.domain.extraction import extractors
 from crawler.domain.policy import frontier
 
 
@@ -71,12 +72,26 @@ class SeedRepository:
         Guarded twice either way: `never_crawled` so a channel already read is not re-read, and
         `open_fetch_task` so pressing the button twice does not queue two.
 
+        **A bot is refused, and the refusal is written down.** A username ending in `bot` is a
+        bot -- Telegram enforces the suffix -- so `create_resolve_task_if_new` never queues one,
+        and until now it said so by returning False and recording nothing. Nothing then held
+        the conclusion: no channel, no task, no skip-list row, and `complaints.state_for` reads
+        that combination as `queued`. Complaints 182, 195 and 209 each named one bot and sat in
+        `waiting` for ever, with the crawl having decided at the first instruction that there
+        was nothing to do. The skip-list is where that conclusion belongs -- `_SETTLED` already
+        maps `bot` to `not_a_channel` -- so every reader gets the same answer and their tool
+        gets a terminal outcome instead of an open job.
+
         Returns True when work was queued -- a resolve or the fetch behind one -- and False
-        when the target is genuinely already in hand. The caller reports the difference so an
-        analyst can tell "queued" from "we already have this", which is otherwise
-        indistinguishable and looks like a bug.
+        when the target is genuinely already in hand, or is not a channel at all. The caller
+        reports the difference so an analyst can tell "queued" from "we already have this",
+        which is otherwise indistinguishable and looks like a bug.
         """
-        ObservationRepository(self._conn).record(target.kind, target.identifier)
+        observations = ObservationRepository(self._conn)
+        observations.record(target.kind, target.identifier)
+        if extractors.is_bot_username(target.identifier):
+            observations.mark_non_channel(target.identifier, "bot")
+            return False
         tasks = CrawlTaskRepository(self._conn)
         if tasks.create_resolve_task_if_new(target.identifier, priority=frontier.SEED,
                                             origin=origin, params=params):

@@ -17,6 +17,7 @@ from crawler.adapters.persistence.postgres.schema import (
     ensure_task_origin,
     ensure_task_params,
 )
+from crawler.domain.extraction import extractors
 from crawler.domain.policy import claims
 from crawler.domain.policy import frontier
 
@@ -174,7 +175,9 @@ class CrawlTaskRepository:
             return False
         ensure_task_origin(self._conn)
         ensure_task_params(self._conn)
-        if identifier.lower().endswith("bot"):
+        # One definition of the rule, in the domain. It was spelled out inline here as well,
+        # which is how the two could have disagreed about what a bot is.
+        if extractors.is_bot_username(identifier):
             return False
         with self._conn.cursor() as cur:
             # Already resolved to a channel (primary username or a known alias)?

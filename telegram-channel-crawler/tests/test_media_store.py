@@ -19,6 +19,22 @@ JPEG = b"\xff\xd8\xff\xe0" + b"promo creative" * 300
 PNG = b"\x89PNG\r\n\x1a\n" + b"another image" * 300
 
 
+def _apk_bytes():
+    """A real ZIP carrying the manifest entry, because the format is sniffed from the bytes —
+    a hand-rolled `PK\x03\x04` prefix would be read as a plain zip and never bucketed."""
+    import io
+    import zipfile
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("AndroidManifest.xml", "x" * 400)
+        archive.writestr("classes.dex", "y" * 400)
+    return buffer.getvalue()
+
+
+_APK = _apk_bytes()
+
+
 @pytest.fixture
 def store(tmp_path):
     return FilesystemMediaStore(tmp_path / "media")
@@ -51,6 +67,24 @@ def test_the_layout_fans_out_so_no_directory_holds_everything(store):
     obj = store.put(JPEG)
     relative = os.path.relpath(store.location(obj.sha256), store.root)
     assert relative.replace(os.sep, "/") == obj.storage_path
+
+
+def test_an_apk_lands_in_its_own_bucket_and_is_still_found_by_hash(store):
+    """The half that would break silently. Segregating the write is easy; a lookup holds only
+    the hash, which says nothing about the bucket, so `_resolve` has to try both. Get this
+    wrong and every stored package reads as missing -- and an OCR skip and a vanished blob
+    look identical from the desktop."""
+    obj = store.put(_APK)
+    assert obj.is_apk
+    relative = os.path.relpath(store.location(obj.sha256), store.root)
+    assert relative.replace(os.sep, "/").startswith("apk/")
+    assert store.get(obj.sha256) == _APK
+    assert store.exists(obj.sha256)
+
+
+def test_an_image_never_lands_in_the_apk_bucket(store):
+    obj = store.put(JPEG)
+    assert "apk" not in os.path.relpath(store.location(obj.sha256), store.root).split(os.sep)
 
 
 def test_a_missing_blob_reads_as_none_rather_than_raising(store):

@@ -468,9 +468,14 @@ with no contact sheet and image search returns nothing, with no error anywhere.
 ### Why moving it is a copy and a config change, and nothing else
 
 The store is content-addressed. A blob is at `ab/cd/<sha256>.<ext>`, derived from its own
-hash, 256 top-level shards. **No path is stored anywhere** — `media.objects` holds the hash,
+hash, 256 top-level shards — plus `apk/`, which holds Android packages under the same fanout
+(`apk/ab/cd/<sha256>.apk`). **No path is stored anywhere** — `media.objects` holds the hash,
 the size and the format, never a location. So the tree can move to any filesystem and the
 only thing that has to change is where the root points.
+
+**`apk/` is live malware and is one path on purpose.** `rsync --exclude apk/` keeps it out of
+a backup, and the directory is what to point a scanner or a `noexec` mount at. It can become
+a separate mount with no code change, the same way the root can.
 
 ### Moving it to a NAS or a dedicated server
 
@@ -488,7 +493,8 @@ only thing that has to change is where the root points.
 
     # 4. Check before deleting anything.
     .venv/bin/python -c "import config, os; \
-      print(config.MEDIA_ROOT, len(os.listdir(config.MEDIA_ROOT)), 'shards')"
+      print(config.MEDIA_ROOT, len(os.listdir(config.MEDIA_ROOT)), 'entries')"
+    # 256 hash shards plus `apk/` — 257 once any package has been stored.
 
 Then open a channel with images on the Investigation page and generate a PDF report. If the
 contact sheet renders, the store is reachable. Keep the old copy until it has.

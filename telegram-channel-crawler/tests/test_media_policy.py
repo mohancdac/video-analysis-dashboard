@@ -112,6 +112,20 @@ def test_generated_paths_pass_the_safety_check():
         assert media.is_safe_relative_path(media.identify(data).storage_path)
 
 
+def test_an_apk_is_stored_under_its_own_bucket():
+    """Live malware does not sit interleaved with 616,000 promo images. Under one bucket it
+    can be excluded from a backup, scanned, or mounted noexec as a single path."""
+    obj = media.identify(_zip_bytes(b"AndroidManifest.xml"))
+    assert obj.storage_path == f"apk/{obj.sha256[:2]}/{obj.sha256[2:4]}/{obj.sha256}.apk"
+    assert media.is_safe_relative_path(obj.storage_path)
+
+
+def test_the_bucket_is_chosen_from_the_bytes_not_the_name():
+    """The whole sniffed-bytes rule, applied to the directory as well as the extension. A
+    package that could name its own bucket would be choosing where on disk it lands."""
+    assert media.identify(JPEG).storage_path.split("/")[0] != media.APK_BUCKET
+
+
 @pytest.mark.parametrize("hostile", [
     "../../etc/passwd",
     "/etc/passwd",
@@ -121,6 +135,10 @@ def test_generated_paths_pass_the_safety_check():
     "zz/cd/" + "a" * 64 + ".jpeg",            # non-hex fanout
     "ab/cd/" + "a" * 63 + ".jpeg",            # short hash
     "ab/" + "a" * 64 + ".jpeg",               # wrong depth
+    "evil/ab/cd/" + "a" * 64 + ".apk",        # a bucket we do not have
+    "apk/apk/ab/cd/" + "a" * 64 + ".apk",     # the bucket is stripped once, not repeatedly
+    "apk/zz/cd/" + "a" * 64 + ".apk",         # bucketed, but the fanout is still checked
+    "apk/" + "a" * 64 + ".apk",               # bucketed, wrong depth
     "", None, 42,
 ])
 def test_paths_we_did_not_generate_are_refused(hostile):

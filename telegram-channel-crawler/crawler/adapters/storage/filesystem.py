@@ -97,16 +97,26 @@ class FilesystemMediaStore:
         The extension is not known from the hash alone, so the fanout directory is scanned
         for the one file whose stem matches. That is a listing of a directory holding a
         handful of entries, not of the whole store.
+
+        **Neither is the bucket**, so both are tried. APKs live under `apk/` (see
+        `media.APK_BUCKET`) and everything else at the root, and a hash says nothing about
+        which — a lookup that knew would have to be told the format by its caller, and the
+        OCR desktops fetching blobs hold only the hash.
+
+        The order is the whole cost of the split: 616,000 images resolve on the first try and
+        pay nothing, and the handful of packages pay one extra listing of a near-empty
+        directory. Reversing it would tax every image to save five APKs a syscall.
         """
         if not _is_hash(sha256):
             return None
-        directory = self._root / sha256[:2] / sha256[2:4]
-        try:
-            for entry in directory.iterdir():
-                if entry.is_file() and entry.stem == sha256:
-                    return entry
-        except OSError:
-            return None
+        shard = Path(sha256[:2]) / sha256[2:4]
+        for directory in (self._root / shard, self._root / media.APK_BUCKET / shard):
+            try:
+                for entry in directory.iterdir():
+                    if entry.is_file() and entry.stem == sha256:
+                        return entry
+            except OSError:
+                continue
         return None
 
     def _path_for(self, relative):

@@ -72,6 +72,17 @@ _APK_MARKER = b"AndroidManifest.xml"
 _FANOUT = 2
 _FANOUT_WIDTH = 2
 
+#: The one subdirectory that is not a hash shard. An Android package is live malware sitting
+#: on the crawler box, and a betting APK interleaved with 616,000 promo images cannot be
+#: excluded from an rsync, pointed at an antivirus policy, or mounted `noexec` without naming
+#: every file individually. Under a bucket all three are one path.
+#:
+#: A prefix rather than a second store root: `storage_path` has one caller and `_resolve` one
+#: reader, so the layout stays one decision in one place -- and `media/apk` can *become* a
+#: separate mount later with no code change at all, which is the same argument the store makes
+#: for the root itself becoming a NAS mount.
+APK_BUCKET = "apk"
+
 #: (offset, signature, format). Ordered: WEBP and several others share the RIFF prefix, so the
 #: more specific test has to come first.
 _SIGNATURES = (
@@ -131,9 +142,18 @@ class MediaObject:
 
     @property
     def storage_path(self):
-        """Relative path under the store root: `ab/cd/abcd….jpeg`."""
+        """Relative path under the store root: `ab/cd/abcd….jpeg`, or `apk/ab/cd/…` for a
+        package.
+
+        The bucket is chosen from `is_apk`, which is the SNIFFED format -- so a betting app
+        named `photo.jpg` is still bucketed as what it is. Deciding it from `file_name` would
+        let an attachment pick which directory it lands in, which is the failure the whole
+        sniffed-bytes rule exists to prevent.
+        """
         parts = [self.sha256[i * _FANOUT_WIDTH:(i + 1) * _FANOUT_WIDTH]
                  for i in range(_FANOUT)]
+        if self.is_apk:
+            parts.insert(0, APK_BUCKET)
         return "/".join(parts + [self.sha256 + self.extension])
 
     def ocr_eligible(self, *, min_bytes=MIN_OCR_BYTES):
@@ -278,6 +298,12 @@ def is_safe_relative_path(path):
     if path.startswith("/") or "\\" in path or ".." in path:
         return False
     parts = path.split("/")
+    # Exactly one bucket name is legal, and it is stripped before the shards are checked. The
+    # alternative -- relaxing the segment count -- would accept any leading directory a caller
+    # cared to invent, and this guard is the last thing between an OCR desktop's request and
+    # the filesystem.
+    if parts[:1] == [APK_BUCKET]:
+        parts = parts[1:]
     if len(parts) != _FANOUT + 1:
         return False
     for part in parts[:_FANOUT]:

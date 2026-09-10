@@ -59,14 +59,9 @@ nginx proxies the LAN to **one uvicorn on 127.0.0.1:8601**, which serves both th
 console at `/` and the API under `/api/`. One origin for both, which is what lets the session
 cookie stay `SameSite=Strict`.
 
-**Streamlit was the previous console and was deleted on 2026-09-09.** It had been off the LAN
-since 2026-09-03 -- taken off by removing a proxy block rather than by being stopped, so that
-the rollback was a config change. That rollback was kept for six days, was never needed, and
-the code went with it: `crawler/presentation/streamlit/`, `app.py`, the
-`telegram-crawler-ui` unit and 9,339 lines of views.
-
-If the React console is ever missing something, the way back is the git history, not a
-running process. Nothing on this box serves 8501 any more.
+**One service serves the console and the API.** `telegram-crawler-api` runs uvicorn on
+`127.0.0.1:8601`; nginx terminates TLS in front of it and serves the built bundle from the
+same origin.
 
 ### Rebuilding the console after a change
 
@@ -385,12 +380,7 @@ browser --HTTPS/443--> nginx --HTTP--> 127.0.0.1:8601 (console + API, one uvicor
 
 uvicorn can terminate TLS itself. It is not asked to: a certificate and a private key in the
 application process is a key one traceback away from a log, and the reverse proxy is where a
-key belongs. The previous console (Streamlit) said the same thing in its own configuration
-text, and that reasoning outlived it.
-
-Verified after deployment: `https://…/` 200, `https://…/api/health` 200, `http://…/` 301 to
-HTTPS, and TLS 1.3 / `TLS_AES_256_GCM_SHA384`. The websocket line that used to be checked here
-went with Streamlit: the React console opens none.
+key belongs.
 
 **To swap in a CDAC-issued certificate**, replace those two files and reload — nothing else
 changes:

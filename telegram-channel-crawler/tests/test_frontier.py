@@ -1,7 +1,7 @@
 """The frontier: which discovered references get crawled, and in what order.
 
 The rule that governs how the crawler spends a rate-limited API budget. Until now it lived
-inside `db_pg.schedule_new_targets` alongside its gathering query, so exercising it needed
+inside `schedule_new_targets` alongside its gathering query, so exercising it needed
 Postgres and a populated run — which is why a policy this consequential had no direct tests
 at all.
 
@@ -233,12 +233,16 @@ def test_the_key_is_the_lowercased_identifier():
 
 
 # --------------------------------------------------------- constants are shared, not copied
-def test_db_pg_reexports_the_policys_constants_rather_than_keeping_its_own():
-    """Two copies of CRAWLABLE_OBS_TYPES would let the gathering query and the decision
-    disagree about what is even crawlable."""
-    import db_pg
-    assert db_pg.CRAWLABLE_OBS_TYPES is frontier.CRAWLABLE_OBS_TYPES
-    assert db_pg.GAMBLING_CLASSES is frontier.GAMBLING_CLASSES
+def test_the_queue_reads_the_policys_constants_rather_than_keeping_its_own():
+    """Two copies of GAMBLING_CLASSES would let the gathering query and the decision disagree
+    about what is even crawlable.
+
+    Asserted against the module that runs the query. Comparing the policy to itself would pass
+    whatever either side held, which is what this checked after the constant moved.
+    """
+    from crawler.adapters.persistence.postgres import crawl_task_repository as queue
+
+    assert queue.GAMBLING_CLASSES is frontier.GAMBLING_CLASSES
 
 
 # ============================================================== origin (the interrupt tier)
@@ -255,7 +259,7 @@ def test_a_human_request_outranks_every_discovered_priority():
     assert min(frontier.ORIGINS) == frontier.DISCOVERED
     # The tiers are a separate sort key from evidence, not a bigger number added to it, so a
     # lower tier cannot be climbed out of however strong its evidence. See the ORDER BY in
-    # db_pg.claim_next_task, where t.origin sorts before the task-type-plus-priority term.
+    # claim_next_task, where t.origin sorts before the task-type-plus-priority term.
     assert frontier.PUBLIC_LINK < frontier.DISCOVERED
 
 

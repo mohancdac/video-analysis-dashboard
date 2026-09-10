@@ -8,8 +8,8 @@ work, spends Telegram budget, or touches a column the frontier reads — see
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from crawler.application import channel_labelling
-from crawler.application.channel_labelling import CohortExists
+from crawler.application import channel_labelling_use_case as channel_labelling
+from crawler.application.channel_labelling_use_case import CohortExists
 from crawler.domain.policy import labelling
 from crawler.presentation.api import deps, security
 from crawler.presentation.api.responses import iso

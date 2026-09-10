@@ -17,11 +17,11 @@ import sys
 
 sys.path.insert(0, ".")
 
-import db_pg as db
+from crawler.adapters.persistence.postgres.connection import DEFAULT_RUN, run_connection
 from crawler.adapters.persistence.postgres.connection import registry_connection
-from crawler.adapters.persistence.postgres.registry.audit import AuditLog
-from crawler.adapters.persistence.postgres.research.labels import LabelStudyRepository
-from crawler.application import channel_labelling
+from crawler.adapters.persistence.postgres.registry.audit_log import AuditLog
+from crawler.adapters.persistence.postgres.research.label_study_repository import LabelStudyRepository
+from crawler.application import channel_labelling_use_case as channel_labelling
 from crawler.domain.entities.analyst import Analyst, Role
 from crawler.domain.policy import labelling
 
@@ -75,7 +75,7 @@ def main():
         raise SystemExit(f"--as {args.actor} is not an active analyst")
     actor = Analyst(analyst_id=actors[args.actor], username=args.actor, role=Role.ADMIN,
                     display_name=args.actor)
-    with db.get_db("default") as conn:
+    with run_connection(DEFAULT_RUN) as conn:
         conn.autocommit = False
         study = LabelStudyRepository(conn)
         with registry_connection() as reg:

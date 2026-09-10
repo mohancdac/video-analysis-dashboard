@@ -16,14 +16,15 @@ Runs against a real Postgres in a transaction that is rolled back, so nothing is
 
 import pytest
 
-import db_pg
-from crawler.adapters.persistence.postgres.investigation import InvestigationRepository
+from crawler.adapters.persistence.postgres.crawl_task_repository import CrawlTaskRepository
+from crawler.adapters.persistence.postgres.connection import DEFAULT_RUN, run_connection
+from crawler.adapters.persistence.postgres.investigation_repository import InvestigationRepository
 
 
 @pytest.fixture
 def repo():
     """A repository on a rolled-back transaction, with fixture rows visible only inside it."""
-    with db_pg.get_db(run="default") as conn:
+    with run_connection(DEFAULT_RUN) as conn:
         conn.autocommit = False
         with conn.cursor() as cur:
             cur.execute("""
@@ -93,21 +94,21 @@ def test_is_invite_reads_the_recorded_kind_not_the_string(repo):
 # minutes, so the backlog refilled as fast as it was cleared.
 def test_the_scheduler_does_not_requeue_an_invite_it_already_resolved(repo):
     conn = repo._conn
-    assert db_pg.create_resolve_task_if_new(conn, "FixtureInviteAAAA") is False
+    assert CrawlTaskRepository(conn).create_resolve_task_if_new("FixtureInviteAAAA") is False
 
 
 def test_the_scheduler_still_queues_an_ambiguous_one(repo):
     """Two channels claim this hash. A resolve is the right way to settle that, so it runs."""
     conn = repo._conn
-    assert db_pg.create_resolve_task_if_new(conn, "FixtureAmbiguousB") is True
+    assert CrawlTaskRepository(conn).create_resolve_task_if_new("FixtureAmbiguousB") is True
 
 
 def test_the_scheduler_still_queues_something_never_resolved(repo):
     conn = repo._conn
-    assert db_pg.create_resolve_task_if_new(conn, "FixtureUnresolved") is True
+    assert CrawlTaskRepository(conn).create_resolve_task_if_new("FixtureUnresolved") is True
 
 
 def test_the_scheduler_still_skips_a_known_username(repo):
     """The pre-existing checks are untouched."""
     conn = repo._conn
-    assert db_pg.create_resolve_task_if_new(conn, "fixture_one") is False
+    assert CrawlTaskRepository(conn).create_resolve_task_if_new("fixture_one") is False

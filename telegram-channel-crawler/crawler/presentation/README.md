@@ -2,8 +2,7 @@
 
 | Directory | Contents |
 |---|---|
-| [`streamlit/`](streamlit/) | The console. Six pages, plus the parts that they share. |
-| [`api/`](api/) | The pull API that an OCR desktop talks to. |
+| [`api/`](api/) | The HTTP API, the console it serves at `/`, and the pull API an OCR desktop talks to. |
 | [`cli/`](cli/) | The command-line entry points. |
 
 ## The one rule

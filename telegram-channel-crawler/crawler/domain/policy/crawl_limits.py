@@ -1,7 +1,7 @@
 """What the crawl knobs are allowed to be.
 
 These values pace a crawler against a rate-limited API that bans accounts, so the bounds
-are not cosmetic. Until now they existed only as `min_value`/`max_value` on the Streamlit
+are not cosmetic. A bound that exists only as `min`/`max` on the
 widgets, which means they were enforced for someone using the form and not at all for a
 hand-edited `runtime_overrides.json` — and that file is read at worker startup with
 `globals()[key] = value`, no questions asked. An 80000-message pull typed into the file

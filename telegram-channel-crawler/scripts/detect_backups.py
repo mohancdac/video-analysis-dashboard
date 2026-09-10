@@ -27,15 +27,18 @@ from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import db_pg as db  # noqa: E402
+from crawler.adapters.persistence.postgres import schema
+from crawler.adapters.persistence.postgres.channel_repository import ChannelRepository
+from crawler.adapters.persistence.postgres.crawl_history_repository import CrawlHistoryRepository
+from crawler.adapters.persistence.postgres.connection import run_connection
 from crawler.domain.extraction import extractors  # noqa: E402
 
 
 def scan(run, dry_run=False, min_confidence=0.0, verbose_samples=15):
     """Scans every stored message for backup/successor claims. Returns the list of hits."""
     hits = []
-    with db.get_db(run=run) as conn:
-        db.ensure_channel_promotions(conn)
+    with run_connection(run) as conn:
+        schema.ensure_channel_promotions(conn)
         with conn.cursor(name="backup_scan") as cur:   # server-side cursor: 300k+ rows
             cur.itersize = 5000
             cur.execute("""
@@ -52,8 +55,8 @@ def scan(run, dry_run=False, min_confidence=0.0, verbose_samples=15):
 
         if not dry_run:
             for channel_id, message_id, message_date, hit in hits:
-                db.record_promotion(conn, channel_id, message_id, hit, message_date)
-            linked = db.link_promotions_to_channels(conn)
+                CrawlHistoryRepository(conn).record_promotion(channel_id, message_id, hit, message_date)
+            linked = ChannelRepository(conn).link_promotions()
         else:
             linked = 0
 
@@ -103,8 +106,8 @@ def report(run, scanned, hits, dry_run, linked, samples):
 
 def summarize_watchlist(run, min_confidence=0.6, limit=25):
     """Prints the resulting watchlist: who is advertised, by whom, and is it empty right now."""
-    with db.get_db(run=run) as conn:
-        rows = db.backup_watchlist(conn, min_confidence)
+    with run_connection(run) as conn:
+        rows = ChannelRepository(conn).backup_watchlist(min_confidence)
     print(f"\n[{run}] backup watchlist — {len(rows)} channels advertised as a successor "
           f"(confidence >= {min_confidence})")
     print(f"  {'target':28s} {'promoters':>9s} {'promoter risk':>13s} {'msgs stored':>11s}  status")

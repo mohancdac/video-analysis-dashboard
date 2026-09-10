@@ -1,8 +1,7 @@
-"""How far a queued task has got, for a client that polls instead of re-running a script.
+"""How far a queued task has got. The console polls these every two seconds.
 
-Streamlit shows progress by re-executing the page every two seconds. Over HTTP that is a poll,
-and these are what it polls. SSE was considered and not built: it is one more thing to keep
-alive behind nginx, which here already cannot use HTTP/2 because Streamlit needs `Upgrade`.
+SSE was considered and not built: it is one more connection to keep alive behind nginx, and a
+poll that returns a small JSON body costs little at this scale.
 """
 
 from datetime import datetime, timezone

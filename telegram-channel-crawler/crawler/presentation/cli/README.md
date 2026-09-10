@@ -1,11 +1,18 @@
 # `crawler/presentation/cli/` — the command-line entry points
 
 These are thin. Each one reads the arguments, builds the dependencies, and calls a use case.
-No logic is here.
+No logic is here. `crawl_worker.py` is the largest because it binds a client to nine use
+cases and holds the startup and shutdown of a long-running process — but each function in it
+is a binding, not a rule.
+
+```bash
+.venv/bin/python -m crawler.presentation.cli.crawl_worker --session <name> --run default
+```
 
 | Module | Purpose |
 |---|---|
 | `bootstrap_admin.py` | Create the very first admin account. |
+| `crawl_worker.py` | The crawl worker. It binds a Telegram client to the crawl use cases. |
 
 ## `bootstrap_admin`
 

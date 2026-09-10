@@ -9,8 +9,8 @@ import pathlib
 
 import pytest
 
-from crawler.application import launch_investigation as li
-from crawler.application.launch_investigation import LaunchError
+from crawler.application import launch_investigation_use_case as li
+from crawler.application.launch_investigation_use_case import LaunchError
 from crawler.domain.entities.analyst import Analyst, Role
 from crawler.domain.policy import fetch_window as fw
 from crawler.domain.policy.crawl_limits import MAX_REFETCH_MESSAGES
@@ -457,7 +457,7 @@ def test_a_launch_and_a_seed_enter_the_queue_through_the_same_function():
     `get_entity` as a username, and a real request died on it. Two copies of the rule is the
     defect; one function is the fix, and this asserts there is still only one.
     """
-    code = _code_of(REPO_ROOT / "crawler/adapters/persistence/postgres/investigation.py",
+    code = _code_of(REPO_ROOT / "crawler/adapters/persistence/postgres/investigation_repository.py",
                     "queue_resolve")
     assert "SeedRepository(self._conn).queue(" in code, \
         "queue_resolve must delegate to SeedRepository.queue, not re-implement it"
@@ -475,7 +475,7 @@ def test_complaint_intake_enters_the_queue_through_the_same_function():
     copy looked right, was one line short, and sent a live invite hash to `get_entity` as a
     username.
     """
-    code = _code_of(REPO_ROOT / "crawler/application/complaint_intake.py", "_accept")
+    code = _code_of(REPO_ROOT / "crawler/application/complaint_intake_use_case.py", "_accept")
     assert "seeds.queue(" in code, \
         "complaint intake must queue through SeedRepository.queue"
     for shortcut in ("create_resolve_task_if_new", "upsert_observation", "create_task"):
@@ -486,8 +486,8 @@ def test_complaint_intake_enters_the_queue_through_the_same_function():
 
 def test_the_seed_repository_records_the_kind_before_queueing():
     """The line the copy was missing, asserted where it lives."""
-    code = _code_of(REPO_ROOT / "crawler/adapters/persistence/postgres/seeds.py", "queue")
-    assert code.index("upsert_observation") < code.index("create_resolve_task_if_new"), \
+    code = _code_of(REPO_ROOT / "crawler/adapters/persistence/postgres/seed_repository.py", "queue")
+    assert code.index("ObservationRepository") < code.index("create_resolve_task_if_new"), \
         "the observation must be recorded before the task is queued"
 
 
@@ -608,3 +608,100 @@ def test_a_fresh_launch_still_carries_its_own_provenance():
     (_, _, _, _, params), = [c for c in repo.calls if c[0] == "request_refetch"]
     assert params["requested_by"] == ANALYST.username
     assert params["launch"] == result.launch_id
+
+
+# ============================== a target the crawl has seen but never read is still queued
+class _Tasks:
+    """A CrawlTaskRepository that refuses the resolve, the way a known channel makes it."""
+
+    def __init__(self, *, channel_id=None, crawled=False, open_fetch=None, readable=True):
+        self._channel_id, self._crawled, self._open = channel_id, crawled, open_fetch
+        self._readable = readable
+        self.created = []
+
+    def readable_by_any_account(self, channel_id):
+        return self._readable
+
+    def create_resolve_task_if_new(self, identifier, priority=None, origin=None, params=None):
+        return False                      # already resolves to a known channel
+
+    def channel_already_known(self, identifier):
+        return self._channel_id
+
+    def never_crawled(self, channel_id):
+        return not self._crawled
+
+    def open_fetch_task(self, channel_id):
+        return self._open
+
+    def create_task(self, channel_id, task_type, **kw):
+        self.created.append((channel_id, task_type, kw.get("origin"),
+                             kw.get("target_identifier")))
+
+
+class _Observations:
+    def __init__(self):
+        self.recorded = []
+
+    def record(self, kind, identifier):
+        self.recorded.append((kind, identifier))
+
+
+def _queue_with(monkeypatch, tasks):
+    from crawler.adapters.persistence.postgres import seed_repository as module
+    from crawler.domain.extraction import seeds as seed_kinds
+
+    monkeypatch.setattr(module, "CrawlTaskRepository", lambda conn: tasks)
+    monkeypatch.setattr(module, "ObservationRepository", lambda conn: _Observations())
+    target = seed_kinds.SeedTarget("PUBLIC_USERNAME", "murliwalabook")
+    return module.SeedRepository(object()).queue(target, origin=30)
+
+
+def test_a_known_but_never_crawled_channel_gets_its_fetch_queued(monkeypatch):
+    """The bug, seen live on complaint 94.
+
+    `create_resolve_task_if_new` skips an identifier that already resolves to a known channel
+    — correctly, since re-resolving spends the budget that caps the crawl. But only a resolve
+    creates the FETCH_HISTORY behind it, so the target had no resolve *and* no fetch, and sat
+    in `crawling` for ever with nothing working on it.
+    """
+    tasks = _Tasks(channel_id=1882674820, crawled=False, readable=True)
+    assert _queue_with(monkeypatch, tasks) is True
+    assert tasks.created == [(1882674820, "FETCH_HISTORY", 30, None)]
+
+
+def test_a_channel_no_account_can_read_gets_a_resolve_not_a_fetch(monkeypatch):
+    """The second half, and the one that bites silently.
+
+    A channel discovered from a forward header is known by id and title with no
+    `channel_access` row — an `access_hash` is per account and nobody has resolved it.
+    `claim_next_task` requires READABLE or MEMBER for a FETCH_HISTORY, so a fetch queued for
+    one waits PENDING for ever with no assignment, no error and no reason. A resolve is
+    claimable on the budget alone and creates the fetch itself once it has a hash.
+    """
+    tasks = _Tasks(channel_id=1882674820, crawled=False, readable=False)
+    assert _queue_with(monkeypatch, tasks) is True
+    assert tasks.created == [(None, "RESOLVE_ENTITY", 30, "murliwalabook")]
+
+
+def test_a_channel_already_read_is_not_read_again(monkeypatch):
+    """`never_crawled` is the guard. Re-reading spends an account on a channel already on file."""
+    tasks = _Tasks(channel_id=1882674820, crawled=True)
+    assert _queue_with(monkeypatch, tasks) is False
+    assert tasks.created == []
+
+
+def test_pressing_it_twice_does_not_queue_two_fetches(monkeypatch):
+    """`open_fetch_task` is the second guard: a fetch already waiting is the same request."""
+    tasks = _Tasks(channel_id=1882674820, crawled=False, open_fetch={"task_id": 1},
+                   readable=True)
+    assert _queue_with(monkeypatch, tasks) is False
+    assert tasks.created == []
+
+
+def test_an_identifier_that_resolves_to_nothing_queues_nothing(monkeypatch):
+    """No channel to fetch. The resolve was refused for one of the other reasons — a bot
+    username, a settled skip-list entry — and inventing a fetch would have no target."""
+    tasks = _Tasks(channel_id=None)
+    assert _queue_with(monkeypatch, tasks) is False
+    assert tasks.created == []

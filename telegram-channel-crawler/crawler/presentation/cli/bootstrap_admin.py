@@ -22,8 +22,8 @@ import sys
 
 from crawler.adapters.persistence.postgres.connection import registry_connection
 from crawler.adapters.persistence.postgres.registry import schema
-from crawler.adapters.persistence.postgres.registry.analysts import AnalystRepository
-from crawler.adapters.persistence.postgres.registry.audit import AuditLog
+from crawler.adapters.persistence.postgres.registry.analyst_repository import AnalystRepository
+from crawler.adapters.persistence.postgres.registry.audit_log import AuditLog
 from crawler.domain.entities.analyst import Role
 from crawler.domain.policy import credentials as creds
 

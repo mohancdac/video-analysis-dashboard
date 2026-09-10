@@ -18,8 +18,10 @@ ENV/
 .env.*
 
 # Telegram Session Files
-*.session
-*.session-journal
+# Live Telegram credentials: anyone holding one can act as that account. Ignored as a
+# directory rather than a pattern -- a bare pattern matches a name at every depth, which is
+# how `media/` once excluded 300 lines of tracked source.
+/sessions/
 
 # Control Center runtime state (operator-specific, may contain phone numbers)
 accounts.json

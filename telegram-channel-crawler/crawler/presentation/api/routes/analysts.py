@@ -9,9 +9,9 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from crawler.application import analyst_admin, service_admin, session_control
-from crawler.application.analyst_admin import AnalystAdminError
-from crawler.application.service_admin import ServiceAdminError
+from crawler.application import analyst_admin_use_case as analyst_admin, service_admin_use_case as service_admin, session_control_use_case as session_control
+from crawler.application.analyst_admin_use_case import AnalystAdminError
+from crawler.application.service_admin_use_case import ServiceAdminError
 from crawler.domain.policy import service_tokens
 from crawler.presentation.api import deps, security
 from crawler.presentation.api.responses import iso

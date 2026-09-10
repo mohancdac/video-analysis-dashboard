@@ -17,8 +17,11 @@ import asyncio
 from datetime import datetime
 
 
-import worker
+from crawler.presentation.cli import crawl_worker as worker
+from crawler.adapters.persistence.postgres.crawl_history_repository import CrawlHistoryRepository
 from crawler.domain.entities.message import RawMessage
+from crawler.application.crawl.resolve_entity_use_case import followup_params
+from tests.differential import install_over
 from crawler.domain.policy import fetch_window as fw
 
 
@@ -60,10 +63,21 @@ class RecordingDb:
             return None
         return record
 
-    def get_task_params(self, conn, task_id):
+    def task_params(self, task_id):
         return self.params
 
-    def record_task_progress(self, conn, task_id, payload):
+    # The three reads that used to be answered by a fake cursor. They are repository methods
+    # now, so they are stated here with the rest instead of by matching SQL text.
+    def access_hash(self, channel_id, account_id):
+        return 12345
+
+    def metadata(self, channel_id):
+        return ("Rummy King", "rummyking", "bio", True, False, None, None)
+
+    def username(self, channel_id):
+        return None
+
+    def record_progress(self, task_id, payload):
         self.progress.append(payload)
 
 
@@ -108,10 +122,11 @@ def run_fetch(monkeypatch, messages, params, *, store=object()):
     classified = []
     stored = []
 
-    monkeypatch.setattr(worker, "db", db)
+    # Installed over the repository the loop reaches the database through.
+    install_over(monkeypatch, CrawlHistoryRepository, db)
     monkeypatch.setattr(worker, "TelethonMessageSource", lambda *a, **k: source)
     monkeypatch.setattr(worker, "open_media_store", lambda: store)
-    monkeypatch.setattr(worker, "extract_refs", lambda text: [])
+    monkeypatch.setattr(worker.extractors, "extract_refs", lambda text: [])
 
     async def fake_store_media(conn, src, msg, channel_id, media_store, run=None):
         stored.append(msg.message_id)
@@ -283,6 +298,22 @@ def test_the_whole_history_reports_a_count_with_no_total(monkeypatch):
 
 
 # ================================== the window has to survive the hop from resolve to fetch
+#
+# `followup_params` is now `crawler.application.crawl.resolve_entity_use_case.followup_params` and takes
+# a repository, so these call it directly. They used to patch `worker.db` and pass `conn=None`,
+# which only worked while the function reached the database through the worker's own reference
+# — the thing the extraction removed. A use case that takes what it needs is testable without
+# patching anything, which is the whole reason the seam is there.
+class Params:
+    """A repository that answers with one params dict and nothing else."""
+
+    def __init__(self, params):
+        self._params = params
+
+    def task_params(self, task_id):
+        return self._params
+
+
 def test_a_whole_history_window_survives_the_hop():
     """The bug that made an analyst's "every message" arrive as 300.
 
@@ -290,16 +321,10 @@ def test_a_whole_history_window_survives_the_hop():
     `{"all": True}` with no `limit` key — so the guard was false, the window was dropped, and
     the fetch the resolve created ran at the config default with nothing to say it had changed.
     """
-    class Db:
-        def get_task_params(self, conn, task_id):
-            return {"all": True, "content": "text", "download_media": False,
-                    "launch": "abc", "requested_by": "vedant", "account_id": "1",
-                    "requested_at": "2026-08-11T14:00:00"}
-
-    # Called with the module's `db` swapped, the way the worker uses it.
-    import unittest.mock
-    with unittest.mock.patch.object(worker, "db", Db()):
-        carried = worker.followup_params(None, 1)
+    carried = followup_params(Params({
+        "all": True, "content": "text", "download_media": False, "launch": "abc",
+        "requested_by": "vedant", "account_id": "1",
+        "requested_at": "2026-08-11T14:00:00"}), 1)
 
     assert carried["all"] is True
     assert carried["content"] == "text"
@@ -311,14 +336,7 @@ def test_a_whole_history_window_survives_the_hop():
 
 
 def test_a_numbered_window_still_survives_the_hop():
-    import unittest.mock
-
-    class Db:
-        def get_task_params(self, conn, task_id):
-            return {"limit": 1200, "oldest_first": True, "launch": "abc"}
-
-    with unittest.mock.patch.object(worker, "db", Db()):
-        carried = worker.followup_params(None, 1)
+    carried = followup_params(Params({"limit": 1200, "oldest_first": True, "launch": "abc"}), 1)
     assert carried["limit"] == 1200
     assert carried["oldest_first"] is True
 
@@ -326,11 +344,4 @@ def test_a_numbered_window_still_survives_the_hop():
 def test_a_crawl_discovered_task_carries_no_window_at_all():
     """A resolve the crawl queued for itself must not have a window invented for it — a
     default `from_params({})` would impose MAX_REFETCH_MESSAGES on every discovered channel."""
-    import unittest.mock
-
-    class Db:
-        def get_task_params(self, conn, task_id):
-            return {}
-
-    with unittest.mock.patch.object(worker, "db", Db()):
-        assert worker.followup_params(None, 1) is None
+    assert followup_params(Params({}), 1) is None

@@ -13,7 +13,8 @@ claim query itself and a fake would only re-state it.
 
 import pytest
 
-import db_pg
+from crawler.adapters.persistence.postgres.crawl_task_repository import CrawlTaskRepository
+from crawler.adapters.persistence.postgres.connection import DEFAULT_RUN, run_connection
 
 CHANNEL = -9101
 OTHER = -9102
@@ -30,7 +31,7 @@ def conn():
     truncated between tests. A fixture that assumed "account 1 exists" therefore passed alone
     and failed in the suite, which is a property of the run order rather than of the code.
     """
-    with db_pg.get_db(run="default") as connection:
+    with run_connection(DEFAULT_RUN) as connection:
         connection.autocommit = False
         with connection.cursor() as cur:
             cur.execute("""
@@ -65,7 +66,7 @@ def claim_ids(conn, account_id, **kwargs):
     """Claim repeatedly until the queue stops offering, returning the task ids seen."""
     seen = []
     for _ in range(4):
-        got = db_pg.claim_next_task(conn, account_id, **kwargs)
+        got = CrawlTaskRepository(conn).claim_next_task(account_id, **kwargs)
         if not got:
             break
         seen.append(got[0])
@@ -103,7 +104,7 @@ def test_a_status_check_outranks_the_resolve_backlog(conn):
     would be a test of what the queue happens to hold today.
     """
     queue(conn, CHANNEL)
-    first = db_pg.claim_next_task(conn, ACCOUNT, allow_resolve=True, allow_invite=True)
+    first = CrawlTaskRepository(conn).claim_next_task(ACCOUNT, allow_resolve=True, allow_invite=True)
     assert first is not None
     assert first[3] == "RECHECK_STATUS", (
         f"a discovered resolve outranked an analyst's status check: {first}")
@@ -118,12 +119,12 @@ def test_release_claim_returns_a_claimed_task_to_the_queue(conn):
     hands the row back itself.
     """
     task_id = queue(conn, CHANNEL)
-    assert db_pg.claim_next_task(conn, ACCOUNT, allow_resolve=True, allow_invite=True)
+    assert CrawlTaskRepository(conn).claim_next_task(ACCOUNT, allow_resolve=True, allow_invite=True)
     with conn.cursor() as cur:
         cur.execute("UPDATE crawl_tasks SET status='CLAIMED', assigned_to=%s, started_at=NOW() "
                     "WHERE task_id=%s", (str(ACCOUNT), task_id))
 
-    assert db_pg.release_claim(conn, task_id, reason="released on shutdown of fixture") is True
+    assert CrawlTaskRepository(conn).release_claim(task_id, reason="released on shutdown of fixture") is True
     with conn.cursor() as cur:
         cur.execute("""SELECT status, assigned_to, started_at, retry_count, last_error
                        FROM crawl_tasks WHERE task_id=%s""", (task_id,))
@@ -139,7 +140,7 @@ def test_release_claim_returns_a_claimed_task_to_the_queue(conn):
 def test_releasing_something_not_claimed_changes_nothing(conn):
     """Idempotent: a second shutdown, or a race with the lease sweeper, must be harmless."""
     task_id = queue(conn, CHANNEL)
-    assert db_pg.release_claim(conn, task_id, reason="x") is False
+    assert CrawlTaskRepository(conn).release_claim(task_id, reason="x") is False
     with conn.cursor() as cur:
         cur.execute("SELECT status FROM crawl_tasks WHERE task_id=%s", (task_id,))
         assert cur.fetchone()[0] == "PENDING"

@@ -16,8 +16,8 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from crawler.adapters import crawl_fleet
-from crawler.application import queue_actions, queue_admin
-from crawler.application.queue_actions import QueueActionError
+from crawler.application import queue_actions_use_case as queue_actions, queue_admin_use_case as queue_admin
+from crawler.application.queue_actions_use_case import QueueActionError
 from crawler.domain.policy import clock
 from crawler.domain.policy.permissions import Action, require
 from crawler.presentation.api import deps, security, task_state

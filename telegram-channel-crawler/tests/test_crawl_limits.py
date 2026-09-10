@@ -2,7 +2,7 @@
 
 These matter because `config.py` applies `runtime_overrides.json` with
 `globals()[key] = value` at worker startup, with no validation. Before this policy existed
-the only bounds were `min_value`/`max_value` on the Streamlit widgets — enforced for
+a bound that lives only on the input widget is enforced for
 somebody using the form, and not at all for a hand-edited file. An 80000-message pull typed
 into that file would simply have happened, against a rate-limited API that bans accounts.
 """
@@ -224,7 +224,7 @@ def test_saving_one_setting_does_not_wipe_the_others():
     project calling POST /api/settings/crawl with a single key would have silently reset the
     whole crawl -- and that endpoint is now documented and reachable.
     """
-    from crawler.application.crawl_settings import save_crawl_tuning
+    from crawler.application.crawl_settings_use_case import save_crawl_tuning
     from crawler.domain.entities.analyst import Analyst, Role
 
     class Store:

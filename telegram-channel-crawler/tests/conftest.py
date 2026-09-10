@@ -46,7 +46,7 @@ def use_test_database():
     """Point `config.DB_DSN` at the test database for one module, then put it back.
 
     Module-scoped because the fixtures that build a schema are, and reverting is the whole
-    point: `db_pg` reads `config.DB_DSN` at call time, not at import, so nothing needs the
+    point: the connection module reads `config.DB_DSN` at call time, not at import, so nothing needs the
     value to persist beyond the module that set it.
     """
     _refuse_if_live(TEST_DB_DSN)

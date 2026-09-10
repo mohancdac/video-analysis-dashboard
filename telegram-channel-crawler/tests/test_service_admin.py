@@ -8,8 +8,8 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from crawler.application import service_admin
-from crawler.application.service_admin import ServiceAdminError, ServiceAuthFailed
+from crawler.application import service_admin_use_case as service_admin
+from crawler.application.service_admin_use_case import ServiceAdminError, ServiceAuthFailed
 from crawler.domain.entities.analyst import Analyst, Role
 from crawler.domain.entities.service import ServiceClient
 from crawler.domain.policy import service_tokens as tokens
@@ -222,7 +222,7 @@ def test_an_already_queued_recheck_still_writes_an_audit_row():
     AuditLog swallowed the failure by design — the press was never recorded. Measured: 23 API
     calls produced 5 audit rows.
     """
-    from crawler.application import investigation_actions
+    from crawler.application import investigation_actions_use_case as investigation_actions
 
     class Repo:
         def channel_status(self, cid):

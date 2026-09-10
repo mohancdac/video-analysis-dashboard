@@ -1,6 +1,6 @@
 """The rules a universal search is bounded by.
 
-Pure functions, so these are plain calls with no database and no Streamlit. What they protect
+Pure functions, so these are plain calls with no database. What they protect
 is a class of failure that is invisible in the result: a search that quietly matched the wrong
 thing, quietly stopped early, or quietly presented a weak match as a strong one.
 """

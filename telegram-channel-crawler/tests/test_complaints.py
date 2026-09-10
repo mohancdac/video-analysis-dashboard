@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from crawler.application import complaint_intake as intake
-from crawler.application.complaint_intake import ComplaintError, NotNamed, NotReady
+from crawler.application import complaint_intake_use_case as intake
+from crawler.application.complaint_intake_use_case import ComplaintError, NotNamed, NotReady
 from crawler.domain.entities.analyst import Analyst, Role
 from crawler.domain.entities.service import ServiceClient
 from crawler.domain.policy import complaints as policy
@@ -188,6 +188,12 @@ def test_a_target_whose_resolve_failed_IS_queued_again():
     ({"task_status": "CLAIMED"}, policy.RESOLVING),
     ({"channel_id": 9, "title": "X", "last_crawled": None}, policy.CRAWLING),
     ({"channel_id": 9, "title": "X", "last_crawled": "when"}, policy.READY),
+    # Taken down by Telegram: no messages to read, so `last_crawled` is never stamped.
+    ({"channel_id": 9, "title": "X", "restricted": True}, policy.READY),
+    ({"channel_id": 9, "title": "X", "status_state": "banned"}, policy.READY),
+    # Neither fact set is still a channel nobody has read yet.
+    ({"channel_id": 9, "title": "X", "restricted": False,
+      "status_state": "live"}, policy.CRAWLING),
     ({"settled": "bot"}, policy.NOT_A_CHANNEL),
     ({"settled": "user"}, policy.NOT_A_CHANNEL),
     ({"settled": "dead"}, policy.NOT_A_CHANNEL),
@@ -199,7 +205,27 @@ def test_a_target_whose_resolve_failed_IS_queued_again():
 def test_state_of_a_row(row, expected):
     assert intake.state_of({"rejected_reason": None, "settled": None, "task_status": None,
                             "channel_id": None, "title": None, "last_crawled": None,
+                            "restricted": None, "status_state": None,
                             **row}) == expected
+
+
+def test_a_channel_telegram_took_down_does_not_read_as_still_crawling():
+    """The bug this pins, seen live on complaint 212 with two channels and 214 with a third.
+
+    A restricted channel serves an empty history with no error, so `fetch_history` returns
+    before the write that stamps `last_crawled` — and `last_crawled` is the column
+    `state_for` used to mean "a crawl completed". The targets sat in `crawling` for ever
+    while the case file beside them said `banned`.
+
+    `last_crawled` is not the fix: it means *messages were read*, and `bans.status` uses it
+    as the fallback timestamp for when a ban was seen. Stamping it for a channel nobody could
+    read would put a fabricated check time on the finding.
+    """
+    for fact in ({"restricted": True}, {"status_state": "banned"}):
+        row = {"rejected_reason": None, "settled": None, "task_status": None,
+               "channel_id": 9, "title": "X", "last_crawled": None,
+               "restricted": None, "status_state": None, **fact}
+        assert intake.state_of(row) == policy.READY, fact
 
 
 def test_ready_means_a_crawl_completed_not_that_messages_were_found():
@@ -262,7 +288,7 @@ def test_the_complaint_store_writes_only_to_its_own_schema():
     import ast
     import re
     source = (Path(__file__).resolve().parents[1] / "crawler" / "adapters" / "persistence"
-              / "postgres" / "complaints" / "cases.py")
+              / "postgres" / "complaints" / "complaint_repository.py")
     sql = "\n".join(n.value for n in ast.walk(ast.parse(source.read_text()))
                     if isinstance(n, ast.Constant) and isinstance(n.value, str))
     writes = re.findall(r"\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+([A-Za-z_][\w.]*)",

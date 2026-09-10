@@ -11,13 +11,13 @@ from pathlib import Path
 
 import pytest
 
-from crawler.application import channel_labelling
+from crawler.application import channel_labelling_use_case as channel_labelling
 from crawler.domain.entities.analyst import Analyst, Role
 from crawler.domain.policy import labelling
 from crawler.domain.policy.permissions import Action, NotAuthorized, can
 
 REPO = Path(__file__).resolve().parents[1] / "crawler" / "adapters" / "persistence" \
-    / "postgres" / "research" / "labels.py"
+    / "postgres" / "research" / "label_study_repository.py"
 
 ADMIN = Analyst(analyst_id=1, username="admin", role=Role.ADMIN, display_name="admin")
 ANALYST = Analyst(analyst_id=2, username="ana", role=Role.ANALYST, display_name="ana")
@@ -132,7 +132,7 @@ def test_no_use_case_here_can_touch_the_crawl():
     touch, in the course of explaining why it does not touch them.
     """
     names = _identifiers(Path(__file__).resolve().parents[1] / "crawler" / "application"
-                         / "channel_labelling.py")
+                         / "channel_labelling_use_case.py")
     forbidden = {"tasks", "seeds", "channels", "rescore", "reclassify",
                  "manual_classifier_result", "classifier_result"}
     assert names & forbidden == set(), (
@@ -342,7 +342,6 @@ def test_review_serves_only_the_caller_s_own_labels():
     judgement, which is the one thing the agreement statistic cannot survive."""
     sql = _sql_of(REPO)
     assert "l.labelled_by = %(who)s" in sql
-    marker = "ORDER BY c.position\n                LIMIT 1"
     assert "c.position > %(after)s" in sql, "the review walk must be a forward cursor"
 
 
@@ -493,7 +492,7 @@ def test_dividing_the_cohort_is_admin_only_and_never_reaches_a_verdict():
         channel_labelling.assign_cohort(ANALYST, study=repo, labellers=["a", "b"])
     assert repo.calls == []
     source = (Path(__file__).resolve().parents[1] / "crawler" / "adapters" / "persistence"
-              / "postgres" / "research" / "labels.py").read_text()
+              / "postgres" / "research" / "label_study_repository.py").read_text()
     assign = source[source.index("    def assign(self, plan):"):]
     assign = assign[:assign.index("\n    def ")]
     assert "channel_labels" not in assign, (

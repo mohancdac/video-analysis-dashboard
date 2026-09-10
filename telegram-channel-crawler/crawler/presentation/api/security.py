@@ -10,8 +10,8 @@ from datetime import datetime, timezone
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from crawler.application.service_admin import ServiceAuthFailed
-from crawler.application.session_control import SessionRestoreFailed
+from crawler.application.service_admin_use_case import ServiceAuthFailed
+from crawler.application.session_control_use_case import SessionRestoreFailed
 from crawler.domain.policy import api_limits, permissions
 from crawler.domain.policy import sessions as session_policy
 from crawler.presentation.api import deps

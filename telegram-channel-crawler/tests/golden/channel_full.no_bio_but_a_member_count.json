@@ -1,0 +1,11 @@
+[
+  {
+    "call": "CrawlHistoryRepository.record_channel_full",
+    "args": [
+      555,
+      null,
+      1200
+    ],
+    "kwargs": {}
+  }
+]

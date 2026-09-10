@@ -24,7 +24,7 @@ from docx import Document
 
 from crawler.adapters.docx_report import DocxRenderer, read_blocks
 from crawler.adapters.reporting import ChromePdfRenderer, ReportRenderError
-from crawler.application import channel_report as CR
+from crawler.application import channel_report_use_case as CR
 
 #: A one-pixel PNG, as a data URI — the shape every image reaches the report in.
 PIXEL = ("data:image/png;base64,"

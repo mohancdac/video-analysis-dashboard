@@ -1,17 +1,10 @@
 # `web/` — the React console
 
-Replacing the Streamlit console one screen at a time. **Streamlit stays running and
-authoritative** until every screen here has been checked against it; nothing has been deleted.
+The console. A browser application built to static files and served by `api/spa.py` at `/`,
+from the same process and the same origin as the API.
 
-| | |
-|---|---|
-| Ported | **All of them** — Login, Dashboard, Investigation, Reverse Lookup, Fetch, Seeds, Analysts, Control Center |
-| Still Streamlit | Nothing. It stays running and authoritative until every screen is verified. |
-
-Reverse Lookup was taken out of size order deliberately: Seeds and Analysts are both
-admin-only, so until it landed an ordinary analyst gained nothing from the new console and was
-shown a screen saying where their work still lived. That screen is still there for a role with
-nothing ported, which is no longer anybody.
+**Screens:** Login, Dashboard, Investigation, Reverse Lookup, Fetch, Seeds, Analysts,
+Control Center.
 
 ### What Reverse Lookup must not lose
 
@@ -172,7 +165,7 @@ and reaching for a shade that is not in the design is a build error rather than 
 `/api/auth/login` sets `crawler_api_session`: `HttpOnly`, `SameSite=Strict`, `Secure` whenever
 `X-Forwarded-Proto` says the browser is on TLS. **This app never sees the token** — there is no
 `localStorage`, no `Authorization` header, and nothing to steal from a script on the page. It is
-strictly better than the console's own cookie, which Streamlit has to write from JavaScript
+set server-side, so no script on the page can read it
 because it has no server-side cookie API; that is also why the two carry different names.
 
 `SameSite=Strict` removes CSRF from the whole write surface rather than defending 39 endpoints
@@ -198,6 +191,6 @@ wording. The screen must not undo at the edge what the API is careful about.
 ## Serving it
 
 nginx serves `dist/` and proxies `/api` to the API on the same host, so the browser sees one
-origin. Once Streamlit is gone, **HTTP/2 can be turned back on**: it is disabled today only
-because Streamlit is WebSocket-driven and needs the HTTP `Upgrade` mechanism, which h2 has no
+origin. **HTTP/2 can be turned on**: the console opens no WebSocket, so nothing here needs the
+HTTP `Upgrade` mechanism, which h2 has no
 equivalent for. This app polls; it needs no WebSocket.

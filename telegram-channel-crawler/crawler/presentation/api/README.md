@@ -17,6 +17,7 @@
 | `reference.py` | the generated schema, plus the guard derived for each endpoint |
 | `security.py` | the bearer token to actor step, and the two rate limits |
 | `responses.py` | paging and timestamp rendering |
+| `wire.py` | a row's JSON form, defined once so the response shape has one definition |
 | `deps.py` | the composition root: one connection per request |
 | `spa.py` | the built React console, served at `/` from this same process |
 
@@ -150,7 +151,7 @@ by a named person. The audit row records the format, the byte count and the sect
 never the body, which would be a second copy of the evidence.
 
 Serving these needed three things to stop living inside the Investigation view, since a report
-that only a Streamlit page can build is not a report the API can serve:
+that only one screen can build is not a report the API can serve:
 
 | moved to | what |
 |---|---|
@@ -181,13 +182,13 @@ parameter would swallow whole.
 
 ## Progress
 
-`GET /api/tasks/{id}/progress` and `GET /api/launches/{launch_id}`. Streamlit shows progress by
+`GET /api/tasks/{id}/progress` and `GET /api/launches/{launch_id}`. The console shows progress by
 re-executing the page every two seconds; over HTTP that is a poll, and these are what it polls.
 The response carries `poll_after_seconds` so a client behaves like the page rather than choosing
 its own cadence and looking different for no reason.
 
 SSE was considered and not built: it is one more thing to keep alive behind nginx, which here
-already cannot use HTTP/2 because Streamlit needs `Upgrade`.
+carries no WebSocket of its own.
 
 **Follow the launch, not the task the launch returned.** A launch against an unknown handle is
 one row that becomes two or three — resolve, then possibly join, then fetch — so following only

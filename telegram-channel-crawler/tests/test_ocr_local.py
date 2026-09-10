@@ -8,7 +8,7 @@ import pathlib
 
 import pytest
 
-from crawler.application import ocr_local
+from crawler.application import ocr_local_use_case as ocr_local
 from crawler.domain.entities.analyst import Analyst, Role
 from crawler.domain.policy.ocr_queue import OcrQueueError
 from crawler.domain.policy.permissions import NotAuthorized
@@ -227,7 +227,7 @@ def test_the_roster_reports_the_counters_the_repository_actually_returns():
     idle", which is the opposite of what it meant, and nothing about the page could reveal it.
     Found while adding local readers, because a reader visibly working still showed 0.
     """
-    from crawler.adapters.persistence.postgres.media.queue import OcrWorkerRepository
+    from crawler.adapters.persistence.postgres.media.ocr_queue_repository import OcrWorkerRepository
     import inspect
 
     listed = inspect.getsource(OcrWorkerRepository.list_all)

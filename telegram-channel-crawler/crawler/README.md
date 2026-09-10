@@ -1,7 +1,7 @@
 # `crawler/` — the layered package
 
 This package holds the parts of the system that have a clean structure. The flat modules in
-the root directory (`db_pg.py`, `worker.py`, `config.py`) are older. They still do real work.
+the root directory — now only `config.py` — are older. It still does real work.
 See section 4 of the [root README](../README.md).
 
 ## The four layers
@@ -22,7 +22,7 @@ shape of the package.
 | domain | [`domain/`](domain/) | The rules, the values, the extraction | Import anything but the standard library |
 | application | [`application/`](application/) | One module for each use case | Open a connection. Do input or output. |
 | adapters | [`adapters/`](adapters/) | Postgres, Telethon, the disk, the renderers | Hold a business rule |
-| presentation | [`presentation/`](presentation/) | The Streamlit pages, the OCR API, the CLI | Do an authorization check |
+| presentation | [`presentation/`](presentation/) | The HTTP API, the console it serves, the OCR API, the CLI | Do an authorization check |
 
 ## Why the rule has a tool
 

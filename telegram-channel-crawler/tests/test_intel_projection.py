@@ -15,14 +15,14 @@ The failure mode is the point. A search that returns nothing looks the same whet
 was never collected or merely never indexed, so nothing about using the page could have
 revealed it — it took a user reporting one phone number they knew was there.
 
-These tests need no database: the resolution is checked against `db_pg.schema_for_run`, which
+These tests need no database: the resolution is checked against `schema_for_run`, which
 is the single definition of where a run lives.
 """
 
 import pytest
 
-import db_pg
-from crawler.adapters.persistence.postgres.intel import projection
+from crawler.adapters.persistence.postgres.connection import schema_for_run
+from crawler.adapters.persistence.postgres.intel import intel_projection as projection
 
 
 class FakeCursor:
@@ -63,10 +63,10 @@ def test_the_default_run_resolves_to_the_public_schema():
 
 
 def test_resolution_goes_through_the_one_definition():
-    """`db_pg.schema_for_run` is where "which schema holds this run" is decided. A second copy
+    """`schema_for_run` is where "which schema holds this run" is decided. A second copy
     here is exactly how the two came apart in the first place."""
     for run in ("default", None, ""):
-        assert projection._safe_schema(FakeConn(), run) == db_pg.schema_for_run(run)
+        assert projection._safe_schema(FakeConn(), run) == schema_for_run(run)
 
 
 def test_a_named_run_still_uses_its_own_schema():
@@ -105,7 +105,7 @@ def test_every_projected_kind_is_in_the_selector_vocabulary():
 def test_the_projection_and_the_sightings_reader_cover_the_same_kinds():
     """`sightings._MESSAGE_SOURCES` is the reverse of `_SELECTOR_SOURCES`. A kind in one and
     not the other is either indexed with no way back to its messages, or the opposite."""
-    from crawler.adapters.persistence.postgres import sightings
+    from crawler.adapters.persistence.postgres import sightings_repository as sightings
 
     projected = {kind for kind, *_rest in projection._SELECTOR_SOURCES}
     traceable = set(sightings._MESSAGE_SOURCES)

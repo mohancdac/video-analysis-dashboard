@@ -10,7 +10,7 @@ Telegram error alone:
   and the worker records permanent failures on the identifier so a later pass does not
   rediscover and re-resolve them.
 
-Lifted from `worker.py` so use cases can raise and catch them without importing the worker,
+Kept in the domain so use cases can raise and catch them without importing the worker,
 and so the Telethon adapter has domain vocabulary to translate MTProto exceptions into. The
 adapter is the only place that should know what `FloodWaitError` is.
 """
@@ -23,7 +23,7 @@ class CrawlError(Exception):
 class RetryableCrawlError(CrawlError):
     """The attempt failed for a reason that may not recur. Try again after `delay_seconds`.
 
-    `delay_seconds` is required rather than defaulted here: the caller in worker.py applies
+    `delay_seconds` is required rather than defaulted here: the caller applies
     `config.RETRY_DELAY_SECONDS` when Telegram gave no figure, and a domain module has no
     business reading config. A flood wait must pass through the delay Telegram supplied.
     """
@@ -42,6 +42,30 @@ class ChannelPrivate(PermanentCrawlError):
 
     Its own type because the response is specific: queue a JOIN_CHANNEL task when a public
     username is known, rather than retrying a read that can only keep failing.
+    """
+
+
+class ChannelGone(PermanentCrawlError):
+    """Telegram says there is nothing there — not that anything was violated.
+
+    Its own type because "gone" and "banned" are different claims and only one is evidence of
+    a takedown. A report calling a freed username a takedown would assert something nobody
+    established, so the two must not collapse into one error on the way out of the adapter.
+
+    `error_name` is the provider's own class name, which is what the status log line reports.
+    """
+
+    def __init__(self, reason, *, error_name=""):
+        super().__init__(reason)
+        self.error_name = error_name
+
+
+class AlreadyJoined(CrawlError):
+    """This account is a participant already, so the join was a no-op rather than a failure.
+
+    Neither retryable nor permanent: the desired state is the current state. Its own type so
+    the caller can queue the read it was going to queue anyway, instead of treating a
+    successful outcome as a refusal and blocking the task.
     """
 
 

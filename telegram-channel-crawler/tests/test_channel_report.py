@@ -8,7 +8,7 @@ about how any single value is worded.
 
 import pytest
 
-from crawler.application import channel_report as R
+from crawler.application import channel_report_use_case as R
 from crawler.domain.entities.analyst import Analyst
 from crawler.domain.policy import bans
 from crawler.domain.policy.permissions import Action, NotAuthorized, Role, can

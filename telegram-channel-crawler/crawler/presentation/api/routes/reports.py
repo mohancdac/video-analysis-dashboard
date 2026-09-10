@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 
 from crawler.adapters.reporting import ReportRenderError
-from crawler.application import channel_case, channel_report, exports
+from crawler.application import channel_case, channel_report_use_case as channel_report, exports
 from crawler.domain.policy import risk as risk_policy
 from crawler.domain.policy.permissions import Action, require
 from crawler.presentation.api import deps, security
@@ -263,7 +263,7 @@ async def iocs_csv(kind: str, q: str = Query(None, max_length=200),
     """
     import csv
 
-    from crawler.adapters.persistence.postgres.ioc_rollup import KINDS
+    from crawler.adapters.persistence.postgres.ioc_rollup_repository import KINDS
     if kind not in KINDS:
         raise HTTPException(status_code=404,
                             detail=f"unknown kind; one of {', '.join(KINDS)}")

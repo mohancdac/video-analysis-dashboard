@@ -5,5 +5,5 @@ hiding a screen from an analyst is navigation, not authorization -- the check th
 protects a destructive operation lives in its use case, where every caller meets it.
 
 The console itself is a browser application under `web/`, built to static files and served by
-`api/spa.py`. There are no views in Python: Streamlit was retired on 2026-09-09.
+`api/spa.py`. There are no views in Python.
 """

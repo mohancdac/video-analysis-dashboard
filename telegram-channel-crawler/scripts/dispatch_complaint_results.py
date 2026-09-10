@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import config  # noqa: E402
 from crawler.adapters.notify.complaint_callback import ComplaintCallback, ReportFile  # noqa: E402
-from crawler.application import complaint_delivery, complaint_intake  # noqa: E402
+from crawler.application import complaint_delivery_use_case as complaint_delivery, complaint_intake_use_case as complaint_intake# noqa: E402
 from crawler.domain.entities.service import ServiceClient  # noqa: E402
 from crawler.presentation.api import deps  # noqa: E402
 from crawler.presentation.api.routes import reports  # noqa: E402
@@ -42,10 +42,18 @@ DISPATCHER = ServiceClient(service_id=0, name="complaint-dispatch")
 #: a queue of dispatchers all sending the same result is exactly what must not happen.
 LOCK_KEY = 0x0C0FFEE
 
-#: What goes on the wire. HTML because their handler takes it and their analysts read it; a
-#: file part rather than a string field so PDF or Word is a different `ReportFile` and nothing
-#: else -- no second body shape, no change at their end.
-FORMAT = "html"
+#: What goes on the wire. Word, because their analysts open it, annotate it and attach it to
+#: their own filing -- an HTML file is a page, not a document somebody can work in.
+#:
+#: This is the whole switch. The file part carries its own filename and content type from the
+#: renderer's `EXTENSION` and `MIME`, so their handler sees a different attachment and nothing
+#: else: no second body shape, no change at their end. That is what the multipart shape was
+#: chosen for.
+#:
+#: The document itself is unchanged either way -- `DocxRenderer` re-renders the same HTML
+#: string `build_report_html` produces, so what they receive carries the same sections, in the
+#: same order, as the report the console shows.
+FORMAT = "docx"
 
 
 class _DryRun:

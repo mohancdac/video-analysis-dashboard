@@ -18,8 +18,8 @@ from datetime import datetime
 
 import pytest
 
-from crawler.application import universal_search as U
-from crawler.application.lookup_selector import SelectorQueryError
+from crawler.application import universal_search_use_case as U
+from crawler.application.lookup_selector_use_case import SelectorQueryError
 from crawler.domain.entities.analyst import Analyst
 from crawler.domain.policy import search as policy
 from crawler.domain.policy.permissions import NotAuthorized, Role

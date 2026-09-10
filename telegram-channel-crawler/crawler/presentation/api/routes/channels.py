@@ -7,12 +7,12 @@ the GET that shows the score it overrides.
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from crawler.application import investigation_actions
-from crawler.application.investigation_actions import InvestigationActionError
+from crawler.application import investigation_actions_use_case as investigation_actions
+from crawler.application.investigation_actions_use_case import InvestigationActionError
 from crawler.domain.policy.permissions import NotAuthorized
 from crawler.presentation.api import deps, security
 from crawler.presentation.api.responses import MAX_PAGE, iso, page
-from crawler.presentation.client import wire
+from crawler.presentation.api import wire
 
 router = APIRouter(prefix="/api/channels", tags=["channels"])
 

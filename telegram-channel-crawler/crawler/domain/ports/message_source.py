@@ -10,14 +10,12 @@ The contract is that **implementations raise domain errors**, never MTProto ones
 know what `telethon.errors.FloodWaitError` is has Telethon in its dependency graph, and
 everything downstream inherits it.
 
-Three MTProto facts the interface deliberately hides:
+Two MTProto facts the interface deliberately hides:
 
 - **`access_hash` is per-account.** A channel id plus one account's hash is meaningless to
   another account — borrowing one raises ChannelInvalidError. So callers pass a
   `ChannelRef` naming the channel, and the implementation supplies the hash for whichever
   account it is signed in as.
-- **`GetFullChannel` is a separate call** from resolving, and is the only source of member
-  count and bio.
 - **Message references expire.** Media has to be downloaded during the crawl, not from a
   reference stored for later — which is why the OCR pipeline downloads at crawl time.
 """
@@ -64,13 +62,6 @@ class MessageSource(Protocol):
         """
         ...
 
-    async def get_profile(self, ref):
-        """The channel's `ChannelProfile`, or None if the account cannot see it.
-
-        Returns None rather than raising for an unavailable profile: many broadcast channels
-        simply do not expose one, and that is ordinary rather than an error.
-        """
-        ...
 
     async def download_media(self, message, *, max_bytes=None):
         """The bytes of a message's attachment, or None if they cannot be fetched.
@@ -81,10 +72,3 @@ class MessageSource(Protocol):
         a stored id could not honour the contract.
         """
 
-    async def get_admin_user_ids(self, ref):
-        """(user_id, username, display_name, role) tuples for the channel's operators.
-
-        Returns an empty sequence when the list is hidden, which is the common case for
-        broadcast channels — they almost always restrict it.
-        """
-        ...

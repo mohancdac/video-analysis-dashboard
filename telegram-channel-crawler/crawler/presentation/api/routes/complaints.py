@@ -14,8 +14,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from crawler.application import complaint_intake
-from crawler.application.complaint_intake import ComplaintError, NotNamed, NotReady
+from crawler.application import complaint_intake_use_case as complaint_intake
+from crawler.application.complaint_intake_use_case import ComplaintError, NotNamed, NotReady
 from crawler.domain.policy import complaints as policy
 from crawler.presentation.api import deps, security
 from crawler.presentation.api.responses import iso

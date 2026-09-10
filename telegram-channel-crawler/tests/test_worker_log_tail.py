@@ -8,7 +8,7 @@ reported as a line.
 import pytest
 from fastapi.testclient import TestClient
 
-import process_manager
+from crawler.adapters import worker_supervisor as process_manager
 from crawler.domain.entities.analyst import Analyst, Role
 from crawler.presentation.api import app as api, deps, security
 

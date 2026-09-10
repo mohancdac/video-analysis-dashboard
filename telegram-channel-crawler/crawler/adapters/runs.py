@@ -15,7 +15,9 @@ Not a permission boundary — `crawler.application.run_admin` guards these.
 """
 
 
-import db_pg
+from crawler.adapters.persistence.postgres.schema import reset_run
+from crawler.adapters.persistence.postgres.connection import schema_for_run
+from crawler.adapters.persistence.postgres.connection import DEFAULT_RUN, run_connection
 
 
 
@@ -28,7 +30,7 @@ def _forget_in_index(run):
     Runs after the schema is gone rather than before, so a failed drop does not leave the
     index emptied for data that still exists — the recoverable order.
     """
-    with db_pg.get_db() as conn:
+    with run_connection(DEFAULT_RUN) as conn:
         with conn.cursor() as cur:
             cur.execute("DELETE FROM intel.observations WHERE campaign = %s", (run,))
             cur.execute("""
@@ -50,12 +52,12 @@ class RunLifecycle:
         self._outputs_root = outputs_root
 
     def _outputs_for(self, run):
-        return self._outputs_root / (run or db_pg.DEFAULT_RUN)
+        return self._outputs_root / (run or DEFAULT_RUN)
 
 
     def reset(self, run):
         """Empty a run's data, keeping the run itself. Returns the table count emptied."""
-        tables = db_pg.reset_run(run)
+        tables = reset_run(run)
         _forget_in_index(run)
         return tables
 
@@ -65,20 +67,18 @@ class RunLifecycle:
     def stats(self, run):
         """Channel, task and bot counts for one run. Zeros when its schema has no tables yet.
 
-        Takes a connection from `db_pg.get_db`, which is the point of moving it. The `db_pg`
-        version called `psycopg2.connect(config.DB_DSN)` directly and closed it in a `finally`
-        — a second connection path that went around `adapters/persistence/postgres/
-        connection.py`, where connection scope is decided. It resolved the schema correctly,
-        so this is not the run-less defect that the six deleted functions had; it is the last
-        place that opened a connection of its own without saying why.
+        Takes a connection from `run_connection`. Calling `psycopg2.connect(config.DB_DSN)`
+        here instead would be a second connection path around
+        `adapters/persistence/postgres/connection.py`, which is where connection scope is
+        decided.
 
         The `information_schema` probe stays. A run whose schema exists but has no tables is a
         real state — `create_run` makes the schema first — and querying `channels` there
         raises `UndefinedTable` rather than returning zero.
         """
-        schema = db_pg.schema_for_run(run)
+        schema = schema_for_run(run)
         stats = {"channels": 0, "tasks": 0, "pending": 0, "bots": 0}
-        with db_pg.get_db(run=run) as conn:
+        with run_connection(run) as conn:
             with conn.cursor() as cur:
                 cur.execute("""SELECT 1 FROM information_schema.tables
                                 WHERE table_schema = %s AND table_name = 'channels'""",

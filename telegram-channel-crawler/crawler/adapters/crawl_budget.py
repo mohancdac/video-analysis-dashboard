@@ -15,7 +15,7 @@ def with_caps(roster):
     One definition, shared by the launch panel and the API: the two must agree about why a task
     is not moving, and a second copy would drift the moment a cap changed shape.
     """
-    import account_manager
+    from crawler.adapters.telegram import account_manager
     import config
 
     configured_invites = getattr(config, "INVITE_CHECKS_PER_HOUR", None)

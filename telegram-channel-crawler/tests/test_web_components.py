@@ -331,7 +331,7 @@ def test_the_entity_totals_say_what_they_do_not_mean():
     assert "never assumed a country code" in source, "phones carry their own caveat"
 
 
-# ------------------------------------------------------------- the three Streamlit gaps closed
+# ------------------------------------------------------------------- three gaps closed
 def test_the_backup_watchlist_is_a_tab_beside_the_risk_bands():
     """It answers the same question the bands do — "which channels" — and its rows appear in
     no band: they score low or Unassessed by design, most being empty. Listed only in a panel

@@ -11,7 +11,11 @@ import contextlib
 
 import pytest
 
-import worker
+from crawler.adapters.persistence.postgres.crawl.seed_registry import SeedRegistry
+from crawler.presentation.cli import crawl_worker as worker
+from crawler.adapters.persistence.postgres.account_repository import AccountRepository
+from crawler.adapters.persistence.postgres.crawl_task_repository import CrawlTaskRepository
+from crawler.adapters.persistence.postgres.task_run_repository import TaskRunRepository
 
 
 class _FakeClient:
@@ -50,15 +54,16 @@ def oneshot(monkeypatch):
             autocommit = False
         yield _Conn()
 
-    monkeypatch.setattr(worker.db, "init_db", lambda *a, **k: None)
-    monkeypatch.setattr(worker.db, "get_db", _fake_get_db)
-    monkeypatch.setattr(worker.db, "get_or_create_account", lambda *a, **k: 1)
+    monkeypatch.setattr(worker.schema, "init_db", lambda *a, **k: None)
+    monkeypatch.setattr(worker, "run_connection", _fake_get_db)
+    # The account row and the scheduler tick go through repositories.
+    monkeypatch.setattr(AccountRepository, "get_or_create", lambda self, *a, **k: 1)
 
-    def _schedule(conn):
+    def _schedule(self):
         calls["scheduled"] += 1
         return 9  # as if the re-fetch's links promoted
 
-    monkeypatch.setattr(worker.db, "schedule_new_targets", _schedule)
+    monkeypatch.setattr(CrawlTaskRepository, "schedule_new_targets", _schedule)
 
     async def _run_single_task(client, conn, session_name, account_id, task_id):
         calls["ran_task"].append(task_id)
@@ -86,10 +91,12 @@ def test_oneshot_refetch_ticks_the_scheduler(oneshot):
 def test_oneshot_does_not_start_a_crawl_pass(oneshot, monkeypatch):
     """The tick must not turn the one-shot into a full pass; it still claims nothing more."""
     claimed = []
-    monkeypatch.setattr(worker.db, "claim_next_task",
-                        lambda *a, **k: claimed.append(1) or None)
-    monkeypatch.setattr(worker, "load_seeds", lambda *a, **k: pytest.fail(
-        "one-shot mode must not load seeds"))
+    # Patched on the repository the loop claims through, not on worker: `main` reaches the
+    # queue through TaskRunRepository now.
+    monkeypatch.setattr(TaskRunRepository, "claim_next",
+                        lambda self, *a, **k: claimed.append(1) or None)
+    monkeypatch.setattr(SeedRegistry, "load_into_observations",
+                        lambda self: pytest.fail("one-shot mode must not load seeds"))
 
     asyncio.run(worker.main("sess", None, "testrun", task_id=76))
 

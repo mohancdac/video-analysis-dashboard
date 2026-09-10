@@ -5,13 +5,13 @@ to an account holding no `channel_access` for its channel, which `claim_next_tas
 offer to that account while the pin stopped every other account taking it. PENDING, no
 assignment, no error, no reason, and nothing in the console able to act on it.
 
-Plain function calls with fake repositories — no database, no Streamlit.
+Plain function calls with fake repositories — no database.
 """
 
 import pytest
 
-from crawler.application import queue_actions
-from crawler.application.queue_actions import QueueActionError
+from crawler.application import queue_actions_use_case as queue_actions
+from crawler.application.queue_actions_use_case import QueueActionError
 from crawler.domain.entities.analyst import Analyst, Role
 from crawler.domain.policy.permissions import NotAuthorized
 

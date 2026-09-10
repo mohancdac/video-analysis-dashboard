@@ -13,7 +13,7 @@ that handler.
     POST /ocr/result                 {"sha256": ..., "findings": [...]}
     POST /ocr/failed                 {"sha256": ..., "error": "..."}
 
-Starlette rather than FastAPI because Streamlit already depends on it, so the API adds no new
+Starlette rather than FastAPI because it is already a dependency, so this adds no new
 package to a law-enforcement deployment. Five endpoints do not need a schema framework.
 
 **Run it behind the existing nginx.** Bound to loopback, proxied under `/ocr/`, so it inherits
@@ -31,13 +31,13 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from crawler.adapters.persistence.postgres.connection import registry_connection
-from crawler.adapters.persistence.postgres.media.queue import (
+from crawler.adapters.persistence.postgres.media.ocr_queue_repository import (
     OcrQueueRepository,
     OcrWorkerRepository,
 )
 from crawler.adapters.storage.filesystem import FilesystemMediaStore
-from crawler.application import ocr_service
-from crawler.application.ocr_service import OcrAuthFailed
+from crawler.application import ocr_service_use_case as ocr_service
+from crawler.application.ocr_service_use_case import OcrAuthFailed
 from crawler.domain.policy import media as media_policy
 
 #: Bounded so a malformed or hostile body cannot be streamed into memory. A claim or a result

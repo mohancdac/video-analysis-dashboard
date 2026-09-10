@@ -18,6 +18,8 @@ loading it, so a blob that grew wrong — or a path that somehow resolved outsid
 cannot pull an unbounded amount into memory on an OCR desktop's request.
 """
 
+import config
+
 import os
 import tempfile
 from pathlib import Path
@@ -133,3 +135,14 @@ def _discard(path):
         os.unlink(path)
     except OSError:
         pass
+
+
+def open_media_store():
+    """The media store, or None when downloading is switched off.
+
+    Returns None rather than a no-op store so the call site reads as a decision: media is off,
+    nothing is attempted, and no directory is created on a box that did not ask for one.
+    """
+    if not getattr(config, "DOWNLOAD_MEDIA", False):
+        return None
+    return FilesystemMediaStore(config.MEDIA_ROOT)

@@ -54,14 +54,14 @@ sudo systemctl restart telegram-crawler-api
 journalctl -u telegram-crawler-api -f       # the tracebacks go here, not to the browser
 
 # A crawl worker
-.venv/bin/python worker.py --session <name> --run default
+.venv/bin/python -m crawler.presentation.cli.crawl_worker --session <name> --run default
 
 # One task only, then exit
-.venv/bin/python worker.py --session <name> --run default --task-id N
+.venv/bin/python -m crawler.presentation.cli.crawl_worker --session <name> --task-id N
 
 # The tests and the architecture rules
-.venv/bin/pytest         # 1351 tests, about 10 seconds
-.venv/bin/lint-imports   # five contracts. These must stay green.
+.venv/bin/pytest         # about 2,700 tests, 11 seconds
+.venv/bin/lint-imports   # six contracts. These must stay green.
 
 # The first admin account. This command refuses to run a second time.
 .venv/bin/python -m crawler.presentation.cli.bootstrap_admin --username <name>
@@ -91,15 +91,16 @@ domain         The entities, the extraction, the classification, the policy   (s
 Python cannot make this rule true. Nothing stops a domain module from an import of
 `psycopg2`. **`.importlinter` does this check instead, and `lint-imports` must stay green.**
 
-The five contracts are:
+The six contracts are:
 
 | # | Contract |
 |---|---|
 | 1 | The layers point inward. |
 | 2 | `crawler.domain` imports the standard library and nothing else. |
 | 3 | `crawler.application` does no input or output. It receives repositories. It does not open a connection. |
-| 4 | `crawler.domain` and `crawler.application` must not import the flat modules (`db_pg`, `config`, `worker`). The adapters and the presentation layer can import them. |
+| 4 | `crawler.domain` and `crawler.application` must not import the flat modules (`config`, `account_manager`, `process_manager`). The adapters and the presentation layer can import them. |
 | 5 | The OCR desktop client is independent. It must not import the remainder of the system. |
+| 6 | An API handler reads through a query service. It must not name a repository or `psycopg2`. |
 
 If a contract fails, the layers are wrong. The contract is not wrong.
 
@@ -112,7 +113,7 @@ If a contract fails, the layers are wrong. The contract is not wrong.
 | [`crawler/application/`](crawler/application/) | The use cases. Each guarded operation is here. |
 | [`crawler/adapters/`](crawler/adapters/) | Postgres, Telethon, the disk, the renderers. |
 | [`crawler/presentation/`](crawler/presentation/) | The HTTP API, the OCR API, the CLI. The console itself is in [`web/`](web/). |
-| [`tests/`](tests/) | 1351 tests. Most of them need no database. |
+| [`tests/`](tests/) | 2,700 tests. Most of them need no database. |
 | [`scripts/`](scripts/) | The backfills. Each one has a `--dry-run` option. |
 | [`deploy/`](deploy/) | The systemd units, nginx, and the certificate. |
 | [`ocr_client/`](ocr_client/) | The desktop client that reads the images. |
@@ -120,25 +121,30 @@ If a contract fails, the layers are wrong. The contract is not wrong.
 
 ---
 
-## 4. The migration is not complete, and this is on purpose
+## 4. Where storage lives
 
-The layered package is real. But `db_pg.py` (2,398 lines) and the three large views are still
-the authority for everything that is not yet moved.
+There is **one repository for each aggregate**. The rows that must change together share a
+module. Each module has the name of the class it holds. `channel_repository.py` holds
+`ChannelRepository`. You do not have to open the file to know what it does.
 
-**The rule is: convert when you have a reason.** When you touch a page, or a `db_pg`
-function, for real work, move that part behind an adapter as you do the work. **Do not do the
-remainder of the split as a project.** It is a large move of code with no change to the
-behaviour. It is also the change most likely to put a quiet bug into code that is correct
-today. The contracts keep the core clean while the remainder waits.
+| Module | What it owns |
+|---|---|
+| `crawl_task_repository.py` | Everything that touches `crawl_tasks`. |
+| `schema.py` | The shape of the database: `SCHEMA`, `MIGRATIONS`, `init_db`, `reset_run`, and the `ensure_*` guards. |
+| `connection.py` | The connections. `run_connection(run)` needs the run. It raises if the run is missing. |
+| `channel_reclassifier.py` | The pass that scores every channel again from stored data. |
 
-Some adapters send the work to `db_pg` on purpose. They do not write the logic a second time:
+The queue has **one owner** because three callers read and write `crawl_tasks`: the task
+lifecycle of the worker, the resolve path, and the investigation panel. A second copy of the
+claim order is a second rule for how the crawler uses its API budget.
 
-- `SeedRepository` sends the work to `create_resolve_task_if_new`.
-- `InvestigationRepository` sends the work to `request_refetch`.
-- `application/reclassify.py` sends the work to `db_pg.reclassify_run`.
+`run_connection` needs the run for a reason. A connection function that supplies a default
+reads the run from ambient state. On a shared process, the selection of one analyst then
+sends the queries of a different analyst to the wrong dataset.
 
-These functions hold rules that the crawler needs, such as the task priority and the check
-for a duplicate fetch. Two copies of a rule become different with time.
+**Two ratchets watch the edges.** `tests/test_repository_surface.py` holds the list of
+repository methods that nothing calls. The list can become shorter. It must not become longer
+by accident. `tests/test_console_covers_the_api.py` does the same for the endpoints.
 
 ---
 
@@ -253,30 +259,25 @@ more than more speed**, because an anti-ban budget limits the throughput.
 
 ---
 
-## 7. The flat modules in the root directory
+## 7. The one file in the root directory
 
-These files are before the layered package. They still do real work.
+One file. `config.py` stays here because it is read by every layer that is permitted to read
+it, and because it rewrites its own module variables at import — process-wide state that a
+package directory would not make any safer.
 
 | File | Purpose |
 |---|---|
-| `app.py` | The entry point. 44 lines: page configuration, the login gate, the page list. |
-| `worker.py` | The crawl worker. `fetch_history` still holds the main loop. |
-| `db_pg.py` | The Postgres layer. The authority for everything not yet moved. |
 | `config.py` | The credentials and the crawl tunable values. |
-| `account_manager.py` | The roster of Telegram accounts, and the login inside the console. |
-| `process_manager.py` | Start and stop the worker processes. |
-| `rescore_channels.py` | A one-time pass over data that the system already holds. |
-| `login.py` | An interactive Telethon login, for a new account. |
 
-`export_graph.py` and `backfill_channel_full.py` moved to [`orphaned/`](orphaned/) on
-2026-08-25 with `merge_runs.py` and `settle_known_resolves.py`. Nothing imports them and
-nothing runs them; see that directory's README before running any of them.
+Two directories hold state, not code. Neither is in version control.
 
+| Directory | Contents |
+|---|---|
+| `sessions/` | The Telethon `.session` files. **Each one is a live Telegram credential:** a person who holds it can act as that account. |
+| `run/` | The PID files, the log files and the runtime file of each worker. |
 
-`ui_common.py` moved into `crawler/application/channel_case.py`, `link_check.py` into
-`crawler/adapters/link_check.py`, and `detect_backups.py` into `scripts/` — each is now
-where its layer or its "run by hand" nature says it belongs, with no callers left pointing
-at the old root-level path.
+[`orphaned/`](orphaned/) holds retired one-off scripts. Nothing imports them and nothing runs
+them. Read that directory's README before you run any of them.
 
 > **CAUTION: `config.py` writes to its own module variables at import.** It reads
 > `runtime_overrides.json`. The values are therefore for the full process, not for one

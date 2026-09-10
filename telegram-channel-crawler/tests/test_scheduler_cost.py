@@ -14,9 +14,14 @@ import pathlib
 
 import pytest
 
-import db_pg
+from crawler.adapters.persistence.postgres.schema import MIGRATIONS
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+#: The DDL guards live in their own module, which imports no repository so any of them may
+#: depend on it. `ADD COLUMN IF NOT EXISTS` takes an ACCESS EXCLUSIVE lock even as a no-op, so
+#: each guard memoises itself, and marks itself only after its own statement.
+GUARDS = ROOT / "crawler" / "adapters" / "persistence" / "postgres" / "schema.py"
 
 #: Every `lower(...)` filter `create_resolve_task_if_new` runs, and the index that serves it.
 #: A plain index on the column cannot answer these -- Postgres needs the expression indexed.
@@ -37,7 +42,7 @@ def test_every_lower_lookup_in_the_scheduler_loop_has_a_functional_index(name, t
     candidate is already queued -- which is exactly why a tick creates nothing -- so nearly
     every candidate ran that scan to completion.
     """
-    ddl = db_pg.MIGRATIONS
+    ddl = MIGRATIONS
     assert name in ddl, f"{name} is not created by MIGRATIONS, so a fresh database lacks it"
     table = target.split(" ", 1)[0]
     assert f"ON {table}" in ddl and target.split("(", 1)[1].rstrip(")") in ddl
@@ -50,7 +55,7 @@ def test_the_column_guards_do_not_run_an_alter_table_per_candidate():
     tick, measured at 17.7s, each one briefly locking the table all four workers claim from.
     They are memoised now, so a connection pays for them once.
     """
-    source = (ROOT / "db_pg.py").read_text()
+    source = GUARDS.read_text()
     for column in ("origin", "params"):
         assert f'(id(conn), "{column}") in _TASK_COLUMNS_ENSURED' in source, (
             f"the {column} guard is not memoised and will run per candidate again")
@@ -64,7 +69,7 @@ def test_the_two_guards_are_memoised_separately():
     that had never run -- leaving a missing column on exactly the path that needs it. Caught
     while writing the memo, not after.
     """
-    source = (ROOT / "db_pg.py").read_text()
+    source = GUARDS.read_text()
     tree = ast.parse(source)
     marks = [n for n in ast.walk(tree)
              if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
@@ -78,8 +83,8 @@ def test_the_two_guards_are_memoised_separately():
 
 def test_the_guard_is_marked_only_after_the_statement_succeeds():
     """A failure has to leave the guard armed, or one error disables it for the connection."""
-    source = (ROOT / "db_pg.py").read_text()
-    body = source[source.index("def ensure_task_origin"):source.index("def get_task_params")]
+    source = GUARDS.read_text()
+    body = source[source.index("def ensure_task_origin"):source.index("def ensure_task_params")]
     alter = body.index("ADD COLUMN IF NOT EXISTS origin")
     mark = body.index('_TASK_COLUMNS_ENSURED.add((id(conn), "origin"))')
     assert mark > alter, "the connection is marked before the ALTER has run"

@@ -12,7 +12,7 @@ import dataclasses
 
 import pytest
 
-from crawler.application.run_admin import (
+from crawler.application.run_admin_use_case import (
     reset_run,
 )
 from crawler.domain.entities.analyst import Analyst, Role

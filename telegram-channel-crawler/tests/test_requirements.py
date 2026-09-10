@@ -24,9 +24,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 #: Modules that belong to this repository. An import of one of these is not a dependency.
 LOCAL = {
-    "crawler", "ocr_client", "tests", "app", "config", "db_pg", "worker",
-    "account_manager", "process_manager", "rescore_channels",
-    "login",
+    "crawler", "ocr_client", "tests", "config",
 }
 
 #: The import name is not always the package name.
@@ -65,7 +63,9 @@ def _production_sources():
     out = []
     for path in glob.glob(os.path.join(ROOT, "**", "*.py"), recursive=True):
         rel = os.path.relpath(path, ROOT)
-        if rel.startswith((".venv", "tests", "scripts")) or "__pycache__" in rel:
+        # `orphaned/` holds retired one-offs kept for the record. They are not built, not
+        # run, and not part of what a fresh machine has to satisfy.
+        if rel.startswith((".venv", "tests", "scripts", "orphaned")) or "__pycache__" in rel:
             continue
         out.append(path)
     return out

@@ -32,7 +32,7 @@ def with_state(roster, *, workers=None, processes=None):
     the database.
     """
     if processes is None:
-        import process_manager
+        from crawler.adapters import worker_supervisor as process_manager
         processes = process_manager
     running = uptimes(workers if workers is not None
                       else processes.get_all_worker_statuses())

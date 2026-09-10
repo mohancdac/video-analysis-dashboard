@@ -8,18 +8,26 @@ that connection.
 | Module | Contents |
 |---|---|
 | `connection.py` | Connections with an explicit scope. Each caller names its run. |
-| `tasks.py` | The crawl queue. Counts, recent tasks, failures, and the administrative writes. |
-| `investigation.py` | The analyst actions on the Investigation page, the manual risk columns, the suppression list, the fetch history and the backup claims. |
-| `channels.py` | The channel roster. Reads only. Every read resolves the analyst override through the generated `effective_*` columns. |
-| `messages.py` | Stored messages for one channel: the count, the window, and the attachments on them. Reads only. |
-| `channel_evidence.py` | What one channel posted: websites, financial and contact identifiers, images, and what it shares with its peers. Reads only. |
-| `graph.py` | The reference graph: edges out, edges in, ref-key resolution, node rows, whole-run aggregation. Reads only. |
-| `ioc_rollup.py` | Whole-run IOC rollups for the Dashboard. Reads only. |
-| `crawl_stats.py` | The Control Center's monitoring counts for one run, in one read. Reads only. |
-| `seeds.py` | Put a seed target into the queue. |
-| `accounts.py` | The Telegram accounts of the crawler. These are phone numbers, not analyst logins. Also who can read a given channel, because `channel_access` is keyed by account. |
-| `websites.py` | Which channels promoted a website. |
-| `sightings.py` | Where a selector was posted: the message, not the count. |
+| `schema.py` | The shape of the database: `SCHEMA`, `MIGRATIONS`, `init_db`, `reset_run`, and the lazy `ensure_*` guards. |
+| `crawl_task_repository.py` | Everything that touches `crawl_tasks`: the claim, the dispositions, the scheduler and its inverse. |
+| `crawl_history_repository.py` | What one history crawl reads and writes: messages, edges, promotions, admins, bots, media links. |
+| `observation_repository.py` | What the crawl has seen an identifier be, and the skip-list of what it turned out to be. |
+| `resolution_repository.py` | What a resolve, a join or a status check reads and writes. |
+| `task_run_repository.py` | Claiming one task and recording how it ended. |
+| `channel_reclassifier.py` | Re-score every channel in a run from stored evidence. |
+| `channel_rescorer.py` | Re-score one channel, or the stale-OCR set, from stored evidence. |
+| `task_queue_repository.py` | The crawl queue. Counts, recent tasks, failures, and the administrative writes. |
+| `investigation_repository.py` | The analyst actions on the Investigation page, the manual risk columns, the suppression list, the fetch history and the backup claims. |
+| `channel_repository.py` | The channel roster. Reads only. Every read resolves the analyst override through the generated `effective_*` columns. |
+| `message_repository.py` | Stored messages for one channel: the count, the window, and the attachments on them. Reads only. |
+| `channel_evidence_repository.py` | What one channel posted: websites, financial and contact identifiers, images, and what it shares with its peers. Reads only. |
+| `graph_repository.py` | The reference graph: edges out, edges in, ref-key resolution, node rows, whole-run aggregation. Reads only. |
+| `ioc_rollup_repository.py` | Whole-run IOC rollups for the Dashboard. Reads only. |
+| `crawl_stats_repository.py` | The Control Center's monitoring counts for one run, in one read. Reads only. |
+| `seed_repository.py` | Put a seed target into the queue. |
+| `account_repository.py` | The Telegram accounts of the crawler. These are phone numbers, not analyst logins. Also who can read a given channel, because `channel_access` is keyed by account. |
+| `website_lookup_repository.py` | Which channels promoted a website. |
+| `sightings_repository.py` | Where a selector was posted: the message, not the count. |
 
 ## The four global schemas
 
@@ -38,7 +46,7 @@ does not change with the crawl that found the image, and an analyst does not bel
 Four operations opened their own connection before, with no run parameter. They acted on the
 run that the process variable `_ACTIVE_RUN` held at that moment.
 
-Streamlit serves each browser session from one process. An analyst who looked at one run
+One server process serves every analyst. An analyst who looked at one run
 could therefore clear the queue of a different run.
 
 Now the caller passes the connection, and `run_connection` needs its run. The schema is
@@ -69,7 +77,7 @@ Those functions hold rules that the crawler needs: the task priority, and the ch
 fetch that is already open. Two copies of a rule become different with time. Leave them as
 they are until the correct repository exists.
 
-## `sightings.py`
+## `sightings_repository.py`
 
 This module reads **back** from a selector that matched, into the message tables of the run.
 It answers the question "which message contained this domain".
@@ -79,7 +87,7 @@ It answers the question "which message contained this domain".
 not a second copy of the evidence, the message IDs would need a new projection after each
 crawl, and the join costs 0.13 seconds.
 
-`sightings.py` matches the **normalised** value in the index against the serial IDs in the
+`sightings_repository.py` matches the **normalised** value in the index against the serial IDs in the
 link tables. It filters the raw column first with `ILIKE` and normalises only the rows that
 pass. A measurement across nine (query, kind) pairs and 31,000 value IDs showed no loss, and
 this method is 7 times faster than a normalisation of all 132,763 URLs.

@@ -23,8 +23,8 @@ import pytest
 
 from tests.conftest import TEST_DB_DSN
 
-import db_pg  # noqa: E402  - must follow the DSN override
-from crawler.adapters.persistence.postgres.websites import (  # noqa: E402
+from crawler.adapters.persistence.postgres.schema import init_db
+from crawler.adapters.persistence.postgres.website_lookup_repository import (  # noqa: E402
     WebsiteLookupRepository,
 )
 from crawler.domain.extraction.website_query import (  # noqa: E402
@@ -65,7 +65,7 @@ def conn():
 @pytest.fixture(scope="module")
 def repo(conn):
     """A populated schema. Built once; every test here only reads."""
-    db_pg.init_db(drop_first=False)
+    init_db(drop_first=False)
     with conn.cursor() as cur:
         cur.execute("""
             TRUNCATE message_domains, message_urls, message_evidence, urls, domains,
@@ -288,7 +288,7 @@ def test_probe_results_are_looked_up_by_host(repo):
     checked there shows its verdict here without a second probe.
 
     Written through `save_probe_results` on the same repository, which is the point of that
-    method existing: this table had a reader here and a writer in `db_pg`, so the repository
+    method existing: the reader and the writer for this table were once apart, so the repository
     could show a verdict it had no way to record.
     """
     repository, _, _ = repo
@@ -319,7 +319,7 @@ def test_a_result_carrying_only_the_required_keys_is_stored():
     writer reads them with `.get`. A KeyError here would lose the whole batch, including the
     hosts that did answer."""
     import inspect
-    from crawler.adapters.persistence.postgres.websites import WebsiteLookupRepository
+    from crawler.adapters.persistence.postgres.website_lookup_repository import WebsiteLookupRepository
     source = inspect.getsource(WebsiteLookupRepository.save_probe_results)
     assert 'r["target"]' in source and 'r["verdict"]' in source
     assert source.count("r.get(") == 6

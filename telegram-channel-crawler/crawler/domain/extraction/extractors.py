@@ -16,7 +16,7 @@ regexes and the folding helpers, so it is an untangling rather than a file split
 alongside the move would have meant two changes at once with no way to tell which one broke
 something.
 
-Nothing here may import psycopg2, telethon, streamlit or any of the flat legacy modules;
+Nothing here may import psycopg2, telethon, or any of the flat legacy modules;
 `.importlinter` enforces that. If a function needs data from outside, it takes it as an
 argument — which is what makes every rule in here testable with a plain function call.
 

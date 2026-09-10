@@ -1,7 +1,7 @@
 """Who may do what.
 
 The whole rule set is the `_GRANTS` table below, as a pure function of role and action —
-no database, no Streamlit session, no request context. That is the point: these rules
+no database, no session, no request context. That is the point: these rules
 can be read in one place and tested exhaustively in milliseconds.
 
 **Where the check goes.** Hiding an admin page from an analyst is navigation, not

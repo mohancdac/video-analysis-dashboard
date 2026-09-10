@@ -13,8 +13,8 @@ Two things make this more than a settable field, and both are what the tests are
 
 import pytest
 
-from crawler.application import investigation_actions as A
-from crawler.application.investigation_actions import InvestigationActionError
+from crawler.application import investigation_actions_use_case as A
+from crawler.application.investigation_actions_use_case import InvestigationActionError
 from crawler.domain.entities.analyst import Analyst
 from crawler.domain.policy import frontier, risk
 from crawler.domain.policy.permissions import Action, NotAuthorized, Role, can

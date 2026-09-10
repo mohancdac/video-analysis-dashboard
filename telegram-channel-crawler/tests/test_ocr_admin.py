@@ -12,8 +12,8 @@ import dataclasses
 
 import pytest
 
-from crawler.application import ocr_service
-from crawler.application.ocr_service import OcrAuthFailed
+from crawler.application import ocr_service_use_case as ocr_service
+from crawler.application.ocr_service_use_case import OcrAuthFailed
 from crawler.domain.entities.analyst import Analyst, Role
 from crawler.domain.policy import ocr_queue as policy
 from crawler.domain.policy import sessions as token_policy

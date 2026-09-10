@@ -5,7 +5,7 @@ There is one module for each thing that the system does. **Each guarded operatio
 **This layer does no input and no output of its own.** It receives repositories as keyword
 arguments. It never opens a connection. Contract 3 in `.importlinter` makes this check.
 
-To build a string is not input or output. `channel_report.py` composes HTML here, and this is
+To build a string is not input or output. `channel_report_use_case.py` composes HTML here, and this is
 correct.
 
 ## The 18 modules
@@ -14,34 +14,34 @@ correct.
 
 | Module | Purpose |
 |---|---|
-| `investigation_actions.py` | Re-fetch a channel, re-score it, set the risk, check the status. |
-| `channel_report.py` | The channel report. One fixed format, each time. |
-| `search_report.py` | The search report. What a person asked, what came back, what did not. |
+| `investigation_actions_use_case.py` | Re-fetch a channel, re-score it, set the risk, check the status. |
+| `channel_report_use_case.py` | The channel report. One fixed format, each time. |
+| `search_report_use_case.py` | The search report. What a person asked, what came back, what did not. |
 | `report_layout.py` | The layout parts that both reports share. |
-| `universal_search.py` | One search across each selector kind, down to the message. |
-| `lookup_selector.py` | Reverse lookup on one selector. |
-| `reverse_lookup.py` | From a website to the channels that promoted it. |
-| `add_seed.py` | Add a seed channel. |
+| `universal_search_use_case.py` | One search across each selector kind, down to the message. |
+| `lookup_selector_use_case.py` | Reverse lookup on one selector. |
+| `reverse_lookup_use_case.py` | From a website to the channels that promoted it. |
+| `add_seed_use_case.py` | Add a seed channel. |
 
 ### The admin does these
 
 | Module | Purpose |
 |---|---|
-| `analyst_admin.py` | Create a login, deactivate it, change a role, reset a password. |
-| `telegram_accounts.py` | Manage the Telegram accounts that the crawler uses. |
-| `worker_control.py` | Start and stop the workers. |
-| `queue_admin.py` | Retry the failed tasks. Clear the pending queue. |
-| `crawl_settings.py` | Change the crawl knobs. |
-| `reclassify.py` | Score each channel again from the stored evidence. |
-| `run_admin.py` | The run lifecycle: create, reset, clone, delete. |
-| `ocr_service.py` | What an OCR desktop can do, and what happens when it does. |
+| `analyst_admin_use_case.py` | Create a login, deactivate it, change a role, reset a password. |
+| `telegram_accounts_use_case.py` | Manage the Telegram accounts that the crawler uses. |
+| `worker_control_use_case.py` | Start and stop the workers. |
+| `queue_admin_use_case.py` | Retry the failed tasks. Clear the pending queue. |
+| `crawl_settings_use_case.py` | Change the crawl knobs. |
+| `reclassify_use_case.py` | Score each channel again from the stored evidence. |
+| `run_admin_use_case.py` | The run lifecycle: create, reset, clone, delete. |
+| `ocr_service_use_case.py` | What an OCR desktop can do, and what happens when it does. |
 
 ### The system does these
 
 | Module | Purpose |
 |---|---|
-| `authenticate.py` | Sign in. |
-| `session_control.py` | Open, restore and end a sign-in session. |
+| `authenticate_use_case.py` | Sign in. |
+| `session_control_use_case.py` | Open, restore and end a sign-in session. |
 
 ## The shape of a use case
 
@@ -77,7 +77,7 @@ Four properties are necessary:
 
 ## The reports have one definition
 
-`channel_report.py` owns the format of the channel report. `search_report.py` owns the format
+`channel_report_use_case.py` owns the format of the channel report. `search_report_use_case.py` owns the format
 of the search report. `report_layout.py` owns the parts that both use: the table, the field
 list, the section and the empty marker.
 
@@ -107,7 +107,7 @@ search **did not look at** says that instead, which is a much weaker claim. The 
 carries the query, the person who ran it, the time, the dataset, and how many indexed values
 existed at that moment.
 
-## `launch_investigation.py` — to read one channel that a person names
+## `launch_investigation_use_case.py` — to read one channel that a person names
 
 One request that becomes two or three queue rows: identify the channel, join it if it is
 private, then read it. The analyst describes the **fetch**. If Telegram must identify the

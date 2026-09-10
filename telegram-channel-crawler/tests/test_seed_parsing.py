@@ -1,6 +1,6 @@
 """Seed parsing, including a differential check against the original implementation.
 
-`_legacy_parse` below is the parsing half of `db_pg.add_seed_channel` transcribed verbatim.
+`_legacy_parse` below is the parsing this replaced, transcribed verbatim.
 Comparing against it is the point: this logic decides whether an identifier is resolved with
 CheckChatInvite — the most ban-prone call the crawler makes, and the source of every
 multi-hour flood wait in the logs. A transcription slip that turned usernames into invites
@@ -22,7 +22,7 @@ _TG_HOST_RE = r"(?:t\.me|telegram\.me|telegram\.dog)"
 
 
 def _legacy_parse(seed_input):
-    """The original db_pg.add_seed_channel parsing, verbatim. Returns (kind, id) or None."""
+    """The original parsing, verbatim. Returns (kind, id) or None."""
     seed = seed_input.strip().rstrip("/")
     if not seed:
         return None

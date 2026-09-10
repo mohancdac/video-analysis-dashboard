@@ -300,10 +300,10 @@ def test_the_roster_page_attaches_a_tme_link():
     has no link".
     """
     source = (Path(__file__).resolve().parents[1] / "crawler" / "adapters" / "persistence"
-              / "postgres" / "channels.py").read_text()
+              / "postgres" / "channel_repository.py").read_text()
     page = source[source.index("    def page(self, *,"):]
     page = page[:page.index("\n    def ")] if "\n    def " in page else page
-    assert "db_pg.tme_link(" in page, (
+    assert "selectors.tme_link(" in page, (
         "page() must attach tme_link the same way detail() and roster_with_links() do")
     assert "invite_hash" in page, (
         "a private channel with no username still has one shareable link — its invite")
@@ -311,14 +311,14 @@ def test_the_roster_page_attaches_a_tme_link():
 
 def test_every_channel_reader_builds_the_link_the_same_way():
     """One definition. A second spelling is how two exports of the same channel disagree
-    about its address, and `db_pg.tme_link` is deliberately the only place that refuses to
+    about its address, and `selectors.tme_link` is deliberately the only place that refuses to
     emit t.me/c/<id> — an in-app deep link that is always a dead page in a browser."""
     source = (Path(__file__).resolve().parents[1] / "crawler" / "adapters" / "persistence"
-              / "postgres" / "channels.py").read_text()
-    built = source.count("db_pg.tme_link(")
+              / "postgres" / "channel_repository.py").read_text()
+    built = source.count("selectors.tme_link(")
     assert built == 3, (
         f"{built} link builders in channels.py; expected detail(), roster_with_links() and "
-        "page(). If a fourth reader appeared it must use db_pg.tme_link too.")
+        "page(). If a fourth reader appeared it must use selectors.tme_link too.")
     # No second spelling. Checked over the code only -- `roster_with_links` explains in prose
     # why the t.me/c form is refused, and a text scan reads that explanation as a violation.
     code = "\n".join(l for l in source.splitlines()

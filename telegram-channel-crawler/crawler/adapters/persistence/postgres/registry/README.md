@@ -6,9 +6,9 @@ a person can lose with a run is not an audit trail.
 | Module | Contents |
 |---|---|
 | `schema.py` | The DDL for the schema. |
-| `analysts.py` | Storage for the logins. |
-| `sessions.py` | Storage for the sign-in sessions. |
-| `audit.py` | The audit log. |
+| `analyst_repository.py` | Storage for the logins. |
+| `session_repository.py` | Storage for the sign-in sessions. |
+| `audit_log.py` | The audit log. |
 
 ## The analysts
 
@@ -27,7 +27,7 @@ a person creates each account from the Analysts page. The action then has a name
 ## The sessions
 
 A refresh of the browser does not sign an analyst out. `domain/policy/sessions.py` and
-`presentation/streamlit/cookies.py` keep the session in a signed cookie.
+the API's session cookie keep the session across requests.
 
 The token in the cookie is a reference. It is not the identity. The server holds the session
 row, so an admin who deactivates an account ends the session of that account.

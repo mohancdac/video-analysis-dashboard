@@ -1,0 +1,105 @@
+[
+  {
+    "call": "ResolutionRepository.record_progress",
+    "args": [
+      42,
+      {
+        "at": "2026-09-09T12:00:00+00:00",
+        "note": "asking Telegram about mahadevbook",
+        "stage": "resolving"
+      }
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "ResolutionRepository.task_params",
+    "args": [
+      42
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "ResolutionRepository.observation_type",
+    "args": [
+      "mahadevbook"
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "ResolutionRepository.record_channel",
+    "args": [
+      555
+    ],
+    "kwargs": {
+      "description": null,
+      "is_broadcast": true,
+      "member_count": null,
+      "title": "Mahadev Book",
+      "username": "mahadevbook",
+      "visibility": "PUBLIC"
+    }
+  },
+  {
+    "call": "ResolutionRepository.resolve_observation",
+    "args": [
+      "mahadevbook",
+      555
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "SeedRegistry.mark_by_identifier",
+    "args": [
+      "mahadevbook",
+      "RESOLVED"
+    ],
+    "kwargs": {
+      "channel_id": 555,
+      "error": null
+    }
+  },
+  {
+    "call": "ResolutionRepository.record_crawl_origin",
+    "args": [
+      555,
+      10
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "ResolutionRepository.record_status_check",
+    "args": [
+      555,
+      "banned",
+      "all/?: banned in India"
+    ],
+    "kwargs": {
+      "checked_by": "crawl"
+    }
+  },
+  {
+    "call": "ResolutionRepository.record_access",
+    "args": [
+      555,
+      4,
+      987654321
+    ],
+    "kwargs": {
+      "capability": "READABLE"
+    }
+  },
+  {
+    "call": "ResolutionRepository.queue_task",
+    "args": [
+      555,
+      "FETCH_HISTORY"
+    ],
+    "kwargs": {
+      "origin": 10,
+      "params": {
+        "limit": 3000,
+        "requested_by": "asha"
+      }
+    }
+  }
+]

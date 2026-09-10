@@ -16,22 +16,23 @@ about 10 seconds, and it is the reason that the rules have thorough tests.
 | Extraction | `test_phones.py`, `test_seed_parsing.py`, `test_website_query.py`, `test_crawl_errors.py` |
 | Use cases, with fake repositories | `test_authenticate.py`, `test_analyst_admin.py`, `test_investigation_actions.py`, `test_queue_admin.py`, `test_run_admin.py`, `test_session_control.py`, `test_telegram_accounts.py`, `test_operational_guards.py`, `test_ocr_admin.py`, `test_universal_search.py`, `test_reverse_lookup.py` |
 | The reports | `test_channel_report.py`, `test_search_report.py`, `test_docx_report.py`, `test_channel_export.py` |
-| The pages, through Streamlit `AppTest` | `test_login_gate.py`, `test_reverse_lookup_page.py`, `test_navigation.py`, `test_session_context.py`, `test_app_entrypoint.py`, `test_shell_run_selector.py` |
-| The worker | `test_worker_media.py`, `test_worker_oneshot.py`, `test_worker_forward_source.py`, `test_worker_budget_visibility.py`, `test_telethon_source.py` |
+| The HTTP API, through its test client | `test_api.py`, `test_api_reference.py`, `test_web_components.py`, `test_console_covers_the_api.py` |
+| The worker | `test_worker_media.py`, `test_worker_oneshot.py`, `test_worker_forward_source.py`, `test_worker_stop.py`, `test_worker_shutdown.py`, `test_telethon_source.py` |
+| Recorded database sequences | `test_differential_*.py`, against the goldens in `golden/` |
 | Against a real Postgres | `test_db.py`, `test_connection.py`, `test_website_lookup_repository.py`, `test_ocr_rescoring.py`, `test_task_errors.py` |
-| Structure | `test_no_cached_widgets.py`, `test_no_undefined_names.py`, `test_intel_projection.py` |
-
-The `apps/` directory holds small Streamlit applications. `AppTest` drives them. They exist
-because `AppTest` needs a script to run, and a full page needs a database.
+| Structure | `test_no_undefined_names.py`, `test_repository_surface.py`, `test_requirements.py`, `test_intel_projection.py` |
 
 ## The tests that guard the structure
 
 These do not test behaviour. They stop a class of mistake that gives no error message.
 
-**`test_no_cached_widgets.py`** walks the AST. It finds a cached function that draws a
-widget, and it holds `load_graph_data` in place as a cached function. Python attaches a
-decorator to the `def` that comes after it, so a new function between `@st.cache_data` and
-its target becomes the cached one. Neither half of that mistake raises an exception.
+**`test_repository_surface.py`** walks the AST. It holds the list of repository methods that
+nothing calls. The list can become shorter. It must not become longer by accident, because a
+method that quietly loses its last caller reads as live code and is not.
+
+**`golden/` and `test_differential_*.py`** record what a use case asks its repositories to do,
+in order and with arguments. A change to that sequence must be deliberate: the golden fails
+first, and the diff belongs in the commit that regenerates it.
 
 **`test_no_undefined_names.py`** finds a module that names something that does not exist.
 

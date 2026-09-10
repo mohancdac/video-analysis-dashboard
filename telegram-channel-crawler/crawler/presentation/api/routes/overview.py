@@ -11,7 +11,7 @@ from crawler.domain.policy import risk as risk_policy
 from crawler.domain.policy.permissions import Action, require
 from crawler.presentation.api import deps, security
 from crawler.presentation.api.responses import MAX_PAGE, iso, page
-from crawler.presentation.client import wire
+from crawler.presentation.api import wire
 
 router = APIRouter(tags=["overview"])
 

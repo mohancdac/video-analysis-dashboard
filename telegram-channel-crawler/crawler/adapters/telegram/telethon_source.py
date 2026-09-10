@@ -19,9 +19,9 @@ persistence adapter, and lets tests supply a dict.
 import asyncio
 
 from telethon import errors
-from telethon.tl.functions.channels import GetFullChannelRequest
 from telethon.tl.types import (
-    ChannelParticipantsAdmins,
+    Channel,
+    Chat,
     InputMessagesFilterDocument,
     InputMessagesFilterGif,
     InputMessagesFilterMusic,
@@ -32,9 +32,12 @@ from telethon.tl.types import (
     InputMessagesFilterVoice,
     InputPeerChannel,
     PeerChannel,
+    User,
 )
 
-from crawler.domain.entities.message import ChannelProfile, RawMessage
+from crawler.domain.entities import resolution
+from crawler.domain.entities.message import RawMessage
+from crawler.domain.entities.resolution import ResolvedTarget
 from crawler.domain.errors import (
     ChannelPrivate,
     FloodWait,
@@ -335,67 +338,6 @@ class TelethonMessageSource:
             return None
         return bytes(data)
 
-    # -------------------------------------------------------------------- profile
-    async def get_profile(self, ref):
-        """The channel's own profile, or None when this account cannot see one.
-
-        `GetFullChannel` is the ONLY source of member count and bio — neither is on the
-        Channel object a resolve returns, which is why every channel had a null count and an
-        empty description until this call was added. The bio also feeds the classifier, so
-        its absence was quietly degrading risk scores.
-        """
-        peer = await self._peer(ref)
-        try:
-            full = await self._client(GetFullChannelRequest(channel=peer))
-        except errors.FloodWaitError as exc:
-            raise FloodWait(exc.seconds + 1) from exc
-        except errors.ChannelPrivateError as exc:
-            raise ChannelPrivate(f"{ref} cannot be read without joining it") from exc
-        except Exception:
-            # Many broadcast channels simply do not expose a full profile. Ordinary, not an
-            # error — the caller records the attempt so it is not retried forever.
-            return None
-
-        chat = next((c for c in (getattr(full, "chats", None) or ())
-                     if getattr(c, "id", None) == ref.channel_id), None)
-        chat = chat or (full.chats[0] if getattr(full, "chats", None) else None)
-        full_chat = getattr(full, "full_chat", None)
-
-        return ChannelProfile(
-            channel_id=ref.channel_id,
-            title=getattr(chat, "title", "") or "",
-            username=getattr(chat, "username", "") or "",
-            description=getattr(full_chat, "about", "") or "",
-            member_count=getattr(full_chat, "participants_count", None),
-            is_broadcast=getattr(chat, "broadcast", None),
-            restricted=bool(getattr(chat, "restricted", False)),
-            restriction_reason=_restriction_reason(chat),
-        )
-
-    # --------------------------------------------------------------------- admins
-    async def get_admin_user_ids(self, ref):
-        """The channel's operators, or () when the list is hidden.
-
-        Hidden is the normal case for public broadcast channels, so a failure here is
-        returned as "none found" rather than raised — it is not worth failing a crawl over.
-        """
-        peer = await self._peer(ref)
-        try:
-            participants = await self._client.get_participants(
-                peer, filter=ChannelParticipantsAdmins())
-        except errors.FloodWaitError as exc:
-            raise FloodWait(exc.seconds + 1) from exc
-        except Exception:
-            return ()
-
-        admins = []
-        for user in participants or ():
-            name = " ".join(p for p in (getattr(user, "first_name", None),
-                                        getattr(user, "last_name", None)) if p)
-            admins.append((user.id, getattr(user, "username", None) or None, name or None,
-                           "admin"))
-        return tuple(admins)
-
 
 def _restriction_reason(chat):
     """A readable reason a channel is restricted, or None.
@@ -408,3 +350,105 @@ def _restriction_reason(chat):
     parts = [f"{getattr(r, 'platform', '?')}: {getattr(r, 'text', '')}".strip()
              for r in reasons]
     return "; ".join(p for p in parts if p) or None
+
+
+def restriction_detail(entity):
+    """Telegram's restriction text for an entity, or "" when it is not restricted.
+
+    Flattened to the `<platform>/<reason>: <text>` form `domain/policy/bans.py` parses. Not
+    the same shape as `_restriction_reason` above, which drops `reason` for an operator-facing
+    line — `bans` needs the reason to say which authority acted, and a shape it cannot read
+    lands the channel in UNKNOWN.
+    """
+    if not getattr(entity, "restricted", False):
+        return ""
+    reasons = getattr(entity, "restriction_reason", None) or []
+    return "; ".join(
+        f"{getattr(r, 'platform', '?')}/{getattr(r, 'reason', '?')}: {getattr(r, 'text', '')}"
+        for r in reasons) or "restricted (no reason given)"
+
+
+def classify_resolution(answer, *, is_invite):
+    """A Telegram resolve answer as a domain `ResolvedTarget`.
+
+    The only place the `isinstance(entity, User)` questions are asked. `resolve_entity` used
+    to ask them itself, which put Telethon types inside the branch table of a use case.
+    """
+    if is_invite:
+        # ChatInviteAlready carries ONLY `.chat` — no `.about`, `.participants_count` or
+        # `.broadcast` of its own. Reading those off the answer always hit the getattr
+        # default, so every already-joined channel was written with 0 members and a blank
+        # description. They are read off the chat, and left None when genuinely unknown so
+        # the upsert preserves what is already stored.
+        chat = getattr(answer, "chat", None)
+        if chat is not None:
+            return ResolvedTarget(
+                kind=resolution.INVITE_MEMBER,
+                channel_id=chat.id,
+                title=getattr(chat, "title", "") or "",
+                description=getattr(chat, "about", None) or None,
+                member_count=getattr(chat, "participants_count", None),
+                is_broadcast=getattr(chat, "broadcast", None),
+                access_hash=getattr(chat, "access_hash", None))
+        return ResolvedTarget(
+            kind=resolution.INVITE_PREVIEW,
+            title=getattr(answer, "title", "") or "",
+            description=getattr(answer, "about", "") or "",
+            request_needed=bool(getattr(answer, "request_needed", False)))
+
+    if isinstance(answer, User):
+        return ResolvedTarget(
+            kind=resolution.BOT if getattr(answer, "bot", False) else resolution.USER,
+            user_id=answer.id,
+            username=getattr(answer, "username", None) or None)
+
+    if isinstance(answer, (Channel, Chat)):
+        return ResolvedTarget(
+            kind=resolution.CHANNEL,
+            channel_id=answer.id,
+            # The handle Telegram reports. `resolve_entity` ignores it and writes the
+            # identifier it was asked about; the forward path has no such identifier and this
+            # is the only name it gets.
+            username=getattr(answer, "username", None) or None,
+            title=getattr(answer, "title", "") or "",
+            # `is_broadcast` is False for a Chat, not None: a basic group is definitely not a
+            # broadcast channel, and that is a fact rather than a gap.
+            is_broadcast=isinstance(answer, Channel) and bool(getattr(answer, "broadcast", False)),
+            access_hash=getattr(answer, "access_hash", None),
+            restriction_detail=restriction_detail(answer))
+
+    return ResolvedTarget(kind=resolution.OTHER, type_name=type(answer).__name__)
+
+
+def joined_channel(chat):
+    """The chat a join response carried: a joinable `ResolvedTarget`, an OTHER, or None.
+
+    Three answers because a join has three outcomes and they are not the same: it joined
+    something readable, it joined something it cannot read, or the response carried no chat
+    at all. The caller says which.
+
+    **This is gated on the type, and that is a deliberate change from the inline version**,
+    which tested `hasattr(chat, "access_hash")`. `ChannelForbidden` carries an `access_hash`
+    too — so the duck-typed test accepted a channel this account is forbidden from, wrote
+    `capability='MEMBER'` against it and queued a FETCH_HISTORY that could only fail. The
+    tolerance it looked like it was buying was not real either: the other type the gate would
+    have admitted, a basic `Chat`, has no `access_hash` at all and was rejected regardless.
+    """
+    if chat is None:
+        return None
+    if not isinstance(chat, (Channel, Chat)) or getattr(chat, "access_hash", None) is None:
+        return ResolvedTarget(kind=resolution.OTHER, type_name=type(chat).__name__)
+    return ResolvedTarget(
+        kind=resolution.CHANNEL,
+        channel_id=chat.id,
+        username=getattr(chat, "username", None),
+        title=getattr(chat, "title", None),
+        member_count=getattr(chat, "participants_count", None),
+        is_broadcast=getattr(chat, "broadcast", None),
+        access_hash=chat.access_hash)
+
+
+def status_of(entity, channel_id):
+    """A liveness answer as a `ResolvedTarget`. Duck-typed for the same reason as above."""
+    return ResolvedTarget(kind=resolution.CHANNEL, channel_id=channel_id,
+                          restriction_detail=restriction_detail(entity))

@@ -16,7 +16,7 @@ import dataclasses
 
 import pytest
 
-from crawler.application.investigation_actions import (
+from crawler.application.investigation_actions_use_case import (
     InvestigationActionError,
     request_refetch,
     rescore_channel,

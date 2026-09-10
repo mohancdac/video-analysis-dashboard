@@ -20,7 +20,7 @@ Two kinds of source, because the two logs are kept differently:
 
 import subprocess
 
-import process_manager
+from crawler.adapters import worker_supervisor as process_manager
 
 #: How many lines a cold read of a journal unit returns. Roughly a screen and a half: enough
 #: to see the shape of what just happened without waiting for a page of history.

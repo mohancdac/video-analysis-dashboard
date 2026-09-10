@@ -11,8 +11,8 @@ Nothing enforces this at runtime, so it is enforced in CI by import-linter
 (`.importlinter` at the repo root, run with `lint-imports`). If a contract fails
 the layering is wrong, not the contract.
 
-Migration is in progress: the flat top-level modules (db_pg, worker, app, ...) are
-still authoritative for everything not yet moved in here. `crawler.domain` and
-`crawler.application` are forbidden from importing them, so the core stays clean
-while the outer layers move across gradually.
+The crawl worker is `presentation.cli.crawl_worker`: a composition root that binds a
+Telegram client to the use cases in `crawler.application`, run with `python -m`.
+`crawler.domain` and `crawler.application` may not import the flat top-level modules
+(`config`, `account_manager`), so the core cannot pick up their coupling.
 """

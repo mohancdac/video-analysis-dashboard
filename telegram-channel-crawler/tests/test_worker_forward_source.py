@@ -14,20 +14,27 @@ to lose quietly. These tests pin the path.
 import asyncio
 
 import pytest
+from telethon.tl.types import Channel
 
-import worker
+from crawler.presentation.cli import crawl_worker as worker
+from crawler.adapters.persistence.postgres.crawl_history_repository import CrawlHistoryRepository
 from crawler.domain.entities.message import RawMessage
+from tests.differential import install_over
 
 
-class FakeChannel:
-    """Stands in for a Telethon Channel. Real ones need a session to construct."""
+def FakeChannel(channel_id=4242, username="babaodds", title="BABA ODDS Betting",
+                access_hash=987654321):
+    """A **real** Telethon Channel — they construct fine from keywords, no session needed.
 
-    def __init__(self, channel_id=4242, username="babaodds", title="BABA ODDS Betting",
-                 access_hash=987654321):
-        self.id = channel_id
-        self.username = username
-        self.title = title
-        self.access_hash = access_hash
+    Was a stand-in class, which worked only while `handle_forward_source` did the
+    `isinstance` check itself and the test could substitute `worker.Channel`. The check moved
+    to `classify_resolution` in the adapter, where the types are the real ones and cannot be
+    swapped — so a duck-typed fake is now rejected and every scenario collapses to the same
+    early return.
+    """
+    return Channel(id=channel_id, title=title, photo=None, date=None, broadcast=True,
+                   username=username, access_hash=access_hash,
+                   restricted=False, restriction_reason=[])
 
 
 class FakeForward:
@@ -53,12 +60,15 @@ class RecordingDb:
         self.calls = []
         self._needs_fetch = needs_fetch
 
-    def channel_needs_fetch(self, conn, channel_id):
+    def channel_needs_fetch(self, channel_id):
         self.calls.append(("channel_needs_fetch", channel_id))
         return self._needs_fetch
 
     def __getattr__(self, name):
         def record(*args, **kwargs):
+            # `args[0]` is the repository instance: `__getattr__` returns a plain function,
+            # which *is* a descriptor, so installing it on the class binds it. A named method
+            # on this recorder is a bound method and gets no instance — hence the difference.
             self.calls.append((name, *args[1:]))
             return 1
         return record
@@ -71,9 +81,8 @@ class RecordingDb:
 def wired(monkeypatch):
     """Isolate handle_forward_source from Postgres and Telethon's real types."""
     db = RecordingDb()
-    monkeypatch.setattr(worker, "db", db)
-    monkeypatch.setattr(worker, "Channel", FakeChannel)
-    monkeypatch.setattr(worker, "Chat", FakeChannel)
+    # Installed over the repository the forward path reaches the database through.
+    install_over(monkeypatch, CrawlHistoryRepository, db)
     monkeypatch.setattr(worker.config, "ENFORCE_NICHE_FILTER", True)
     return db
 
@@ -93,23 +102,24 @@ def _run(db, message, src_id=4242):
 def test_the_source_is_resolved_through_provider_handle(wired):
     """The regression: a RawMessage has no `.forward`, so this must go via provider_handle."""
     names = _run(wired, _message(FakeForward(chat=FakeChannel())))
-    assert "upsert_channel" in names, \
+    assert "record_forwarded_channel" in names, \
         "the forwarded source was not resolved — provider_handle is not being used"
-    assert "upsert_channel_access" in names
-    assert "create_task" in names
+    assert "record_readable_access" in names
+    assert "queue_fetch" in names
 
 
 def test_the_resolved_source_is_queued_for_a_history_fetch(wired):
     _run(wired, _message(FakeForward(chat=FakeChannel())))
-    task = next(c for c in wired.calls if c[0] == "create_task")
+    # `queue_fetch(channel_id)` carries the task type in its name now, so there is no third
+    # argument to check — the method IS the assertion that a history fetch was queued.
+    task = next(c for c in wired.calls if c[0] == "queue_fetch")
     assert task[1] == 4242
-    assert task[2] == "FETCH_HISTORY"
 
 
 def test_the_accounts_own_access_hash_is_stored_for_the_source(wired):
     """Stored per account: another account's hash for the same channel is unusable."""
     _run(wired, _message(FakeForward(chat=FakeChannel(access_hash=555))))
-    access = next(c for c in wired.calls if c[0] == "upsert_channel_access")
+    access = next(c for c in wired.calls if c[0] == "record_readable_access")
     assert access[1] == 4242 and access[2] == 7 and access[3] == 555
 
 
@@ -118,22 +128,22 @@ def test_an_off_niche_source_is_recorded_but_not_queued(wired):
     """The forward edge is still worth having; the channel is not worth crawling."""
     off_niche = FakeChannel(title="Daily Recipes and Cooking Tips", username="recipes")
     names = _run(wired, _message(FakeForward(chat=off_niche)))
-    assert "upsert_channel" in names
-    assert "create_task" not in names
-    assert "upsert_channel_access" not in names
+    assert "record_forwarded_channel" in names
+    assert "queue_fetch" not in names
+    assert "record_readable_access" not in names
 
 
 def test_a_source_with_no_access_hash_falls_back_to_a_resolve_task(wired):
     names = _run(wired, _message(FakeForward(chat=FakeChannel(access_hash=None))))
-    assert "create_resolve_task_if_new" in names
-    assert "create_task" not in names
+    assert "queue_resolve" in names
+    assert "queue_fetch" not in names
 
 
 # --------------------------------------------------------------------- short circuits
 def test_a_channel_already_being_fetched_is_not_re_resolved(wired, monkeypatch):
     """Avoids spending a resolve on something already queued."""
     db = RecordingDb(needs_fetch=False)
-    monkeypatch.setattr(worker, "db", db)
+    install_over(monkeypatch, CrawlHistoryRepository, db)
     assert _run(db, _message(FakeForward(chat=FakeChannel()))) == ["channel_needs_fetch"]
 
 

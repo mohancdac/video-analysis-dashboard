@@ -81,7 +81,7 @@ def test_the_worker_supplies_the_timeout_from_config():
     """An adapter reaching for global configuration cannot be tested against a stalled
     server without editing a file, so the composition root passes it in."""
     from pathlib import Path
-    worker = (Path(__file__).resolve().parents[1] / "worker.py").read_text()
+    worker = (Path(__file__).resolve().parents[1] / "crawler" / "presentation" / "cli" / "crawl_worker.py").read_text()
     assert "media_timeout=config.MEDIA_DOWNLOAD_TIMEOUT" in worker
 
     import config

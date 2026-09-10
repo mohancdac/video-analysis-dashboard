@@ -11,7 +11,7 @@ between: a reader (or a spreadsheet) can then treat the first 14 fields of any c
 export from this app as the same thing.
 
 It decides how a channel is written down for someone outside the system. It lives in the
-application layer rather than under `presentation/streamlit/` because the HTTP API serves the
+application layer rather than under `presentation/` because the HTTP API serves the
 same file, and a second copy behind the API would be the exact failure described above with an
 extra transport in between. It does no I/O -- the rows it consumes are plain dicts from
 whichever query produced them.

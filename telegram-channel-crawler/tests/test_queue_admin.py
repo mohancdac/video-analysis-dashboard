@@ -1,6 +1,6 @@
 """Queue administration and seed-adding use cases.
 
-The reason these exist as use cases rather than staying `db_pg` functions: the permission
+The reason these exist as use cases rather than bare repository calls: the permission
 check applies to every caller. A guard in the Control Center page protects the Control
 Center; a guard here protects the CLI, a future API, and whatever view gets written next.
 
@@ -10,8 +10,8 @@ check that raises after the delete has already happened is decoration.
 
 import pytest
 
-from crawler.application.add_seed import add_seed
-from crawler.application.queue_admin import clear_pending_queue, retry_failed_tasks
+from crawler.application.add_seed_use_case import add_seed
+from crawler.application.queue_admin_use_case import clear_pending_queue, retry_failed_tasks
 from crawler.domain.entities.analyst import Analyst, Role
 from crawler.domain.extraction.seeds import PRIVATE_INVITE, PUBLIC_USERNAME
 from crawler.domain.policy.permissions import Action, NotAuthorized

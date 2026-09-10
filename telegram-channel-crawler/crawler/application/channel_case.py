@@ -2,7 +2,7 @@
 
 Assembly only -- it takes already-loaded rows and returns a dict, so it does no I/O and both
 presentations can build the same case. It used to live inside the Investigation view, which
-meant the report could only be produced by a Streamlit page.
+meant the report could only be produced by one screen.
 """
 
 from datetime import datetime, timezone

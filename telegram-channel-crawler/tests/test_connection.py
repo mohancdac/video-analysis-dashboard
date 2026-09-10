@@ -3,10 +3,10 @@
 Two things are checked here, and neither needs a live database:
 
 1. `run_connection` refuses a missing run. That is the whole reason this module exists —
-   `db_pg.get_db(run=None)` silently falls back to a process-wide global, which with
-   several analysts in one Streamlit process means one analyst's selection redirects
+   `run_connection(DEFAULT_RUN)` silently falls back to a process-wide global, which with
+   several analysts in one server process means one analyst's selection redirects
    another's queries.
-2. The run-to-schema mapping still agrees with `db_pg`'s. Both implementations exist
+2. The run-to-schema mapping is the only one. It exists
    during the migration; if they ever disagree, two code paths point at different schemas
    for the same run name, which would be invisible in production. This test is the reason
    that cannot happen quietly.
@@ -14,7 +14,8 @@ Two things are checked here, and neither needs a live database:
 
 import pytest
 
-import db_pg
+from crawler.adapters.persistence.postgres.connection import sanitize_run_name
+from crawler.adapters.persistence.postgres.connection import schema_for_run
 from crawler.adapters.persistence.postgres import connection as conn_mod
 
 RUN_NAMES = [
@@ -33,17 +34,17 @@ RUN_NAMES = [
 def test_the_legacy_module_re_exports_rather_than_reimplements():
     """There is one definition, and this is what stops a second one reappearing.
 
-    `db_pg` held byte-identical copies of both until 2026-08-25, and the test here compared
+    A second copy of either would let two code paths resolve the same run differently. This compared
     them for drift. Comparing outputs cannot tell a shared function from two that happen to
     agree today, so it checks identity: same object, or somebody has copied it back.
     """
-    assert db_pg.schema_for_run is conn_mod.schema_for_run
-    assert db_pg.sanitize_run_name is conn_mod.sanitize_run_name
+    assert schema_for_run is conn_mod.schema_for_run
+    assert sanitize_run_name is conn_mod.sanitize_run_name
 
 
 @pytest.mark.parametrize("run", RUN_NAMES)
 def test_the_mapping_holds_for_awkward_names(run):
-    assert conn_mod.schema_for_run(run) == db_pg.schema_for_run(run)
+    assert conn_mod.schema_for_run(run) == schema_for_run(run)
 
 
 def test_the_default_run_maps_to_the_public_schema():

@@ -98,22 +98,3 @@ class RawMessage:
     def has_text(self):
         return bool((self.text or "").strip())
 
-
-@dataclass(frozen=True)
-class ChannelProfile:
-    """A channel's own description of itself, from GetFullChannel.
-
-    `participants_count` and `about` exist nowhere else — neither is on the Channel object a
-    resolve returns, which is why every channel had a null member count and an empty bio
-    until GetFullChannel started being called. The bio matters twice over: it also feeds the
-    classifier, so its absence was silently degrading every risk score.
-    """
-
-    channel_id: int
-    title: str = ""
-    username: str = ""
-    description: str = ""
-    member_count: int = None
-    is_broadcast: bool = None
-    restricted: bool = False
-    restriction_reason: str = None

@@ -12,9 +12,9 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from crawler.application import universal_search
-from crawler.application.service_admin import ServiceAuthFailed
-from crawler.application.session_control import SessionRestoreFailed
+from crawler.application import universal_search_use_case as universal_search
+from crawler.application.service_admin_use_case import ServiceAuthFailed
+from crawler.application.session_control_use_case import SessionRestoreFailed
 from crawler.domain.entities.analyst import Analyst, Role
 from crawler.domain.entities.service import ServiceClient
 from crawler.domain.policy import api_limits, credentials as creds, permissions
@@ -156,7 +156,7 @@ def test_a_query_outside_the_bounds_is_refused_before_any_work(client, q):
 
 
 def test_search_reports_a_bad_selector_as_a_client_error(client, monkeypatch):
-    from crawler.application.lookup_selector import SelectorQueryError
+    from crawler.application.lookup_selector_use_case import SelectorQueryError
 
     @contextmanager
     def fake():
@@ -270,7 +270,7 @@ def test_an_unknown_ioc_kind_names_the_ones_that_exist(client):
 def test_every_ioc_kind_the_repository_supports_is_reachable(client, monkeypatch):
     """`all_kinds` returned eight while the endpoint served six — bots and admins, the two
     that link one operator to several channels, were unreachable."""
-    from crawler.adapters.persistence.postgres.ioc_rollup import KINDS
+    from crawler.adapters.persistence.postgres.ioc_rollup_repository import KINDS
 
     @contextmanager
     def fake():
@@ -1122,14 +1122,14 @@ def _methods_called_on(module, argument):
 #: (dependency, slot, use-case module, argument name). The slot is which repository of the
 #: tuple `deps.<dependency>` yields is passed as that argument.
 WIRING = [
-    ("queue", 0, "queue_actions", "tasks"),
-    ("queue_with_accounts", 0, "queue_actions", "tasks"),
-    ("queue_sweeps", 0, "queue_admin", "tasks"),
-    ("investigation", 0, "investigation_actions", "investigation"),
-    ("launch", 0, "launch_investigation", "investigation"),
-    ("seeds", 0, "add_seed", "seeds"),
-    ("registry", 0, "analyst_admin", "analysts"),
-    ("services", 0, "service_admin", "services"),
+    ("queue", 0, "queue_actions_use_case", "tasks"),
+    ("queue_with_accounts", 0, "queue_actions_use_case", "tasks"),
+    ("queue_sweeps", 0, "queue_admin_use_case", "tasks"),
+    ("investigation", 0, "investigation_actions_use_case", "investigation"),
+    ("launch", 0, "launch_investigation_use_case", "investigation"),
+    ("seeds", 0, "add_seed_use_case", "seeds"),
+    ("registry", 0, "analyst_admin_use_case", "analysts"),
+    ("services", 0, "service_admin_use_case", "services"),
 ]
 
 
@@ -1263,10 +1263,9 @@ def test_the_report_serves_every_container_from_one_html_string():
     assert hasattr(report_routes._HtmlRenderer, "MIME")
 
 
-# `test_the_csv_the_api_serves_is_the_one_the_console_serves` was here. It pinned that the
-# Streamlit module and the application module were the same object, which was the whole point
-# while two consoles served the same file. Streamlit is retired, so there is one definition and
-# nothing left for it to compare -- `tests/test_channel_export.py` pins the columns themselves.
+# `test_the_csv_the_api_serves_is_the_one_the_console_serves` was here. It compared two
+# modules that served the same CSV. There is one definition now, so it has nothing to compare
+# -- `tests/test_channel_export.py` pins the columns themselves.
 
 
 # ------------------------------------------------------------------- Stage D: progress
@@ -1484,9 +1483,8 @@ def test_a_launch_whose_tasks_are_gone_is_a_404_not_an_empty_success(client, pro
 
 
 # --------------------------------------------------------- the browser session cookie
-# The console's own cookie is written by JavaScript, because Streamlit has no server-side
-# cookie API, so it cannot be HttpOnly. The API has one and uses it. These pin the properties
-# that make that worth doing.
+# The session cookie is set server-side and is HttpOnly, so no script on the page can read
+# the token. These pin the properties that make that worth relying on.
 
 def test_signing_in_sets_an_httponly_cookie_the_page_cannot_read(registry):
     from crawler.domain.policy import sessions as policy
@@ -1501,15 +1499,6 @@ def test_signing_in_sets_an_httponly_cookie_the_page_cannot_read(registry):
     # surface rather than defending each endpoint one at a time.
     assert "SameSite=strict" in raw.replace("samesite", "SameSite")
     assert r.cookies.get(policy.API_COOKIE_NAME) == r.json()["token"]
-
-
-def test_the_api_cookie_does_not_share_a_name_with_the_console_s(registry):
-    """Sharing one name would put two rules on one cookie: whichever set it last wins, and an
-    HttpOnly cookie is invisible to `document.cookie`, so the console would silently lose the
-    ability to read or refresh its own session."""
-    from crawler.domain.policy import sessions as policy
-
-    assert policy.API_COOKIE_NAME != policy.COOKIE_NAME
 
 
 def test_a_cookie_alone_authenticates_a_request(wired):
@@ -2134,7 +2123,7 @@ def test_a_report_that_cannot_be_rendered_is_a_503_carrying_the_reason(monkeypat
     """It escaped as a bare 500. The renderer's message names the remedy — "install Chrome, or
     set REPORT_CHROME" — and says which exports still work, and all of that was thrown away."""
     from crawler.adapters import reporting
-    from crawler.application import channel_report
+    from crawler.application import channel_report_use_case as channel_report
 
     def refuse(*a, **k):
         raise reporting.ReportRenderError("No Chrome or Chromium was found on this machine.")
@@ -2303,7 +2292,7 @@ def test_a_worker_on_a_stale_budget_is_reported_as_drifting(control_deps, monkey
     control_deps["workers"] = [
         {"session_name": "a", "running": True, "runtime": {"resolves_per_hour": 50}},
     ]
-    import account_manager
+    from crawler.adapters.telegram import account_manager
     monkeypatch.setattr(account_manager, "load_accounts_raw",
                         lambda: [{"session_name": "a", "resolves_per_hour": 20}])
     row, = TestClient(api.app).get("/api/telegram-accounts").json()["accounts"]
@@ -2315,7 +2304,7 @@ def test_a_worker_that_predates_the_runtime_file_reports_unknown_not_configured(
         control_deps, monkeypatch):
     """Showing the configured value there would assert something nobody confirmed."""
     control_deps["workers"] = [{"session_name": "a", "running": True}]
-    import account_manager
+    from crawler.adapters.telegram import account_manager
     monkeypatch.setattr(account_manager, "load_accounts_raw",
                         lambda: [{"session_name": "a", "resolves_per_hour": 20}])
     row, = TestClient(api.app).get("/api/telegram-accounts").json()["accounts"]
@@ -2350,7 +2339,7 @@ def test_the_account_roster_is_the_union_of_both_places_that_know_one(control_de
         yield control_deps and _StatsStub(), _TasksStub(), Accounts()
 
     monkeypatch.setattr(deps, "control", fake)
-    import account_manager
+    from crawler.adapters.telegram import account_manager
     monkeypatch.setattr(account_manager, "load_accounts_raw", lambda: [])
 
     rows = {a["session"]: a for a in
@@ -2595,7 +2584,7 @@ def test_stopping_is_scoped_to_a_read_that_is_actually_running():
     """
     import inspect
 
-    from crawler.adapters.persistence.postgres.investigation import InvestigationRepository
+    from crawler.adapters.persistence.postgres.investigation_repository import InvestigationRepository
     sql = inspect.getsource(InvestigationRepository.request_stop)
     assert "status = 'CLAIMED'" in sql
     assert "task_type = 'FETCH_HISTORY'" in sql

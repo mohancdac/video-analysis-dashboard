@@ -31,7 +31,7 @@ from requests.exceptions import (
 )
 
 # The unverified retry below is deliberate and reported in the result detail, so the
-# per-request warning urllib3 prints for it is pure noise in the Streamlit log.
+# per-request warning urllib3 prints for it is pure noise in the log.
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 # A stock browser UA. Many gambling/betting hosts return 403 to anything that looks

@@ -71,12 +71,18 @@ def state_for(*, parsed, channel=None, open_task=None, settled=None):
     down, which is often exactly what the complaint asked. Gating on message count would leave
     a banned channel reading as never-ready for ever, and a complaint about a channel that has
     since been removed is the most ordinary complaint there is.
+
+    **A ban is read from the channel, not inferred from `last_crawled`.** That column means
+    *messages were read* and is deliberately not written when a restricted channel serves an
+    empty history -- so testing it alone reintroduces the very failure the paragraph above
+    rules out, one level down. Seen live on complaint 212: two channels Telegram had already
+    taken down sat in `crawling` for ever, with the case file beside them saying `banned`.
     """
     if not parsed:
         return REJECTED
 
     if channel:
-        if channel.get("last_crawled"):
+        if channel.get("last_crawled") or _is_taken_down(channel):
             return READY
         return CRAWLING
 
@@ -89,6 +95,21 @@ def state_for(*, parsed, channel=None, open_task=None, settled=None):
     # Accepted, nothing running, nothing settled. Either a worker has not reached it yet or
     # its task has already failed out; the caller passes `settled="failed"` for the second.
     return QUEUED
+
+
+def _is_taken_down(channel):
+    """Whether Telegram has removed this channel, from the facts the crawl recorded.
+
+    Either source is enough and they arrive by different routes: `restricted` is what the
+    entity carried when it was resolved, `status_state` is what a deliberate liveness check
+    concluded. A channel can have one without the other -- a ban found at resolve time stamps
+    the first, a `RECHECK_STATUS` task the second.
+
+    Being taken down does not mean nothing more can be learned: another account outside the
+    blocked region may still read it. It does mean the crawl has an answer worth reporting,
+    which is what `ready` claims.
+    """
+    return bool(channel.get("restricted")) or channel.get("status_state") == "banned"
 
 
 #: What `resolved_non_channels.kind` means for a complaint. The crawl writes these; they are

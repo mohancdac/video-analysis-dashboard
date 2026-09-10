@@ -22,7 +22,10 @@ import pytest
 
 from tests.conftest import TEST_DB_DSN
 
-import db_pg  # noqa: E402
+from crawler.adapters.persistence.postgres.schema import ensure_media_tables
+from crawler.adapters.persistence.postgres.schema import init_db
+from crawler.adapters.persistence.postgres.channel_evidence_repository import ChannelEvidenceRepository
+from crawler.adapters.persistence.postgres.channel_repository import ChannelRepository
 
 SHA = "b" * 64
 
@@ -40,8 +43,8 @@ def conn():
     except psycopg2.OperationalError:
         pytest.skip("Test database telegram_crawler_test not found or accessible.")
     connection.autocommit = True
-    db_pg.init_db(drop_first=False)
-    db_pg.ensure_media_tables(connection)
+    init_db(drop_first=False)
+    ensure_media_tables(connection)
     with connection.cursor() as cur:
         cur.execute("TRUNCATE message_media, message_evidence, channels RESTART IDENTITY CASCADE")
         cur.execute("DELETE FROM media.objects WHERE sha256 = %s", (SHA,))
@@ -69,7 +72,7 @@ def _store_ocr(conn, text, state="DONE"):
 # ============================================================== what scoring actually sees
 def test_image_text_joins_the_evidence_a_channel_is_scored_on(conn):
     _store_ocr(conn, "MAHADEV BOOK CASINO")
-    texts, _, _ = db_pg.channel_evidence(conn, 55)
+    texts, _, _ = ChannelEvidenceRepository(conn).scoring_inputs(55)
     assert "MAHADEV BOOK CASINO" in texts
     assert "a caption" in texts
 
@@ -77,7 +80,7 @@ def test_image_text_joins_the_evidence_a_channel_is_scored_on(conn):
 def test_image_text_is_never_written_into_the_stored_message(conn):
     """The invariant. An analyst reading message 1 must see what the channel posted."""
     _store_ocr(conn, "MAHADEV BOOK CASINO")
-    db_pg.channel_evidence(conn, 55)
+    ChannelEvidenceRepository(conn).scoring_inputs(55)
     with conn.cursor() as cur:
         cur.execute("SELECT raw_text FROM message_evidence WHERE channel_id = 55 ORDER BY message_id")
         stored = [r[0] for r in cur.fetchall()]
@@ -86,8 +89,8 @@ def test_image_text_is_never_written_into_the_stored_message(conn):
 
 def test_ocr_can_be_excluded_for_a_comparison(conn):
     _store_ocr(conn, "MAHADEV BOOK CASINO")
-    with_ocr, _, _ = db_pg.channel_evidence(conn, 55, include_ocr=True)
-    without, _, _ = db_pg.channel_evidence(conn, 55, include_ocr=False)
+    with_ocr, _, _ = ChannelEvidenceRepository(conn).scoring_inputs(55, include_ocr=True)
+    without, _, _ = ChannelEvidenceRepository(conn).scoring_inputs(55, include_ocr=False)
     assert len(with_ocr) == len(without) + 1
 
 
@@ -97,54 +100,54 @@ def test_one_creative_posted_repeatedly_counts_once(conn):
     with conn.cursor() as cur:
         cur.execute("""INSERT INTO message_media (channel_id, message_id, sha256)
                        VALUES (55, 2, %s) ON CONFLICT DO NOTHING""", (SHA,))
-    texts, _, _ = db_pg.channel_evidence(conn, 55)
+    texts, _, _ = ChannelEvidenceRepository(conn).scoring_inputs(55)
     assert texts.count("JACKPOT") == 1
 
 
 @pytest.mark.parametrize("state", ["PENDING", "LEASED", "FAILED", "SKIPPED"])
 def test_only_finished_reads_count(conn, state):
     _store_ocr(conn, "half a result", state=state)
-    texts, _, _ = db_pg.channel_evidence(conn, 55)
+    texts, _, _ = ChannelEvidenceRepository(conn).scoring_inputs(55)
     assert "half a result" not in texts
 
 
 def test_an_empty_read_adds_nothing(conn):
     """An image with no text is a completed result, not a blank line in the evidence."""
     _store_ocr(conn, "")
-    texts, _, _ = db_pg.channel_evidence(conn, 55)
+    texts, _, _ = ChannelEvidenceRepository(conn).scoring_inputs(55)
     assert "" not in [t for t in texts[2:]]
 
 
 # ==================================================================== the staleness join
 def test_a_channel_with_newly_read_images_is_flagged(conn):
     _store_ocr(conn, "CASINO")
-    assert db_pg.channels_needing_ocr_rescore(conn) == [55]
+    assert ChannelRepository(conn).needing_ocr_rescore() == [55]
 
 
 def test_marking_it_scored_clears_the_flag(conn):
     _store_ocr(conn, "CASINO")
-    db_pg.mark_ocr_scored(conn, 55)
-    assert db_pg.channels_needing_ocr_rescore(conn) == []
+    ChannelRepository(conn).mark_ocr_scored(55)
+    assert ChannelRepository(conn).needing_ocr_rescore() == []
 
 
 def test_a_later_read_flags_it_again(conn):
     """The point of a timestamp rather than a boolean: a second image read after scoring makes
     the channel stale again without anyone having to remember to reset a flag."""
     _store_ocr(conn, "CASINO")
-    db_pg.mark_ocr_scored(conn, 55)
-    assert db_pg.channels_needing_ocr_rescore(conn) == []
+    ChannelRepository(conn).mark_ocr_scored(55)
+    assert ChannelRepository(conn).needing_ocr_rescore() == []
     _store_ocr(conn, "CASINO AND BETTING")     # ocr_at moves forward
-    assert db_pg.channels_needing_ocr_rescore(conn) == [55]
+    assert ChannelRepository(conn).needing_ocr_rescore() == [55]
 
 
 def test_a_channel_with_no_images_is_never_flagged(conn):
-    assert db_pg.channels_needing_ocr_rescore(conn) == []
+    assert ChannelRepository(conn).needing_ocr_rescore() == []
 
 
 def test_the_flag_survives_a_run_that_predates_media(conn):
     """Older runs have no message_media table; that is 'no image text', not an error."""
     with conn.cursor() as cur:
         cur.execute("DROP TABLE IF EXISTS message_media")
-    assert db_pg.channels_needing_ocr_rescore(conn) == []
-    texts, _, _ = db_pg.channel_evidence(conn, 55)
+    assert ChannelRepository(conn).needing_ocr_rescore() == []
+    texts, _, _ = ChannelEvidenceRepository(conn).scoring_inputs(55)
     assert texts == ["a caption", ""]

@@ -1,8 +1,7 @@
 """Working out what a hand-typed seed refers to.
 
-Lifted verbatim in behaviour from `db_pg.add_seed_channel`, where the parsing sat wrapped
-around a database write and so could not be tested without Postgres. It is pure string
-work and belongs here.
+Pure string work, so it belongs in the domain and is testable without Postgres. Wrapped
+around a database write it would not be.
 
 The distinction it makes matters more than it looks: a `PRIVATE_INVITE` is resolved with
 CheckChatInvite, which is the most ban-prone call the crawler makes and carries its own

@@ -19,8 +19,8 @@ from docx import Document
 
 from crawler.adapters.docx_report import DocxRenderer
 from crawler.adapters.reporting import ReportRenderError
-from crawler.application import search_report as SR
-from crawler.application.universal_search import Section, UniversalSearch
+from crawler.application import search_report_use_case as SR
+from crawler.application.universal_search_use_case import Section, UniversalSearch
 from crawler.domain.entities.analyst import Analyst
 from crawler.domain.policy import search as policy
 from crawler.domain.policy import selectors as sel
@@ -256,7 +256,7 @@ def test_the_audit_never_carries_the_matched_values():
 def test_both_reports_use_the_same_layout_primitives():
     """Two sets drift, and the drift is invisible: the tables simply stop matching between
     documents that are supposed to be comparable."""
-    from crawler.application import channel_report, report_layout
+    from crawler.application import channel_report_use_case as channel_report, report_layout
 
     assert channel_report._table is report_layout.table
     assert channel_report._SHELL is report_layout.SHELL
@@ -381,7 +381,7 @@ def test_no_report_text_uses_an_em_dash():
     corpus has them in nine places in one search — and normalising evidence to suit a house
     style would be editing what a channel actually published.
     """
-    from crawler.application import channel_report
+    from crawler.application import channel_report_use_case as channel_report
 
     result, thumbs = _with_images(1)
     search_html = SR.build_report_html(

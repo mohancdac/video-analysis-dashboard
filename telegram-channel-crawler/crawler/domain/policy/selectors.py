@@ -314,3 +314,17 @@ __all__ = ["ANALYTICS_ID", "APK_CERT_SHA256", "APK_SHA256", "ASN", "DOMAIN", "EM
            "UPI", "URL", "UnknownSelectorKind", "WALLET", "WHOIS_EMAIL", "detect", "is_known",
            "normalize"]
 
+
+def tme_link(username=None, invite_hash=None):
+    """Best working t.me link for a channel, or "" when we have none.
+
+    Deliberately never emits https://t.me/c/<id>. That form is an in-app deep link for
+    private channels: it needs a message id (t.me/c/<id>/<msg>), only opens in the Telegram
+    client, and only works for existing members — in a browser it is always a dead page.
+    A private channel's one shareable link is the invite we discovered it through.
+    """
+    if username:
+        return f"https://t.me/{str(username).lstrip('@')}"
+    if invite_hash:
+        return f"https://t.me/+{invite_hash}"
+    return ""

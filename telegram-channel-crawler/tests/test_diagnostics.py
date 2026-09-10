@@ -13,8 +13,8 @@ import pytest
 
 from crawler.adapters import diagnostics as reader
 from crawler.adapters import request_context
-from crawler.application import diagnostics as uc
-from crawler.application.diagnostics import UnknownStream
+from crawler.application import diagnostics_use_case as uc
+from crawler.application.diagnostics_use_case import UnknownStream
 from crawler.domain.entities.analyst import Analyst, Role
 from crawler.domain.entities.service import ServiceClient
 from crawler.domain.policy.permissions import Action, NotAuthorized, can

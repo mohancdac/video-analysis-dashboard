@@ -12,8 +12,8 @@ back, and what the machine said while doing it.
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from crawler.adapters import diagnostics as logs
-from crawler.application import diagnostics as uc
-from crawler.application.diagnostics import UnknownStream
+from crawler.application import diagnostics_use_case as uc
+from crawler.application.diagnostics_use_case import UnknownStream
 from crawler.presentation.api import security
 
 router = APIRouter(tags=["diagnostics"])

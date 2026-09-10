@@ -2,24 +2,18 @@
 
 import psycopg2
 import pytest
-from db_pg import (
-    init_db,
-    get_db,
-    upsert_channel,
-    upsert_observation,
-    get_or_create_account,
-    upsert_channel_access,
-    create_task,
-    claim_next_task,
-    complete_task,
-    fail_task
-)
+from crawler.adapters.persistence.postgres.account_repository import AccountRepository
+from crawler.adapters.persistence.postgres.channel_repository import ChannelRepository
+from crawler.adapters.persistence.postgres.crawl_task_repository import CrawlTaskRepository
+from crawler.adapters.persistence.postgres.observation_repository import ObservationRepository
+from crawler.adapters.persistence.postgres.connection import DEFAULT_RUN, run_connection
+from crawler.adapters.persistence.postgres.schema import init_db
 
 
 @pytest.fixture(scope="module", autouse=True)
 def setup_test_db(use_test_database):
     try:
-        with get_db() as conn:
+        with run_connection(DEFAULT_RUN) as conn:
             with conn.cursor() as cur:
                 cur.execute("""
                     DROP TABLE IF EXISTS crawl_tasks, channel_access, accounts, channel_aliases, observations, channels, raw_messages, edges, message_evidence, message_urls, message_domains, message_crypto_wallets, message_emails, message_phone_numbers, urls, domains, crypto_wallets, emails, phone_numbers CASCADE;
@@ -32,47 +26,47 @@ def setup_test_db(use_test_database):
 @pytest.fixture(autouse=True)
 def cleanup_db():
     yield
-    with get_db() as conn:
+    with run_connection(DEFAULT_RUN) as conn:
         with conn.cursor() as cur:
             cur.execute("TRUNCATE crawl_tasks, channel_access, accounts, channel_aliases, observations, channels CASCADE;")
 
 def test_atomic_claim_no_race():
-    with get_db() as conn:
-        account_id = get_or_create_account(conn, "test_acc", "test.session")
-        create_task(conn, 123, "RESOLVE_ENTITY", priority=10)
-        create_task(conn, 124, "RESOLVE_ENTITY", priority=5)
+    with run_connection(DEFAULT_RUN) as conn:
+        account_id = AccountRepository(conn).get_or_create("test_acc", "test.session")
+        CrawlTaskRepository(conn).create_task(123, "RESOLVE_ENTITY", priority=10)
+        CrawlTaskRepository(conn).create_task(124, "RESOLVE_ENTITY", priority=5)
         
         # Test basic claim
-        task = claim_next_task(conn, account_id)
+        task = CrawlTaskRepository(conn).claim_next_task(account_id)
         assert task is not None
         task_id, channel_id, target_identifier, task_type, origin = task
         assert channel_id == 123
         
-        task2 = claim_next_task(conn, account_id)
+        task2 = CrawlTaskRepository(conn).claim_next_task(account_id)
         assert task2 is not None
         assert task2[1] == 124
         
         # No more tasks
-        assert claim_next_task(conn, account_id) is None
+        assert CrawlTaskRepository(conn).claim_next_task(account_id) is None
 
 def test_upsert_channel_visibility():
-    with get_db() as conn:
-        upsert_channel(conn, 1, username="testuser", title="Test Channel", status="DISCOVERED", visibility="UNKNOWN")
+    with run_connection(DEFAULT_RUN) as conn:
+        ChannelRepository(conn).upsert(1, username="testuser", title="Test Channel", status="DISCOVERED", visibility="UNKNOWN")
         
         with conn.cursor() as cur:
             cur.execute("SELECT visibility FROM channels WHERE channel_id = 1")
             assert cur.fetchone()[0] == "UNKNOWN"
             
         # Update visibility
-        upsert_channel(conn, 1, username="testuser", title="Test Channel", status="DISCOVERED", visibility="PUBLIC")
+        ChannelRepository(conn).upsert(1, username="testuser", title="Test Channel", status="DISCOVERED", visibility="PUBLIC")
         with conn.cursor() as cur:
             cur.execute("SELECT visibility FROM channels WHERE channel_id = 1")
             assert cur.fetchone()[0] == "PUBLIC"
 
 def test_observation_type_enum():
-    with get_db() as conn:
-        upsert_observation(conn, "PUBLIC_USERNAME", "testuser")
-        upsert_observation(conn, "PRIVATE_INVITE", "joinchat/abc")
+    with run_connection(DEFAULT_RUN) as conn:
+        ObservationRepository(conn).record("PUBLIC_USERNAME", "testuser")
+        ObservationRepository(conn).record("PRIVATE_INVITE", "joinchat/abc")
         
         with conn.cursor() as cur:
             cur.execute("SELECT type, identifier FROM observations ORDER BY type")
@@ -82,12 +76,12 @@ def test_observation_type_enum():
             assert ("PUBLIC_USERNAME", "testuser") in rows
 
 def test_channel_access_membership():
-    with get_db() as conn:
-        acc1 = get_or_create_account(conn, "acc1", "1.session")
-        acc2 = get_or_create_account(conn, "acc2", "2.session")
+    with run_connection(DEFAULT_RUN) as conn:
+        acc1 = AccountRepository(conn).get_or_create("acc1", "1.session")
+        acc2 = AccountRepository(conn).get_or_create("acc2", "2.session")
         
-        upsert_channel_access(conn, 100, acc1, 9999, capability="MEMBER", join_method="joined")
-        upsert_channel_access(conn, 100, acc2, join_blocked_reason="bot_verification")
+        ChannelRepository(conn).upsert_access(100, acc1, 9999, capability="MEMBER", join_method="joined")
+        ChannelRepository(conn).upsert_access(100, acc2, join_blocked_reason="bot_verification")
         
         with conn.cursor() as cur:
             cur.execute("SELECT account_id, capability, join_blocked_reason FROM channel_access WHERE channel_id = 100 ORDER BY account_id")
@@ -96,26 +90,26 @@ def test_channel_access_membership():
             assert rows[1] == (acc2, "UNKNOWN", "bot_verification")
 
 def test_task_lifecycle():
-    with get_db() as conn:
-        acc1 = get_or_create_account(conn, "acc1", "1.session")
-        create_task(conn, 200, "RESOLVE_ENTITY")
+    with run_connection(DEFAULT_RUN) as conn:
+        acc1 = AccountRepository(conn).get_or_create("acc1", "1.session")
+        CrawlTaskRepository(conn).create_task(200, "RESOLVE_ENTITY")
         
-        task = claim_next_task(conn, acc1)
+        task = CrawlTaskRepository(conn).claim_next_task(acc1)
         task_id = task[0]
         
         with conn.cursor() as cur:
             cur.execute("SELECT status FROM crawl_tasks WHERE task_id = %s", (task_id,))
             assert cur.fetchone()[0] == "CLAIMED"
             
-        fail_task(conn, task_id, retry=True)
+        CrawlTaskRepository(conn).fail_task(task_id, retry=True)
         with conn.cursor() as cur:
             cur.execute("SELECT status, retry_count FROM crawl_tasks WHERE task_id = %s", (task_id,))
             row = cur.fetchone()
             assert row[0] == "PENDING"
             assert row[1] == 1
             
-        task = claim_next_task(conn, acc1)
-        complete_task(conn, task_id)
+        task = CrawlTaskRepository(conn).claim_next_task(acc1)
+        CrawlTaskRepository(conn).complete_task(task_id)
         with conn.cursor() as cur:
             cur.execute("SELECT status FROM crawl_tasks WHERE task_id = %s", (task_id,))
             assert cur.fetchone()[0] == "DONE"
@@ -132,11 +126,11 @@ def test_the_seed_registry_records_campaigns_without_duplicating_them():
     SQL is valid Python and valid-looking SQL; nothing but execution catches it.
     """
     from crawler.adapters.persistence.postgres.crawl.schema import ensure_schema
-    from crawler.adapters.persistence.postgres.crawl.seeds import SeedRegistry
+    from crawler.adapters.persistence.postgres.crawl.seed_registry import SeedRegistry
     from crawler.domain.extraction.seeds import PUBLIC_USERNAME, SeedTarget
 
     target = SeedTarget(PUBLIC_USERNAME, "registry_sql_probe")
-    with get_db() as conn:
+    with run_connection(DEFAULT_RUN) as conn:
         ensure_schema(conn)
         with conn.cursor() as cur:
             cur.execute("DELETE FROM crawl.seeds WHERE identifier = %s", (target.identifier,))
@@ -168,14 +162,13 @@ def test_an_expired_flood_window_stops_claiming_the_account_is_flooded():
     Control Center 8 and 11 days after their windows expired, which reads as a throttled
     fleet and sends an admin hunting a throughput problem that does not exist.
     """
-    from db_pg import clear_expired_floods, report_flood_wait
+    
+    with run_connection(DEFAULT_RUN) as conn:
+        expired = AccountRepository(conn).get_or_create("flood_expired", "sess_flood_expired")
+        active = AccountRepository(conn).get_or_create("flood_active", "sess_flood_active")
 
-    with get_db() as conn:
-        expired = get_or_create_account(conn, "flood_expired", "sess_flood_expired")
-        active = get_or_create_account(conn, "flood_active", "sess_flood_active")
-
-        report_flood_wait(conn, expired, 60)
-        report_flood_wait(conn, active, 3600)
+        AccountRepository(conn).report_flood_wait(expired, 60)
+        AccountRepository(conn).report_flood_wait(active, 3600)
         with conn.cursor() as cur:
             # Push one window into the past, leaving the other genuinely flooded.
             cur.execute("UPDATE accounts SET flood_until = NOW() - INTERVAL '1 day' "
@@ -183,7 +176,7 @@ def test_an_expired_flood_window_stops_claiming_the_account_is_flooded():
             cur.execute("SELECT status FROM accounts WHERE account_id = %s", (expired,))
             assert cur.fetchone()[0] == "flood"
 
-        assert clear_expired_floods(conn) >= 1
+        assert AccountRepository(conn).clear_expired_floods() >= 1
 
         with conn.cursor() as cur:
             cur.execute("SELECT status FROM accounts WHERE account_id = %s", (expired,))

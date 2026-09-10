@@ -4,7 +4,7 @@
 `globals()[key] = value`, so these values become module globals in whatever process imported
 config. That has two consequences worth stating plainly:
 
-- A long-running Streamlit process keeps whatever it read at startup. Saving here changes
+- A long-running process keeps whatever it read at startup. Saving here changes
   what a **newly started worker** picks up, not what this process believes.
 - The values are process-wide, so they are not per-analyst. One admin retuning the crawler
   retunes it for everyone. That is arguably correct for a shared crawler, but it is

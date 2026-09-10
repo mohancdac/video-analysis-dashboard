@@ -26,7 +26,8 @@ from collections import Counter, defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import db_pg  # noqa: E402
+from crawler.adapters.persistence.postgres import schema
+from crawler.adapters.persistence.postgres.connection import run_connection
 from crawler.domain.extraction import phones as P  # noqa: E402
 
 BATCH = 5000
@@ -66,11 +67,11 @@ def link_urls_from(entities):
 
 
 def rescan(run, *, dry_run=False, limit=None):
-    conn_ctx = db_pg.get_db(run=run)
+    conn_ctx = run_connection(run)
     with conn_ctx as conn:
         conn.autocommit = False
         if not dry_run:
-            db_pg.ensure_phone_source(conn)
+            schema.ensure_phone_source(conn)
 
         by_source = Counter()
         numbers = defaultdict(set)          # e164 -> channels

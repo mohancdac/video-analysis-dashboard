@@ -13,7 +13,9 @@ import asyncio
 
 import pytest
 
-import worker
+from crawler.presentation.cli import crawl_worker as worker
+from crawler.adapters.persistence.postgres.crawl_history_repository import CrawlHistoryRepository
+from tests.differential import install_over
 from crawler.domain.entities.message import RawMessage
 from crawler.domain.errors import FloodWait
 from crawler.domain.policy import media
@@ -48,16 +50,16 @@ class RecordingDb:
         self.calls = []
         self._known = known_sha
 
-    def sha_for_file_id(self, conn, file_id):
+    def sha_for_file_id(self, file_id):
         self.calls.append(("sha_for_file_id", file_id))
         return self._known
 
-    def record_media(self, conn, channel_id, msg_id, sha, size, fmt, mime,
+    def record_media(self, channel_id, msg_id, sha, size, fmt, mime,
                      grouped_id=None, skip_reason=None, reuse=False, run=None):
         self.calls.append(("record_media", sha, fmt, skip_reason, reuse, run))
         return True
 
-    def remember_file_id(self, conn, file_id, sha):
+    def remember_file_id(self, file_id, sha):
         self.calls.append(("remember_file_id", file_id, sha))
 
     def names(self):
@@ -67,7 +69,7 @@ class RecordingDb:
 @pytest.fixture
 def wired(monkeypatch):
     db = RecordingDb()
-    monkeypatch.setattr(worker, "db", db)
+    install_over(monkeypatch, CrawlHistoryRepository, db)
     monkeypatch.setattr(worker.config, "DOWNLOAD_VIDEO", False)
     return db
 
@@ -105,7 +107,7 @@ def test_a_known_file_id_links_without_downloading(monkeypatch):
     transfer, not forty transfers."""
     known = "a" * 64
     db = RecordingDb(known_sha=known)
-    monkeypatch.setattr(worker, "db", db)
+    install_over(monkeypatch, CrawlHistoryRepository, db)
     source, store = FakeSource(), FakeStore()
 
     sha = _run(db, source, store, _message())

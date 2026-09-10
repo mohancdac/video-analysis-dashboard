@@ -4,7 +4,7 @@ This layer is what the system is about. It does not know how the data is stored,
 not know how the data is shown.
 
 **This layer imports the standard library and nothing else.** No `psycopg2`. No `telethon`.
-No `streamlit`. No `config`. Contract 2 in `.importlinter` makes this check.
+No `config`. Contract 2 in `.importlinter` makes this check.
 
 ## Why this rule earns its cost
 

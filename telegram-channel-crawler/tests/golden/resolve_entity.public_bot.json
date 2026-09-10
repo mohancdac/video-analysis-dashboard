@@ -1,0 +1,55 @@
+[
+  {
+    "call": "ResolutionRepository.record_progress",
+    "args": [
+      42,
+      {
+        "at": "2026-09-09T12:00:00+00:00",
+        "note": "asking Telegram about rummypayoutbot",
+        "stage": "resolving"
+      }
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "ResolutionRepository.task_params",
+    "args": [
+      42
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "ResolutionRepository.observation_type",
+    "args": [
+      "rummypayoutbot"
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "ResolutionRepository.record_bot",
+    "args": [
+      "somebot",
+      42
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "ResolutionRepository.mark_non_channel",
+    "args": [
+      "rummypayoutbot",
+      "bot"
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "SeedRegistry.mark_by_identifier",
+    "args": [
+      "rummypayoutbot",
+      "NOT_A_CHANNEL"
+    ],
+    "kwargs": {
+      "channel_id": null,
+      "error": "resolved to a bot; bots are recorded but never crawled"
+    }
+  }
+]

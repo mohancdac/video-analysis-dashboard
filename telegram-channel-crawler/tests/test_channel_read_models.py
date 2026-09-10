@@ -1,6 +1,6 @@
-"""The read models the three big views used to reach into `db_pg` for.
+"""The read models behind the channel roster, its access rows and its recent tasks.
 
-Seven functions sat in `db_pg.py` with exactly one caller each, and that caller was a view.
+Each of these has exactly one caller, and that caller is a screen.
 They were moved on 2026-08-10 into the repository that already owned their aggregate. Nothing
 about the SQL changed: a differential ran each old function and each new method over the same
 connection with the same arguments, 22 comparisons over live data, and every result was equal.
@@ -12,7 +12,7 @@ The point was not the 114 lines. It was that two repositories were half-reposito
 * `InvestigationRepository` could suppress a domain and un-suppress it, and could not list
   what was suppressed.
 
-`RunLifecycle.stats` is the third case: it was the last function in `db_pg` that opened a
+`RunLifecycle.stats` is the third case: it is the one that would otherwise open a
 connection of its own with `psycopg2.connect`, going around `connection.py`.
 
 These tests need a database — the read models are SQL. They skip when `TEST_DB_DSN` names
@@ -24,9 +24,12 @@ import inspect
 import psycopg2
 import pytest
 
-import db_pg
-from crawler.adapters.persistence.postgres.accounts import AccountRepository
-from crawler.adapters.persistence.postgres.investigation import InvestigationRepository
+from crawler.adapters.persistence.postgres.schema import init_db
+from crawler.adapters.persistence.postgres.channel_repository import ChannelRepository
+from crawler.adapters.persistence.postgres.crawl_task_repository import CrawlTaskRepository
+from crawler.adapters.persistence.postgres.connection import DEFAULT_RUN, run_connection
+from crawler.adapters.persistence.postgres.account_repository import AccountRepository
+from crawler.adapters.persistence.postgres.investigation_repository import InvestigationRepository
 from crawler.adapters.runs import RunLifecycle
 
 
@@ -40,14 +43,14 @@ def _test_database(use_test_database):
 @pytest.fixture(scope="module", autouse=True)
 def database():
     try:
-        db_pg.init_db(drop_first=False)
+        init_db(drop_first=False)
     except psycopg2.OperationalError:
         pytest.skip("Test database not available.")
 
 
 @pytest.fixture
 def conn():
-    with db_pg.get_db() as connection:
+    with run_connection(DEFAULT_RUN) as connection:
         connection.autocommit = False
         yield connection
         connection.rollback()
@@ -61,7 +64,7 @@ def _channel(conn, channel_id, username="somechannel"):
 
 
 def _account(conn, name="acc1"):
-    return db_pg.get_or_create_account(conn, name, f"{name}.session")
+    return AccountRepository(conn).get_or_create(name, f"{name}.session")
 
 
 # ==================================================== who can read this channel, and how
@@ -70,7 +73,7 @@ def test_an_account_that_cannot_read_the_channel_is_not_offered(conn):
     not an answer, and naming one sends an analyst to a worker that would fail."""
     _channel(conn, 900)
     account = _account(conn, "reader")
-    db_pg.upsert_channel_access(conn, 900, account, capability="READABLE")
+    ChannelRepository(conn).upsert_access(900, account, capability="READABLE")
     other = _account(conn, "stranger")
     names = {a["account_id"] for a in AccountRepository(conn).for_channel(900)}
     assert account in names
@@ -83,8 +86,8 @@ def test_a_joined_member_is_offered_before_a_reader(conn):
     _channel(conn, 901)
     reader = _account(conn, "r1")
     member = _account(conn, "m1")
-    db_pg.upsert_channel_access(conn, 901, reader, capability="READABLE")
-    db_pg.upsert_channel_access(conn, 901, member, capability="MEMBER")
+    ChannelRepository(conn).upsert_access(901, reader, capability="READABLE")
+    ChannelRepository(conn).upsert_access(901, member, capability="MEMBER")
     rows = AccountRepository(conn).for_channel(901)
     assert rows[0]["capability"] == "MEMBER"
 
@@ -94,7 +97,7 @@ def test_an_account_inside_a_flood_wait_is_not_offered(conn):
     limited will not, and offering it makes a queued fetch look broken for the wrong reason."""
     _channel(conn, 902)
     account = _account(conn, "flooded")
-    db_pg.upsert_channel_access(conn, 902, account, capability="MEMBER")
+    ChannelRepository(conn).upsert_access(902, account, capability="MEMBER")
     with conn.cursor() as cur:
         cur.execute("UPDATE accounts SET flood_until = NOW() + interval '1 hour' "
                     "WHERE account_id = %s", (account,))
@@ -106,7 +109,7 @@ def test_the_access_panel_keeps_the_accounts_that_cannot_read_it(conn):
     the *explanation* for a fetch nobody claims, so dropping it removes the answer."""
     _channel(conn, 903)
     account = _account(conn, "blocked")
-    db_pg.upsert_channel_access(conn, 903, account, capability="JOIN_REQUIRED",
+    ChannelRepository(conn).upsert_access(903, account, capability="JOIN_REQUIRED",
                                 join_blocked_reason="bot_verification")
     offered = AccountRepository(conn).for_channel(903)
     shown = AccountRepository(conn).access_for_channel(903)
@@ -123,7 +126,7 @@ def test_an_unknown_channel_gives_an_empty_list_rather_than_raising(conn):
 # ======================================================= the suppression list can be read
 def test_a_suppressed_domain_can_be_listed_by_the_repository_that_suppressed_it(conn):
     """The half that was missing. `suppress_domains` and `unsuppress_domains` lived here and
-    the reader lived in `db_pg`, so this repository could change a set it could not see."""
+    the reader lived elsewhere, so this repository could change a set it could not see."""
     repository = InvestigationRepository(conn)
     repository.suppress_domains(["t.me"], "platform, not evidence", "vedant")
     assert "t.me" in repository.domain_suppressions()
@@ -146,8 +149,8 @@ def test_only_this_channels_fetches_are_returned(conn):
     failure against the channel in front of you."""
     _channel(conn, 910)
     _channel(conn, 911, "other")
-    db_pg.create_task(conn, 910, "FETCH_HISTORY")
-    db_pg.create_task(conn, 911, "FETCH_HISTORY")
+    CrawlTaskRepository(conn).create_task(910, "FETCH_HISTORY")
+    CrawlTaskRepository(conn).create_task(911, "FETCH_HISTORY")
     rows = InvestigationRepository(conn).recent_fetch_tasks(910)
     assert len(rows) == 1
 
@@ -155,8 +158,8 @@ def test_only_this_channels_fetches_are_returned(conn):
 def test_a_resolve_is_not_a_fetch(conn):
     """`RESOLVE_ENTITY` and `FETCH_HISTORY` are different work with different budgets."""
     _channel(conn, 912)
-    db_pg.create_task(conn, 912, "FETCH_HISTORY")
-    db_pg.create_task(conn, 912, "RESOLVE_ENTITY", target_identifier="somewhere")
+    CrawlTaskRepository(conn).create_task(912, "FETCH_HISTORY")
+    CrawlTaskRepository(conn).create_task(912, "RESOLVE_ENTITY", target_identifier="somewhere")
     rows = InvestigationRepository(conn).recent_fetch_tasks(912)
     assert {r["status"] for r in rows} == {"PENDING"}
     assert len(rows) == 1
@@ -167,7 +170,7 @@ def test_the_newest_fetch_comes_first_and_the_limit_holds(conn):
     often shows its oldest attempts forever."""
     _channel(conn, 913)
     for _ in range(8):
-        db_pg.create_task(conn, 913, "FETCH_HISTORY")
+        CrawlTaskRepository(conn).create_task(913, "FETCH_HISTORY")
     rows = InvestigationRepository(conn).recent_fetch_tasks(913, limit=3)
     assert len(rows) == 3
     assert [r["task_id"] for r in rows] == sorted((r["task_id"] for r in rows), reverse=True)
@@ -175,12 +178,12 @@ def test_the_newest_fetch_comes_first_and_the_limit_holds(conn):
 
 # ================================================================ run stats, on a shared
 def test_stats_uses_the_connection_layer_rather_than_opening_its_own():
-    """The reason this one moved. In `db_pg` it called `psycopg2.connect(config.DB_DSN)` and
+    """Why this one takes the caller's connection. Calling `psycopg2.connect(config.DB_DSN)` and
     closed it in a `finally` — a second connection path around `connection.py`, which is the
     one place that decides what schema a query reaches."""
     body = inspect.getsource(RunLifecycle.stats).split('"""')[2]   # after the docstring
     assert "psycopg2.connect" not in body
-    assert "db_pg.get_db(" in body
+    assert "run_connection(" in body
 
 
 def test_a_run_with_no_tables_reports_zeros_rather_than_raising(tmp_path):
@@ -197,12 +200,3 @@ def test_stats_counts_the_run_it_was_asked_about(tmp_path, conn):
     assert all(isinstance(v, int) for v in stats.values())
 
 
-# ======================================================= nothing points back at `db_pg`
-@pytest.mark.parametrize("name", [
-    "accounts_for_channel", "channel_access_rows", "recent_fetch_tasks",
-    "promotions_by_channel", "load_domain_suppressions", "save_url_status", "get_run_stats",
-])
-def test_the_moved_function_is_gone_from_db_pg(name):
-    """Left behind, each one would be a second copy of a query that nothing calls — which is
-    exactly the edge `tests/test_db_pg_surface.py` exists to stop growing."""
-    assert not hasattr(db_pg, name), f"{name} is still in db_pg"

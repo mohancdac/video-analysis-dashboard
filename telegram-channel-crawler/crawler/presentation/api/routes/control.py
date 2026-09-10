@@ -7,7 +7,7 @@ that page is built on, plus the OCR roster, which is global rather than per-data
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from crawler.application import ocr_local, ocr_rescore, ocr_service
+from crawler.application import ocr_local_use_case as ocr_local, ocr_rescore_use_case as ocr_rescore, ocr_service_use_case as ocr_service
 from crawler.domain.policy import claims, crawl_limits, ocr_queue
 from crawler.domain.policy import progress as progress_policy
 from crawler.domain.policy.permissions import Action, require
@@ -215,7 +215,7 @@ async def accounts(include_removed: bool = Query(False),
     fine right up until the worker dies on the login prompt.
     """
     require(principal, Action.WORKER_START)
-    import account_manager
+    from crawler.adapters.telegram import account_manager
 
     processes = deps.workers()
     statuses = {w.get("session_name"): w for w in processes.get_all_worker_statuses()}
@@ -425,7 +425,7 @@ async def local_ocr_log(index: int, offset: int | None = Query(None, ge=0),
     fleet = deps.ocr_fleet()
     if index not in {r["index"] for r in fleet.running()}:
         raise HTTPException(status_code=404, detail="no OCR reader running with that index")
-    import process_manager
+    from crawler.adapters import worker_supervisor as process_manager
     return {"index": index,
             **process_manager.tail_file(fleet.log_file(index), offset)}
 
@@ -443,11 +443,9 @@ async def rescore_after_ocr(principal=Depends(security.actor)):
     changed nothing and a rescore that re-graded eleven channels are different outcomes, and
     only one of them is worth an analyst's attention.
     """
-    import rescore_channels
-
     with deps.audit() as audit:
         total, changed = ocr_rescore.rescore_stale_ocr(
-            principal, deps.RUN, rescorer=rescore_channels.rescore_stale_ocr, audit=audit)
+            principal, deps.RUN, rescorer=deps.ocr_rescorer(), audit=audit)
     return {
         "checked": total,
         "changed": [{"channel_id": row[0], "risk_before": row[1], "was": row[2],

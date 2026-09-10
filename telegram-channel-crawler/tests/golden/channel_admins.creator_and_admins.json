@@ -1,0 +1,24 @@
+[
+  {
+    "call": "CrawlHistoryRepository.record_channel_admin",
+    "args": [
+      555,
+      1,
+      "boss",
+      "Ravi K",
+      "creator"
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_channel_admin",
+    "args": [
+      555,
+      2,
+      null,
+      "Ravi",
+      "admin"
+    ],
+    "kwargs": {}
+  }
+]

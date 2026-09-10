@@ -51,6 +51,15 @@ failure would look like it happened this afternoon.
 The 100 `FETCH_HISTORY` failures stay empty. Nothing records why a fetch failed, and "unknown
 error" written as a reason stops a person from looking.
 
+## `login.py`
+
+```bash
+.venv/bin/python scripts/login.py
+```
+
+An interactive Telethon login for a new account. It asks for the code on stdin, so
+it must be run by a person at a terminal — a worker cannot answer that prompt.
+
 ## `merge_runs.py` — moved
 
 It merged each run schema into `public` and dropped the others. That work is complete and it

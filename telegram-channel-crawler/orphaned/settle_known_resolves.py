@@ -34,10 +34,10 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import db_pg as db                                                    # noqa: E402
-from crawler.adapters.persistence.postgres.accounts import (         # noqa: E402
+from crawler.adapters.persistence.postgres.account_repository import (         # noqa: E402
     AccountRepository,
 )
-from crawler.adapters.persistence.postgres.investigation import (     # noqa: E402
+from crawler.adapters.persistence.postgres.investigation_repository import (     # noqa: E402
     InvestigationRepository,
 )
 from crawler.domain.policy import fetch_window, progress              # noqa: E402

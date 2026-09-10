@@ -29,7 +29,7 @@ CHROME_BINARIES = ("google-chrome", "google-chrome-stable", "chromium", "chromiu
                    "chrome")
 
 #: Generous: a report with a 200-image contact sheet is a few megabytes of base64 for the
-#: renderer to decode and lay out. Bounded all the same — this runs inside a Streamlit
+#: renderer to decode and lay out. Bounded all the same — this runs inside a server
 #: request, and a hung browser would otherwise hold the worker thread until the tab is closed.
 DEFAULT_TIMEOUT = 180
 

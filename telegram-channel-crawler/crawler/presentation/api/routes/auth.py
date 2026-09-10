@@ -12,8 +12,8 @@ from fastapi.security import HTTPAuthorizationCredentials
 
 from pydantic import BaseModel, Field
 
-from crawler.application import session_control
-from crawler.application.authenticate import (
+from crawler.application import session_control_use_case as session_control
+from crawler.application.authenticate_use_case import (
     AuthenticationFailed,
     authenticate,
     change_password,
@@ -44,9 +44,8 @@ def _over_https(request):
 def _set_session_cookie(response, request, issued):
     """Put the session in an HttpOnly cookie the page's own script cannot read.
 
-    **Strictly better than what the console can do.** Streamlit has no server-side cookie API,
-    so its cookie is written by JavaScript and therefore readable by any script on the page;
-    this one is not, which is why it carries its own name (see `sessions.API_COOKIE_NAME`).
+    `HttpOnly` so no script on the page can read the token: an XSS then cannot exfiltrate a
+    session, only act within one while the page is open.
 
     `SameSite=Strict` rather than `Lax`: the cookie is then never sent on a cross-site request
     at all, which is what removes CSRF from the whole write surface rather than defending each

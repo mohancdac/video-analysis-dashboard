@@ -26,7 +26,8 @@ import sys
 
 sys.path.insert(0, ".")
 
-import db_pg as db
+from crawler.adapters.persistence.postgres.crawl_task_repository import CrawlTaskRepository
+from crawler.adapters.persistence.postgres.connection import DEFAULT_RUN, run_connection
 from crawler.domain.policy import frontier
 
 LIMIT = 1000
@@ -38,7 +39,7 @@ def main():
     ap.add_argument("--commit", action="store_true")
     args = ap.parse_args()
 
-    with db.get_db("default") as conn:
+    with run_connection(DEFAULT_RUN) as conn:
         conn.autocommit = False
         cur = conn.cursor()
         cur.execute("""
@@ -54,8 +55,8 @@ def main():
 
         queued, skipped = 0, 0
         for channel_id, _title, _stored in rows:
-            task = db.request_refetch(
-                conn, channel_id, args.limit,
+            task = CrawlTaskRepository(conn).request_refetch(
+                channel_id, args.limit,
                 requested_by="evidence-budget-study",
                 params={"download_media": False},
                 origin=frontier.DISCOVERED)

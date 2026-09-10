@@ -13,8 +13,8 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from crawler.application import session_control
-from crawler.application.session_control import SessionRestoreFailed
+from crawler.application import session_control_use_case as session_control
+from crawler.application.session_control_use_case import SessionRestoreFailed
 from crawler.domain.entities.analyst import Analyst, Role
 from crawler.domain.policy import sessions as policy
 from crawler.domain.policy.permissions import NotAuthorized

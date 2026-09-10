@@ -1,0 +1,493 @@
+[
+  {
+    "call": "CrawlHistoryRepository.record_crawl_origin",
+    "args": [
+      555,
+      10
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.access_hash",
+    "args": [
+      555,
+      4
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.task_params",
+    "args": [
+      42
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_progress",
+    "args": [
+      42,
+      {
+        "at": "2026-09-09T12:00:00+00:00",
+        "done": 0,
+        "note": "300 messages, newest first",
+        "stage": "fetching",
+        "total": 300
+      }
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.stop_requested",
+    "args": [
+      42
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_progress",
+    "args": [
+      42,
+      {
+        "at": "2026-09-09T12:00:00+00:00",
+        "done": 1,
+        "note": "0 with an attachment",
+        "stage": "fetching",
+        "total": 300
+      }
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_message",
+    "args": [
+      555,
+      1,
+      "2026-08-01T12:01:00",
+      "Join t.me/mahadevbook now for the best odds",
+      false
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_raw",
+    "args": [
+      555,
+      1,
+      {
+        "entities": [],
+        "id": 1
+      }
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_entities",
+    "args": [
+      555,
+      1,
+      {
+        "crypto_wallets": [],
+        "domains": [
+          "hidden-payout.example"
+        ],
+        "emails": [],
+        "phone_hits": [],
+        "phones": [],
+        "upi_ids": [],
+        "urls": [
+          "https://hidden-payout.example/ref=AbC"
+        ]
+      }
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_observation",
+    "args": [
+      "PUBLIC_USERNAME",
+      "mahadevbook"
+    ],
+    "kwargs": {
+      "from_channel": 555
+    }
+  },
+  {
+    "call": "CrawlHistoryRepository.add_edge",
+    "args": [
+      555,
+      "mahadevbook",
+      null,
+      "link",
+      1,
+      "2026-08-01T12:01:00"
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_message",
+    "args": [
+      555,
+      2,
+      "2026-08-01T12:02:00",
+      "Withdraw via @rummypayoutbot instantly",
+      false
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_raw",
+    "args": [
+      555,
+      2,
+      {
+        "entities": [],
+        "id": 2
+      }
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_entities",
+    "args": [
+      555,
+      2,
+      {
+        "crypto_wallets": [],
+        "domains": [],
+        "emails": [],
+        "phone_hits": [],
+        "phones": [],
+        "upi_ids": [],
+        "urls": []
+      }
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_bot",
+    "args": [
+      555,
+      "rummypayoutbot"
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.add_edge",
+    "args": [
+      555,
+      "bot:rummypayoutbot",
+      null,
+      "bot",
+      2,
+      "2026-08-01T12:02:00"
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_message",
+    "args": [
+      555,
+      3,
+      "2026-08-01T12:03:00",
+      "Pay to 9876543210@paytm on kingexch.com",
+      true
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_raw",
+    "args": [
+      555,
+      3,
+      {
+        "entities": [],
+        "id": 3
+      }
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "store_message_media",
+    "args": [
+      555,
+      3
+    ],
+    "kwargs": {
+      "run": "default"
+    }
+  },
+  {
+    "call": "CrawlHistoryRepository.record_entities",
+    "args": [
+      555,
+      3,
+      {
+        "crypto_wallets": [],
+        "domains": [
+          "kingexch.com"
+        ],
+        "emails": [],
+        "phone_hits": [],
+        "phones": [],
+        "upi_ids": [
+          "9876543210@paytm"
+        ],
+        "urls": []
+      }
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_message",
+    "args": [
+      555,
+      4,
+      "2026-08-01T12:04:00",
+      "forwarded promo",
+      false
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_raw",
+    "args": [
+      555,
+      4,
+      {
+        "entities": [],
+        "id": 4
+      }
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_entities",
+    "args": [
+      555,
+      4,
+      {
+        "crypto_wallets": [],
+        "domains": [],
+        "emails": [],
+        "phone_hits": [],
+        "phones": [],
+        "upi_ids": [],
+        "urls": []
+      }
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.add_edge",
+    "args": [
+      555,
+      "channel:777001",
+      777001,
+      "forward",
+      4,
+      "2026-08-01T12:04:00"
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "handle_forward_source",
+    "args": [
+      777001,
+      4
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_message",
+    "args": [
+      555,
+      5,
+      "2026-08-01T12:05:00",
+      "This channel may be banned, backup channel @kingexch2",
+      false
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_raw",
+    "args": [
+      555,
+      5,
+      {
+        "entities": [],
+        "id": 5
+      }
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_entities",
+    "args": [
+      555,
+      5,
+      {
+        "crypto_wallets": [],
+        "domains": [],
+        "emails": [],
+        "phone_hits": [],
+        "phones": [],
+        "upi_ids": [],
+        "urls": []
+      }
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_promotion",
+    "args": [
+      555,
+      5,
+      {
+        "before": true,
+        "confidence": 1.0,
+        "distance": 1,
+        "identifier": "kingexch2",
+        "keyword": "backup channel",
+        "kind": "PUBLIC_USERNAME",
+        "promo_kind": "backup",
+        "snippet": "This channel may be banned, backup channel @kingexch2"
+      },
+      "2026-08-01T12:05:00"
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_observation",
+    "args": [
+      "PUBLIC_USERNAME",
+      "kingexch2"
+    ],
+    "kwargs": {
+      "from_channel": 555
+    }
+  },
+  {
+    "call": "CrawlHistoryRepository.add_edge",
+    "args": [
+      555,
+      "kingexch2",
+      null,
+      "mention",
+      5,
+      "2026-08-01T12:05:00"
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.metadata",
+    "args": [
+      555
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "fetch_channel_full",
+    "args": [
+      555,
+      false
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "fetch_channel_admins",
+    "args": [
+      555
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.set_status",
+    "args": [
+      555,
+      "DONE"
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.count_messages",
+    "args": [
+      555
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_progress",
+    "args": [
+      42,
+      {
+        "at": "2026-09-09T12:00:00+00:00",
+        "done": 5,
+        "note": "5 messages",
+        "stage": "scoring",
+        "total": 300
+      }
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_classification",
+    "args": [
+      555,
+      "English",
+      85,
+      "High Risk (Gambling)",
+      [
+        {
+          "category": "Gambling terms in name / username / bio",
+          "detail": "The channel's own title, @username or bio contains explicit gambling/betting terms.",
+          "matched": [
+            "betting"
+          ],
+          "points": 35,
+          "severity": "strong"
+        },
+        {
+          "category": "India-facing bookmaker brand",
+          "detail": "Names a known India-facing betting brand (e.g. Mahadev Book, Reddy Anna, Lotus365) in its title/bio, its messages, or its linked domains. These are betting operations, so the brand name is direct evidence of gambling \u2014 not merely an Indian audience.",
+          "matched": [
+            "mahadev book",
+            "mahadevbook"
+          ],
+          "points": 35,
+          "severity": "strong"
+        },
+        {
+          "category": "Betting / financial terms alongside gambling signals",
+          "detail": "Wagering/deposit/bonus-style terms appear together with explicit gambling signals.",
+          "matched": [
+            "odds",
+            "paytm",
+            "withdraw"
+          ],
+          "points": 15,
+          "severity": "moderate"
+        },
+        {
+          "category": "Targets an Indian audience",
+          "detail": "Signals indicate this channel addresses Indian users (script, UPI/INR payment rails, Indian betting vocabulary or bookmakers, or Hinglish).",
+          "matched": [
+            "indian_bookmaker\u00d73",
+            "upi_mentions\u00d71",
+            "upi_vpa"
+          ],
+          "points": 0,
+          "severity": "info"
+        }
+      ],
+      {
+        "signals": [
+          "upi_vpa",
+          "upi_mentions\u00d71",
+          "indian_bookmaker\u00d73"
+        ],
+        "targets_india": true
+      }
+    ],
+    "kwargs": {}
+  }
+]

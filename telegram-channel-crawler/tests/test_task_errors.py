@@ -20,11 +20,15 @@ import re
 import psycopg2
 import pytest
 
-import db_pg
-import worker
-from db_pg import (
-    complete_task, create_task, fail_task, get_db, init_db,
-)
+from crawler.adapters.persistence.postgres.crawl_task_repository import TASK_ERROR_MAX
+from crawler.adapters.persistence.postgres.schema import TASK_ERROR_DDL
+from crawler.adapters.persistence.postgres.schema import ensure_task_error
+from crawler.adapters.persistence.postgres.schema import MIGRATIONS
+from crawler.adapters.persistence.postgres.crawl_task_repository import CrawlTaskRepository
+from crawler.adapters.persistence.postgres.connection import DEFAULT_RUN, run_connection
+from crawler.presentation.cli import crawl_worker as worker
+from crawler.domain.errors import error_reason
+from crawler.adapters.persistence.postgres.schema import init_db
 
 
 
@@ -37,24 +41,24 @@ def test_an_exception_with_no_message_still_produces_a_reason():
     """`ChannelInvalidError()` and friends stringify to nothing useful. Storing that puts a
     blank in the column whose entire purpose is not to be blank, and a blank is exactly what
     the old behaviour already gave."""
-    assert worker._error_reason(Bare()) == "Bare"
+    assert error_reason(Bare()) == "Bare"
 
 
 def test_the_class_is_named_alongside_the_message():
     """"Could not find the input entity" says what happened; `ChannelInvalidError` says which
     of several things it was, and is what a reader greps for."""
-    reason = worker._error_reason(ValueError("could not find the input entity"))
+    reason = error_reason(ValueError("could not find the input entity"))
     assert reason == "ValueError: could not find the input entity"
 
 
 def test_the_class_is_not_repeated_when_the_message_is_already_it():
-    assert worker._error_reason(Bare("Bare")) == "Bare"
+    assert error_reason(Bare("Bare")) == "Bare"
 
 
 def test_a_reason_is_one_line():
     """The queue is read in a table, where an embedded newline turns one row into something
     that renders as several. Telethon's RPC errors are routinely multi-line."""
-    reason = worker._error_reason(
+    reason = error_reason(
         ValueError("Could not find the input entity for\n  PeerChannel(1234)\n\n(caused by "
                    "GetChannelsRequest)"))
     assert "\n" not in reason
@@ -65,8 +69,8 @@ def test_the_length_cap_lives_in_fail_task_not_at_the_call_sites():
     """A limit every caller has to remember is a limit that eventually gets forgotten by the
     one caller handling an unexpected exception — which is the caller most likely to be
     holding something enormous."""
-    assert db_pg.TASK_ERROR_MAX > 0
-    assert "[:TASK_ERROR_MAX]" in inspect.getsource(db_pg.fail_task)
+    assert TASK_ERROR_MAX > 0
+    assert "[:TASK_ERROR_MAX]" in inspect.getsource(CrawlTaskRepository.fail_task)
 
 
 # ====================================================== every failure path records one
@@ -95,7 +99,7 @@ def test_finishing_a_task_clears_the_reason():
     """`last_error` means "why this task is not done". A DONE row still carrying one reads as
     failed to anyone scanning the queue, and how many attempts it took is a different question
     that `retry_count` keeps answering."""
-    source = inspect.getsource(db_pg.complete_task)
+    source = inspect.getsource(CrawlTaskRepository.complete_task)
     assert "last_error = NULL" in source and "last_error_at = NULL" in source
 
 
@@ -103,12 +107,12 @@ def test_requeueing_everything_failed_clears_the_reason_with_the_attempt_count()
     """`TaskQueueRepository.retry_failed` resets `retry_count` to 0. Keeping the message would
     leave a PENDING task asserting both that it failed and that it has never been tried.
 
-    Aimed at the repository, which is the only implementation left. `db_pg` carried a second
+    Aimed at the repository, which is the only implementation. A second copy
     copy until 2026-08-10 — unguarded, and on a run-less connection — and this test used to
     check that copy and the repository separately, to catch them disagreeing. Deleting the
     copy removes the way they could disagree, so one assertion is now the whole property.
     """
-    from crawler.adapters.persistence.postgres.tasks import TaskQueueRepository
+    from crawler.adapters.persistence.postgres.task_queue_repository import TaskQueueRepository
     source = inspect.getsource(TaskQueueRepository.retry_failed)
     assert "retry_count = 0" in source and "last_error = NULL" in source
 
@@ -117,7 +121,7 @@ def test_the_queue_admin_operations_go_through_the_guarded_use_case():
     """Both are destructive. `clear_pending` deletes 3,242 rows today, and the discovery that
     produced those targets is not replayed. The permission check lives in the use case, so a
     second entry point that reaches the repository directly is a way around it."""
-    from crawler.application import queue_admin
+    from crawler.application import queue_admin_use_case as queue_admin
     for name in ("retry_failed_tasks", "clear_pending_queue"):
         source = inspect.getsource(getattr(queue_admin, name))
         assert "require(" in source.split("\n")[3] or "require(" in source, name
@@ -127,21 +131,21 @@ def test_a_failure_with_no_reason_does_not_erase_the_one_already_there():
     """`fail_task(reason=None)` is still legal — the flat module has callers outside the
     worker. Overwriting a recorded reason with a blank would make the column *worse* than
     absent, because it would look like the task failed for no reason anybody wrote down."""
-    assert "COALESCE(%s, last_error)" in inspect.getsource(db_pg.fail_task)
+    assert "COALESCE(%s, last_error)" in inspect.getsource(CrawlTaskRepository.fail_task)
 
 
 def test_the_timestamp_is_separate_from_finished_at():
     """A retryable failure puts the task back to PENDING and leaves `finished_at` NULL. With
     no clock of its own there is no way to tell a task that failed an hour ago from one that
     failed in July, which is the difference between "watch this" and "ignore this"."""
-    assert "last_error_at" in db_pg.TASK_ERROR_DDL
-    assert "last_error_at = NOW()" in inspect.getsource(db_pg.fail_task)
+    assert "last_error_at" in TASK_ERROR_DDL
+    assert "last_error_at = NOW()" in inspect.getsource(CrawlTaskRepository.fail_task)
 
 
 def test_the_console_can_add_the_columns_without_waiting_for_a_worker():
     """Only a worker calls `init_db`, and the Control Center reads these every rerun."""
-    assert "TASK_ERROR_DDL" in inspect.getsource(db_pg.ensure_task_error)
-    assert db_pg.TASK_ERROR_DDL in db_pg.MIGRATIONS
+    assert "TASK_ERROR_DDL" in inspect.getsource(ensure_task_error)
+    assert TASK_ERROR_DDL in MIGRATIONS
 
 
 # ==================================================================== round trip, live
@@ -154,7 +158,7 @@ def _test_database(use_test_database):
 @pytest.fixture(scope="module", autouse=True)
 def database():
     try:
-        with get_db() as conn:
+        with run_connection(DEFAULT_RUN) as conn:
             with conn.cursor() as cur:
                 cur.execute("DROP TABLE IF EXISTS crawl_tasks CASCADE")
         init_db(drop_first=False)
@@ -163,7 +167,7 @@ def database():
 
 
 def _task(conn):
-    create_task(conn, None, "RESOLVE_ENTITY", target_identifier="somechannel")
+    CrawlTaskRepository(conn).create_task(None, "RESOLVE_ENTITY", target_identifier="somechannel")
     with conn.cursor() as cur:
         cur.execute("SELECT max(task_id) FROM crawl_tasks")
         return cur.fetchone()[0]
@@ -177,9 +181,9 @@ def _row(conn, task_id):
 
 
 def test_a_permanent_failure_keeps_its_reason_and_its_time():
-    with get_db() as conn:
+    with run_connection(DEFAULT_RUN) as conn:
         task_id = _task(conn)
-        fail_task(conn, task_id, retry=False, reason="ChannelInvalidError")
+        CrawlTaskRepository(conn).fail_task(task_id, retry=False, reason="ChannelInvalidError")
         status, _tries, reason, at = _row(conn, task_id)
         assert status == "FAILED"
         assert reason == "ChannelInvalidError"
@@ -189,9 +193,9 @@ def test_a_permanent_failure_keeps_its_reason_and_its_time():
 def test_a_retryable_failure_goes_back_to_pending_carrying_why():
     """The case the FAILED count cannot show. A task bouncing off a flood wait is in the
     pending total, indistinguishable from work that has never been tried."""
-    with get_db() as conn:
+    with run_connection(DEFAULT_RUN) as conn:
         task_id = _task(conn)
-        fail_task(conn, task_id, retry=True, reason="FloodWait: 3600s")
+        CrawlTaskRepository(conn).fail_task(task_id, retry=True, reason="FloodWait: 3600s")
         status, tries, reason, at = _row(conn, task_id)
         assert (status, tries) == ("PENDING", 1)
         assert reason == "FloodWait: 3600s"
@@ -199,10 +203,10 @@ def test_a_retryable_failure_goes_back_to_pending_carrying_why():
 
 
 def test_succeeding_afterwards_leaves_no_trace_of_the_failure():
-    with get_db() as conn:
+    with run_connection(DEFAULT_RUN) as conn:
         task_id = _task(conn)
-        fail_task(conn, task_id, retry=True, reason="FloodWait: 30s")
-        complete_task(conn, task_id)
+        CrawlTaskRepository(conn).fail_task(task_id, retry=True, reason="FloodWait: 30s")
+        CrawlTaskRepository(conn).complete_task(task_id)
         status, tries, reason, at = _row(conn, task_id)
         assert status == "DONE"
         assert (reason, at) == (None, None)
@@ -212,17 +216,17 @@ def test_succeeding_afterwards_leaves_no_trace_of_the_failure():
 def test_an_overlong_reason_is_truncated_rather_than_refused():
     """An unexpected exception can carry anything. Refusing the write would lose the failure
     itself, which is worse than losing the tail of its message."""
-    with get_db() as conn:
+    with run_connection(DEFAULT_RUN) as conn:
         task_id = _task(conn)
-        fail_task(conn, task_id, retry=False, reason="x" * 5000)
+        CrawlTaskRepository(conn).fail_task(task_id, retry=False, reason="x" * 5000)
         _status, _tries, reason, _at = _row(conn, task_id)
-        assert len(reason) == db_pg.TASK_ERROR_MAX
+        assert len(reason) == TASK_ERROR_MAX
 
 
 def test_a_blank_reason_is_stored_as_absent_not_as_an_empty_string():
     """`""` in the column renders as a blank cell that looks identical to a recorded reason
     somebody left empty. NULL is the honest representation of "nobody wrote one"."""
-    with get_db() as conn:
+    with run_connection(DEFAULT_RUN) as conn:
         task_id = _task(conn)
-        fail_task(conn, task_id, retry=False, reason="   ")
+        CrawlTaskRepository(conn).fail_task(task_id, retry=False, reason="   ")
         assert _row(conn, task_id)[2] is None

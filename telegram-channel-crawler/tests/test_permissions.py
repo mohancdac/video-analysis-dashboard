@@ -1,6 +1,6 @@
 """The permission rules.
 
-These run with no database, no Streamlit and no Telegram — which is the reason the rules
+These run with no database and no Telegram — which is the reason the rules
 live in `crawler.domain.policy` instead of inside the views that happen to call them. The
 access rules are also checked end-to-end through the UI, but a navigation test only covers
 the paths a test happens to click; this covers the rule set itself.

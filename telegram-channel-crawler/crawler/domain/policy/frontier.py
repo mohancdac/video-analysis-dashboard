@@ -5,7 +5,7 @@ rate-limited operation and roughly 92% of discovered handles are one-off tags â€
 people, not channels â€” so resolving everything wastes the budget that finds real targets and
 earns flood waits on the accounts.
 
-Lifted out of `db_pg.schedule_new_targets`, where it sat inside a function that also ran the
+Lifted out of `schedule_new_targets`, where it sat inside a function that also ran the
 gathering query. The rules were already pure Python; only their location was wrong. Now the
 decision that governs how the crawl spends itself can be read in one place and tested
 exhaustively without a database.
@@ -45,7 +45,7 @@ ORIGIN_LABELS = {
 
 # ----------------------------------------------------------------------------- evidence
 # How strong the case for this *particular* target is, used to order work within one origin.
-# Higher is claimed first (see db_pg.claim_next_task's ORDER BY).
+# Higher is claimed first (see CrawlTaskRepository.claim_next_task's ORDER BY).
 BACKUP_SUCCESSOR = 3
 PUBLIC_LINK = 3
 CORROBORATED_MENTION = 2

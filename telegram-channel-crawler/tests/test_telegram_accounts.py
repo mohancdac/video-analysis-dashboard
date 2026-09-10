@@ -15,8 +15,8 @@ import pathlib
 
 import pytest
 
-from crawler.application import telegram_accounts as tga
-from crawler.application.telegram_accounts import TelegramAccountError
+from crawler.application import telegram_accounts_use_case as tga
+from crawler.application.telegram_accounts_use_case import TelegramAccountError
 from crawler.domain.entities.analyst import Analyst, Role
 from crawler.domain.policy.permissions import Action, NotAuthorized
 
@@ -278,7 +278,7 @@ def test_a_relogin_uses_the_account_s_own_credentials_not_the_shared_ones(tmp_pa
     was registered with — and a flag against that app takes every account down together,
     which is the whole reason each number carries its own.
     """
-    import account_manager
+    from crawler.adapters.telegram import account_manager
 
     monkeypatch.setattr(account_manager, "ACCOUNTS_FILE", tmp_path / "accounts.json")
     account_manager._save_accounts([
@@ -304,7 +304,7 @@ def test_a_number_with_no_roster_entry_still_falls_back_to_the_shared_credential
     """The add-account case: nothing is on the roster yet, so `.env` is the only answer."""
     import config
 
-    import account_manager
+    from crawler.adapters.telegram import account_manager
 
     monkeypatch.setattr(account_manager, "ACCOUNTS_FILE", tmp_path / "empty.json")
     monkeypatch.setattr(config, "API_ID", 111)
@@ -324,7 +324,7 @@ def test_a_number_with_no_roster_entry_still_falls_back_to_the_shared_credential
 
 def test_credentials_the_caller_supplies_win_over_the_roster(tmp_path, monkeypatch):
     """Adding a number re-registers it: what was just typed must beat what is on file."""
-    import account_manager
+    from crawler.adapters.telegram import account_manager
 
     monkeypatch.setattr(account_manager, "ACCOUNTS_FILE", tmp_path / "accounts.json")
     account_manager._save_accounts([
@@ -513,7 +513,8 @@ def test_an_inactive_account_claims_nothing():
     A source check rather than a database one: the failure is a missing WHERE clause, and a
     fixture with no inactive account passes either way.
     """
-    source = pathlib.Path(__file__).resolve().parents[1].joinpath("db_pg.py").read_text()
+    source = pathlib.Path(__file__).resolve().parents[1].joinpath(
+        "crawler", "adapters", "persistence", "postgres", "crawl_task_repository.py").read_text()
     start = source.index("def claim_next_task")
     account_check = source[source.index("WITH account_check AS (", start):
                            source.index("next_task AS (", start)]

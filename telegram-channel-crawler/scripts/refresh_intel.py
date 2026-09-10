@@ -21,8 +21,8 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import db_pg  # noqa: E402
-from crawler.adapters.persistence.postgres.intel.projection import IntelProjection  # noqa: E402
+from crawler.adapters.persistence.postgres.connection import run_connection
+from crawler.adapters.persistence.postgres.intel.intel_projection import IntelProjection  # noqa: E402
 
 KINDS = ("domain", "url", "wallet", "phone", "email", "upi", "tg_handle", "image_sha256")
 
@@ -43,7 +43,7 @@ def main():
                         help="project, report the difference, then roll back")
     args = parser.parse_args()
 
-    with db_pg.get_db(run=args.run) as conn:
+    with run_connection(args.run) as conn:
         conn.autocommit = False
         before = counts(conn)
         started = time.time()

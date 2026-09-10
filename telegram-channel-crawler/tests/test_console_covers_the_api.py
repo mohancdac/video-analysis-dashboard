@@ -5,9 +5,9 @@ was ported and checked on its own, and each looked right; nothing compared the f
 against everything the API can do. So "the account manager is missing" surfaced weeks after
 "the OCR rescore button is missing", and both were found by a person, not by the suite.
 
-The API is the common surface. Streamlit calls the use cases directly, but the console can only
-do what it calls an endpoint for, so an endpoint nothing under `web/src` reaches is a capability
-the console does not have. That is mechanical, and mechanical checks belong here.
+The API is the whole surface. The console can only do what it calls an endpoint for, so an
+endpoint nothing under `web/src` reaches is a capability the console does not have. That is
+mechanical, and mechanical checks belong here.
 
 `UNREACHED` is the agreed list. Adding to it is a decision somebody writes down; a route
 falling out of the console silently is what this catches.
@@ -22,10 +22,9 @@ from crawler.presentation.api import app as api, reference
 
 WEB = pathlib.Path(__file__).resolve().parents[1] / "web" / "src"
 
-#: How many entries below are a real gap — something Streamlit can do and the console cannot —
-#: rather than a deliberate omission. It went 11 -> 17 when the matcher stopped believing a
-#: client function nobody calls, and 17 -> 0 as they were closed. An endpoint shipped with no
-#: way to use it has to be argued for in writing, here.
+#: How many entries below are a real gap — an endpoint the console cannot reach — rather than
+#: a deliberate omission. Zero. An endpoint shipped with no way to use it has to be argued
+#: for in writing, here.
 #:
 #: It went 0 -> 2 when the complaint API shipped ahead of its page, which was a stage of a
 #: written plan rather than an oversight, and back to 0 when the complaints page landed. A rise
@@ -80,12 +79,12 @@ UNREACHED = {
     # feature. Verified in the browser: a stored blob hashed and returned its channel.
     "POST /api/search/image": "reached via a templated path the matcher cannot resolve",
     "POST /api/search/apk": "reached via a templated path the matcher cannot resolve",
-    # The legacy bare-depth re-fetch. Streamlit stopped offering it too: reading a channel now
+    # The legacy bare-depth re-fetch. Nothing offers it any more: reading a channel now
     # goes through the launch panel, which takes the whole window (depth, direction, a date or
     # message-id range, a search term, one media type, which crawler) and reports progress.
     # Investigation hands the channel to the Fetch screen prefilled rather than queueing a
     # fetch nobody chose the shape of.
-    "POST /api/channels/{channel_id}/refetch": "superseded by the launch panel, as in Streamlit",
+    "POST /api/channels/{channel_id}/refetch": "superseded by the launch panel",
 }
 
 

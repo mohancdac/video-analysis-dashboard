@@ -8,14 +8,14 @@ import hashlib
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
-from crawler.application import investigation_actions, universal_search
-from crawler.application.investigation_actions import InvestigationActionError
+from crawler.application import investigation_actions_use_case as investigation_actions, universal_search_use_case as universal_search
+from crawler.application.investigation_actions_use_case import InvestigationActionError
 from crawler.domain.policy import selectors
-from crawler.application.lookup_selector import SelectorQueryError
+from crawler.application.lookup_selector_use_case import SelectorQueryError
 from crawler.domain.policy.permissions import NotAuthorized
 from crawler.presentation.api import deps, security
 from crawler.presentation.api.responses import MAX_PAGE, iso, page
-from crawler.presentation.client import wire
+from crawler.presentation.api import wire
 
 router = APIRouter(tags=["corpus"])
 
@@ -26,7 +26,7 @@ async def iocs(kind: str, q: str = Query(None, max_length=200),
                offset: int = Query(0, ge=0),
                principal=Depends(security.actor)):
     """Every value of one identifier kind, with mention and distinct-channel counts."""
-    from crawler.adapters.persistence.postgres.ioc_rollup import KINDS
+    from crawler.adapters.persistence.postgres.ioc_rollup_repository import KINDS
     if kind not in KINDS:
         raise HTTPException(status_code=404,
                             detail=f"unknown kind; one of {', '.join(KINDS)}")

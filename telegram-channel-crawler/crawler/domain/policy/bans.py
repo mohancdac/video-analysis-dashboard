@@ -25,7 +25,7 @@ report can say *"restricted by Telegram under local law (India)"* rather than th
 
 ## What a ban is not
 
-`restricted` is **vantage-dependent**. `worker.py` records that the block follows the
+`restricted` is **vantage-dependent**. The crawl worker records that the block follows the
 *account's* region, so an India-restricted channel is visible as restricted precisely because
 the crawl reads it with a +91 account — the right vantage for this mandate, and a fact about
 how it was observed rather than a global property. An `ios/*` restriction is narrower still:
@@ -201,7 +201,7 @@ STATE_LABELS = {LIVE: "Live", BANNED: "Banned", GONE: "Gone", UNCHECKED: "Not ch
 #: cannot say how much the answer is worth.
 #:
 #: It was NULL on all 406 rows that carried a state until 2026-08-11, because the two resolve
-#: paths in `worker.py` passed nothing.
+#: paths in the crawl worker passed nothing.
 CHECKED_BY_CRAWL = "crawl"
 
 STALE_AFTER_DAYS = 14

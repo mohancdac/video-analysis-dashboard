@@ -1,0 +1,10 @@
+[
+  {
+    "call": "TaskRunRepository.claim",
+    "args": [
+      42,
+      4
+    ],
+    "kwargs": {}
+  }
+]

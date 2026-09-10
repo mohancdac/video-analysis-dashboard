@@ -18,7 +18,7 @@ import dataclasses
 
 import pytest
 
-from crawler.application import reverse_lookup
+from crawler.application import reverse_lookup_use_case as reverse_lookup
 from crawler.domain.entities.analyst import Analyst, Role
 from crawler.domain.extraction.website_query import WebsiteQueryError
 from crawler.domain.policy.permissions import Action, NotAuthorized

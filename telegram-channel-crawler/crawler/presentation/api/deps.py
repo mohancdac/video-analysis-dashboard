@@ -1,36 +1,36 @@
 """Assembling repositories for one API request, and turning a bearer token into an actor.
 
-The API's composition root, mirroring `presentation/streamlit/deps.py`. Connections are
+The API's composition root. Connections are
 opened and closed inside the request that uses them; nothing is held between requests.
 """
 
 from contextlib import contextmanager
 from datetime import datetime
 
-from crawler.adapters.persistence.postgres.accounts import AccountRepository
-from crawler.adapters.persistence.postgres.channel_evidence import ChannelEvidenceRepository
-from crawler.adapters.persistence.postgres.channels import ChannelRepository
-from crawler.adapters.persistence.postgres.crawl.seeds import SeedRegistry
-from crawler.adapters.persistence.postgres.crawl_stats import CrawlStatsRepository
-from crawler.adapters.persistence.postgres.graph import GraphRepository
-from crawler.adapters.persistence.postgres.ioc_rollup import IocRollupRepository
-from crawler.adapters.persistence.postgres.messages import MessageRepository
+from crawler.adapters.persistence.postgres.account_repository import AccountRepository
+from crawler.adapters.persistence.postgres.channel_evidence_repository import ChannelEvidenceRepository
+from crawler.adapters.persistence.postgres.channel_repository import ChannelRepository
+from crawler.adapters.persistence.postgres.crawl.seed_registry import SeedRegistry
+from crawler.adapters.persistence.postgres.crawl_stats_repository import CrawlStatsRepository
+from crawler.adapters.persistence.postgres.graph_repository import GraphRepository
+from crawler.adapters.persistence.postgres.ioc_rollup_repository import IocRollupRepository
+from crawler.adapters.persistence.postgres.message_repository import MessageRepository
 from crawler.adapters.persistence.postgres.connection import (
     DEFAULT_RUN,
     registry_connection,
     run_connection,
 )
-from crawler.adapters.persistence.postgres.intel.lookup import IntelLookupRepository
-from crawler.adapters.persistence.postgres.investigation import InvestigationRepository
-from crawler.adapters.persistence.postgres.registry.analysts import AnalystRepository
-from crawler.adapters.persistence.postgres.registry.audit import AuditLog
-from crawler.adapters.persistence.postgres.registry.services import ServiceClientRepository
-from crawler.adapters.persistence.postgres.registry.sessions import SessionRepository
-from crawler.adapters.persistence.postgres.seeds import SeedRepository
-from crawler.adapters.persistence.postgres.sightings import SightingsRepository
-from crawler.adapters.persistence.postgres.tasks import TaskQueueRepository
-from crawler.adapters.persistence.postgres.websites import WebsiteLookupRepository
-from crawler.application import service_admin, session_control
+from crawler.adapters.persistence.postgres.intel.intel_lookup_repository import IntelLookupRepository
+from crawler.adapters.persistence.postgres.investigation_repository import InvestigationRepository
+from crawler.adapters.persistence.postgres.registry.analyst_repository import AnalystRepository
+from crawler.adapters.persistence.postgres.registry.audit_log import AuditLog
+from crawler.adapters.persistence.postgres.registry.service_client_repository import ServiceClientRepository
+from crawler.adapters.persistence.postgres.registry.session_repository import SessionRepository
+from crawler.adapters.persistence.postgres.seed_repository import SeedRepository
+from crawler.adapters.persistence.postgres.sightings_repository import SightingsRepository
+from crawler.adapters.persistence.postgres.task_queue_repository import TaskQueueRepository
+from crawler.adapters.persistence.postgres.website_lookup_repository import WebsiteLookupRepository
+from crawler.application import service_admin_use_case as service_admin, session_control_use_case as session_control
 from crawler.domain.policy import service_tokens
 from crawler.domain.policy import sessions as session_policy
 
@@ -145,7 +145,7 @@ def ocr():
     All on the registry connection: the `media` schema is global, like `registry`, because a
     blob's OCR text does not belong to any one dataset.
     """
-    from crawler.adapters.persistence.postgres.media.queue import (
+    from crawler.adapters.persistence.postgres.media.ocr_queue_repository import (
         OcrQueueRepository, OcrWorkerRepository)
     with registry_connection() as conn:
         conn.autocommit = True
@@ -254,8 +254,14 @@ def rescorer():
     flat modules -- the use case takes it as an argument, and this is the composition root
     that supplies it.
     """
-    import rescore_channels
+    from crawler.adapters.persistence.postgres import channel_rescorer as rescore_channels
     return rescore_channels.rescore_channel
+
+
+def ocr_rescorer():
+    """The whole-batch re-scoring pass `rescore_stale_ocr` is given, for the same reason."""
+    from crawler.adapters.persistence.postgres import channel_rescorer as rescore_channels
+    return rescore_channels.rescore_stale_ocr
 
 
 def expand_min_risk():
@@ -359,7 +365,7 @@ def workers():
     through the API is visible to the console and to `get_all_worker_statuses` exactly as one
     started from the Control Center is. That is what makes exposing this safe.
     """
-    import process_manager
+    from crawler.adapters import worker_supervisor as process_manager
     return process_manager
 
 
@@ -372,7 +378,7 @@ def account_manager():
     which is a different process, and not from a second uvicorn worker. The deploy unit must
     stay single-worker for these four endpoints to work at all.
     """
-    import account_manager
+    from crawler.adapters.telegram import account_manager
     return account_manager
 
 
@@ -398,8 +404,8 @@ def settings_store():
 
 def reclassifier():
     """The whole-run re-scoring function `reclassify_run` is given."""
-    import db_pg
-    return db_pg.reclassify_run
+    from crawler.adapters.persistence.postgres import channel_reclassifier
+    return channel_reclassifier.reclassify_run
 
 
 @contextmanager
@@ -507,7 +513,7 @@ def complaints():
     is half about a complaint and half about a channel in the dataset, and read across two
     connections a target's state could disagree with the channel row it was derived from.
     """
-    from crawler.adapters.persistence.postgres.complaints.cases import ComplaintRepository
+    from crawler.adapters.persistence.postgres.complaints.complaint_repository import ComplaintRepository
     with run_connection(RUN) as conn:
         conn.autocommit = True
         yield ComplaintRepository(conn)
@@ -520,8 +526,8 @@ def complaint_console():
     The outbox comes with it because the console is the only reader that needs it: their tool
     is being told, so what we have said is our record rather than an answer to their question.
     """
-    from crawler.adapters.persistence.postgres.complaints.cases import ComplaintRepository
-    from crawler.adapters.persistence.postgres.complaints.deliveries import DeliveryRepository
+    from crawler.adapters.persistence.postgres.complaints.complaint_repository import ComplaintRepository
+    from crawler.adapters.persistence.postgres.complaints.delivery_repository import DeliveryRepository
     with run_connection(RUN) as conn:
         conn.autocommit = True
         with registry_connection() as reg:
@@ -538,7 +544,7 @@ def complaint_intake():
     row. `SeedRepository` is not optional -- it is the single path a human-chosen target takes
     into the queue, shared with the Seeds page and the Investigation launcher.
     """
-    from crawler.adapters.persistence.postgres.complaints.cases import ComplaintRepository
+    from crawler.adapters.persistence.postgres.complaints.complaint_repository import ComplaintRepository
     with run_connection(RUN) as conn:
         conn.autocommit = True
         with registry_connection() as reg:
@@ -556,8 +562,8 @@ def complaint_delivery():
     channel at one moment, and the state it is delivered under must be the state its document
     was built from.
     """
-    from crawler.adapters.persistence.postgres.complaints.cases import ComplaintRepository
-    from crawler.adapters.persistence.postgres.complaints.deliveries import DeliveryRepository
+    from crawler.adapters.persistence.postgres.complaints.complaint_repository import ComplaintRepository
+    from crawler.adapters.persistence.postgres.complaints.delivery_repository import DeliveryRepository
     with run_connection(RUN) as conn:
         conn.autocommit = True
         with registry_connection() as reg:
@@ -580,7 +586,7 @@ def complaint_report():
     One connection for the whole thing, for the reason `case_file` states: a report is a
     single claim about a channel at one moment.
     """
-    from crawler.adapters.persistence.postgres.complaints.cases import ComplaintRepository
+    from crawler.adapters.persistence.postgres.complaints.complaint_repository import ComplaintRepository
     with run_connection(RUN) as conn:
         conn.autocommit = True
         with registry_connection() as reg:
@@ -608,7 +614,7 @@ def label_study():
     database. Nothing here reaches the registry, because a verdict is study data and not an
     audited operation — see `channel_labelling.record_label`.
     """
-    from crawler.adapters.persistence.postgres.research.labels import LabelStudyRepository
+    from crawler.adapters.persistence.postgres.research.label_study_repository import LabelStudyRepository
     with run_connection(RUN) as conn:
         conn.autocommit = True
         yield LabelStudyRepository(conn)
@@ -617,7 +623,7 @@ def label_study():
 @contextmanager
 def label_study_admin():
     """(LabelStudyRepository, AuditLog) — drawing the cohort, which is audited."""
-    from crawler.adapters.persistence.postgres.research.labels import LabelStudyRepository
+    from crawler.adapters.persistence.postgres.research.label_study_repository import LabelStudyRepository
     with run_connection(RUN) as conn:
         conn.autocommit = True
         with registry_connection() as reg:

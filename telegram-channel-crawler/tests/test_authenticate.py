@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from crawler.application.authenticate import (
+from crawler.application.authenticate_use_case import (
     AuthenticationFailed,
     authenticate,
     change_password,

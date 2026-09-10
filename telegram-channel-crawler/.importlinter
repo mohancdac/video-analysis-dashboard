@@ -73,19 +73,16 @@ source_modules =
     crawler.domain
     crawler.application
 forbidden_modules =
-    db_pg
-    db_ch
     config
-    worker
     app
     account_manager
     process_manager
     rescore_channels
     detect_backups
     export_graph
-# The flat modules stay authoritative until their contents move into `crawler`. Adapters
-# and presentation may still use them during the migration; domain and application may
-# not, so the core cannot inherit the old coupling. `config` is on this list on purpose:
+# `db_pg` and `db_ch` were on this list and are gone -- db_pg's 2,627 lines were relocated
+# into the repositories and the module deleted, so there is nothing left to forbid. `config`
+# stays, and is the reason the contract does:
 # it rewrites its own module globals from runtime_overrides.json, which makes it shared
 # mutable state — settings reach a use case as arguments instead.
 #
@@ -102,10 +99,7 @@ source_modules =
     ocr_client
 forbidden_modules =
     crawler
-    db_pg
-    db_ch
     config
-    worker
     app
     account_manager
     process_manager
@@ -125,13 +119,12 @@ type = forbidden
 source_modules =
     crawler.presentation.api.routes
 forbidden_modules =
-    db_pg
     psycopg2
     crawler.adapters.persistence
 allow_indirect_imports = True
 ignore_imports =
-    crawler.presentation.api.routes.corpus -> crawler.adapters.persistence.postgres.ioc_rollup
-    crawler.presentation.api.routes.reports -> crawler.adapters.persistence.postgres.ioc_rollup
+    crawler.presentation.api.routes.corpus -> crawler.adapters.persistence.postgres.ioc_rollup_repository
+    crawler.presentation.api.routes.reports -> crawler.adapters.persistence.postgres.ioc_rollup_repository
 # The two forgiven imports are the same one twice: `KINDS`, to answer 404 for an identifier
 # kind that does not exist. It is a **vocabulary constant, not a query** -- and it is derived
 # from `_KIND_SOURCES`, the table of SQL that implements each kind, so a copy in the domain

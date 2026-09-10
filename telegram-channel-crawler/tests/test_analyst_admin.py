@@ -11,7 +11,7 @@ import dataclasses
 
 import pytest
 
-from crawler.application.analyst_admin import (
+from crawler.application.analyst_admin_use_case import (
     AnalystAdminError,
     create_analyst,
     list_analysts,

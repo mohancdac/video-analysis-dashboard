@@ -1,0 +1,9 @@
+[
+  {
+    "call": "CrawlHistoryRepository.channel_needs_fetch",
+    "args": [
+      777001
+    ],
+    "kwargs": {}
+  }
+]

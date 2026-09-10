@@ -15,10 +15,10 @@ import dataclasses
 
 import pytest
 
-from crawler.application.crawl_settings import save_crawl_tuning
-from crawler.application.ocr_rescore import rescore_stale_ocr
-from crawler.application.reclassify import reclassify_run
-from crawler.application.worker_control import (
+from crawler.application.crawl_settings_use_case import save_crawl_tuning
+from crawler.application.ocr_rescore_use_case import rescore_stale_ocr
+from crawler.application.reclassify_use_case import reclassify_run
+from crawler.application.worker_control_use_case import (
     start_all_workers,
     start_worker,
     stop_all_workers,

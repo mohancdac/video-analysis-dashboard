@@ -23,7 +23,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from crawler.adapters.persistence.postgres.complaints.schema import ensure_schema
-from crawler.adapters.persistence.postgres.connection import run_connection
+from crawler.adapters.persistence.postgres.connection import DEFAULT_RUN, run_connection
 from crawler.adapters.persistence.postgres.registry.schema import (
     ensure_schema as ensure_registry,
 )
@@ -32,7 +32,7 @@ from crawler.domain.entities.service import ServiceClient
 from crawler.presentation.api import app as api
 from crawler.presentation.api import deps, security
 from crawler.presentation.api.routes import complaints as complaint_routes
-from db_pg import get_db, init_db
+from crawler.adapters.persistence.postgres.schema import init_db
 
 #: The filing tool, which is what the whole exchange is for. A ServiceClient rather than an
 #: analyst on purpose: an analyst holds `REPORT_GENERATE` and would pass the report gate for
@@ -416,7 +416,7 @@ def _test_database(use_test_database):
 def database(_test_database):
     try:
         init_db(drop_first=False)
-        with get_db() as conn:
+        with run_connection(DEFAULT_RUN) as conn:
             ensure_schema(conn)
             ensure_registry(conn)
     except psycopg2.OperationalError:

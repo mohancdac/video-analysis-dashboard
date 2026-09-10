@@ -33,7 +33,8 @@ request. To forget to hold one back is an incident.
 
 ### The frontier decides. The adapter only collects.
 
-`schedule_new_targets` in `db_pg.py` runs the query and gives the facts to `frontier.decide`.
+`schedule_new_targets` in `crawl_task_repository.py` runs the query and gives the facts to
+`frontier.decide`.
 The gate was in the SQL before. It is now in the policy, because one authority is better than
 two that become different.
 

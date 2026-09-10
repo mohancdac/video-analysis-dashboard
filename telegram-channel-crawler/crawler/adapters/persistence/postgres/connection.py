@@ -1,10 +1,10 @@
 """Postgres connections, scoped explicitly.
 
-**The run is a required argument.** `db_pg.get_db(run=None)` falls back to a module global
+**The run is a required argument.** A connection opener that defaults it falls back to a module global
 `_ACTIVE_RUN`, which means a forgotten `run=` silently reads whatever run was selected
 last. In a single-user CLI that is merely surprising; with several analysts sharing one
-Streamlit process it is a correctness bug — the global is process-wide, so one analyst's
-selection redirects another's queries, and six functions in `db_pg` open their own
+server process it is a correctness bug — the global is process-wide, so one analyst's
+selection redirects another's queries, and the functions that opened their own
 connection with no run parameter at all.
 
 So there is no ambient fallback here. `run_connection(run)` raises if `run` is missing,
@@ -32,9 +32,8 @@ REGISTRY_SCHEMA = "registry"
 def sanitize_run_name(name):
     """Normalise a run name to a safe PostgreSQL identifier ([a-z0-9_], starts alpha).
 
-    Must stay behaviourally identical to `db_pg.sanitize_run_name` while both exist —
-    `tests/test_connection.py` asserts they agree, so drift fails the suite rather than
-    quietly pointing two code paths at different schemas.
+    The only definition of the rule. `schema_for_run` below is its one caller, so a run name
+    and the schema it resolves to cannot disagree.
     """
     slug = re.sub(r'[^a-z0-9_]+', '_', (name or "").strip().lower()).strip('_')
     if not slug:

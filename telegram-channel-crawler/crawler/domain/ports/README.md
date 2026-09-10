@@ -30,7 +30,7 @@ one unit.
 
 ## The state of the pipeline
 
-`fetch_history` in `worker.py` still holds the main loop. The system does **not** have a
+`fetch_history` in `presentation/cli/crawl_worker.py` still holds the main loop. The system does **not** have a
 `CrawlChannelHistory` use case. What exists is this read boundary.
 
 If you add a stage, write it as a function over `RawMessage`, test it against messages that

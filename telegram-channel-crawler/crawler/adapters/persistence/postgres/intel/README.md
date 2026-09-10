@@ -6,9 +6,9 @@ It holds no evidence of its own.
 | Module | Contents |
 |---|---|
 | `schema.py` | The DDL: `selectors`, `entities`, `observations`. |
-| `projection.py` | Build `intel` from the tables of the run. |
-| `lookup.py` | Reverse lookup over any selector kind. |
-| `websites.py` | The website lookup, answered from `intel`. |
+| `intel_projection.py` | Build `intel` from the tables of the run. |
+| `intel_lookup_repository.py` | Reverse lookup over any selector kind. |
+| `intel_website_lookup_repository.py` | The website lookup, answered from `intel`. |
 
 The design note is [`docs/unified-index.md`](../../../../../docs/unified-index.md).
 
@@ -63,7 +63,7 @@ To add a selector kind, do these four steps:
 
 1. Add the constant and the normalisation rule to `domain/policy/selectors.py`.
 2. Teach `detect()` to recognise the kind when a person pastes it.
-3. Project the kind in `projection.py`, in `_SELECTOR_SOURCES`.
+3. Project the kind in `intel_projection.py`, in `_SELECTOR_SOURCES`.
 4. Check if the Reverse Lookup page needs a control. A person cannot type a hash from memory,
    so images and APKs get an upload box.
 
@@ -73,7 +73,7 @@ indexed with no path back to its messages, or the opposite.
 
 ## The projection carries the effective verdict
 
-`projection.py` reads `effective_risk_score` and `effective_classifier_result`. It does not
+`intel_projection.py` reads `effective_risk_score` and `effective_classifier_result`. It does not
 read the columns of the classifier. It also writes `risk_source` and `risk_set_by` into
 `attrs`.
 

@@ -1,0 +1,35 @@
+[
+  {
+    "call": "CrawlHistoryRepository.channel_needs_fetch",
+    "args": [
+      777001
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_forwarded_channel",
+    "args": [
+      777001,
+      "vipbook",
+      "VIP Book",
+      1
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.record_readable_access",
+    "args": [
+      777001,
+      4,
+      555444333
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "CrawlHistoryRepository.queue_fetch",
+    "args": [
+      777001
+    ],
+    "kwargs": {}
+  }
+]

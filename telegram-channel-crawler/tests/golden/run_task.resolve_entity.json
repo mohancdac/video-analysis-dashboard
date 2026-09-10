@@ -1,0 +1,45 @@
+[
+  {
+    "call": "TaskRunRepository.claim",
+    "args": [
+      42,
+      4
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "TaskRunRepository.record_progress",
+    "args": [
+      42,
+      {
+        "at": "2026-09-09T12:00:00+00:00",
+        "note": "running on crawler-a",
+        "stage": "claimed"
+      }
+    ],
+    "kwargs": {}
+  },
+  {
+    "call": "handler",
+    "args": [
+      42,
+      "mahadevbook",
+      4
+    ],
+    "kwargs": {
+      "origin": 10
+    }
+  },
+  {
+    "call": "TaskRunRepository.link_promotions",
+    "args": [],
+    "kwargs": {}
+  },
+  {
+    "call": "TaskRunRepository.complete",
+    "args": [
+      42
+    ],
+    "kwargs": {}
+  }
+]

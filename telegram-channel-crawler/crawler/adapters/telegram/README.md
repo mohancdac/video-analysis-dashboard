@@ -2,6 +2,7 @@
 
 | Module | Contents |
 |---|---|
+| `account_manager.py` | The account roster (`accounts.json`), the per-account rate limits, and the interactive login. `session_path()` is the one definition of where a `.session` file lives. |
 | `telethon_source.py` | A `MessageSource` over Telethon. |
 
 **This is the only module in the system that knows what MTProto is.** It gives back

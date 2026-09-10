@@ -8,12 +8,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from crawler.application import (
-    crawl_settings,
-    reclassify,
-    telegram_accounts,
-    worker_control,
+    crawl_settings_use_case as crawl_settings,
+    reclassify_use_case as reclassify,
+    telegram_accounts_use_case as telegram_accounts,
+    worker_control_use_case as worker_control,
 )
-from crawler.application.telegram_accounts import TelegramAccountError
+from crawler.application.telegram_accounts_use_case import TelegramAccountError
 from crawler.domain.policy.permissions import Action, require
 from crawler.presentation.api import deps, security
 

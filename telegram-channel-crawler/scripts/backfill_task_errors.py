@@ -9,7 +9,7 @@ worse artefact than a blank.
 What is recoverable, and why it is sound:
 
     A FAILED RESOLVE_ENTITY whose target is skip-listed as `dead`.
-        `db_pg.mark_non_channel(identifier, "dead")` is called from exactly one place --
+        `ObservationRepository.mark_non_channel(identifier, "dead")` is called from exactly one place --
         the PermanentCrawlError handler in the worker's main loop. So the skip-list entry is
         proof the task ended there. The *specific* exception is gone, and the text written
         here says so rather than guessing between a dead handle, an expired invite and a
@@ -34,7 +34,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import db_pg  # noqa: E402
+from crawler.adapters.persistence.postgres import schema
+from crawler.adapters.persistence.postgres.connection import run_connection
 
 #: Marked as reconstructed, in the text itself. Someone reading the queue in six months has
 #: no other way to tell this apart from something a worker actually caught.
@@ -88,9 +89,9 @@ def main():
                         help="write, report, then roll back")
     args = parser.parse_args()
 
-    with db_pg.get_db(run=args.run) as conn:
+    with run_connection(args.run) as conn:
         conn.autocommit = False
-        db_pg.ensure_task_error(conn)
+        schema.ensure_task_error(conn)
 
         print(f"{'task type':<18}{'failed':>8}{'has a reason':>14}{'recoverable':>13}")
         for task_type, failed, with_reason, skip_listed in survey(conn):

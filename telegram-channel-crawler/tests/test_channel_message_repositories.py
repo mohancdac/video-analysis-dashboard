@@ -6,10 +6,10 @@ three decisions that are invisible from the page when they break, not that data 
 
 import pytest
 
-from crawler.adapters.persistence.postgres.channel_evidence import ChannelEvidenceRepository
-from crawler.adapters.persistence.postgres.channels import ChannelRepository
-from crawler.adapters.persistence.postgres.graph import GraphRepository
-from crawler.adapters.persistence.postgres.messages import MessageRepository
+from crawler.adapters.persistence.postgres.channel_evidence_repository import ChannelEvidenceRepository
+from crawler.adapters.persistence.postgres.channel_repository import ChannelRepository
+from crawler.adapters.persistence.postgres.graph_repository import GraphRepository
+from crawler.adapters.persistence.postgres.message_repository import MessageRepository
 
 
 class Row(dict):
@@ -355,7 +355,7 @@ def test_detail_breaks_ties_on_admins_and_bots():
     try:
         ChannelRepository(conn).detail(1)
     except Exception:
-        pass          # db_pg.channel_invite_hashes needs a real connection; the SQL is logged
+        pass          # invite_hashes needs a real connection; the SQL is logged
 
     joined = " || ".join(conn.all_sql)
     assert "ca.username NULLS LAST, ca.tg_user_id" in joined

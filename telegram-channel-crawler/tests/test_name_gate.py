@@ -17,6 +17,7 @@ None of these tests need a model, a network or a database.
 import json
 import pytest
 
+from crawler.adapters.llm import name_gate
 from crawler.adapters.llm.lmstudio import LmStudioNameJudge, read_verdict
 from crawler.domain.policy import frontier
 
@@ -225,7 +226,8 @@ def test_schema_ddl_is_serialised_across_workers():
     """
     import pathlib
 
-    source = pathlib.Path(__file__).resolve().parents[1].joinpath("db_pg.py").read_text()
+    source = pathlib.Path(__file__).resolve().parents[1].joinpath(
+        "crawler", "adapters", "persistence", "postgres", "schema.py").read_text()
     start = source.index("def init_db(")
     body = source[start:source.index("def reset_run(", start)]
     assert "pg_advisory_lock" in body, (
@@ -263,7 +265,7 @@ def test_a_worker_stops_rather_than_crawl_on_with_nothing_deciding(monkeypatch):
     carry on", and that is exactly what must not continue when the reason is that nothing is
     answering. A worker skipping every discovery looks identical to a worker finding nothing.
     """
-    import worker
+    from crawler.presentation.cli import crawl_worker as worker
 
     class Mute:
         def judge(self, name):
@@ -272,16 +274,16 @@ def test_a_worker_stops_rather_than_crawl_on_with_nothing_deciding(monkeypatch):
         def stats(self):
             return {"undecided": 99}
 
-    monkeypatch.setattr(worker, "name_judge", lambda: Mute())
+    monkeypatch.setattr(name_gate, "name_judge", lambda: Mute())
     monkeypatch.setattr(worker.config, "ENFORCE_NICHE_FILTER", True)
     monkeypatch.setattr(worker.config, "NAME_GATE_UNDECIDED_LIMIT", 20)
-    with pytest.raises(worker.NameGateUnavailable):
-        worker.matches_niche("REDDY ANNA", "")
+    with pytest.raises(name_gate.NameGateUnavailable):
+        name_gate.matches_niche("REDDY ANNA", "")
 
 
 def test_the_brake_can_be_switched_off(monkeypatch):
     """0 disables it, for an operator who would rather the crawl limped than stopped."""
-    import worker
+    from crawler.presentation.cli import crawl_worker as worker
 
     class Mute:
         def judge(self, name):
@@ -290,14 +292,14 @@ def test_the_brake_can_be_switched_off(monkeypatch):
         def stats(self):
             return {"undecided": 99}
 
-    monkeypatch.setattr(worker, "name_judge", lambda: Mute())
+    monkeypatch.setattr(name_gate, "name_judge", lambda: Mute())
     monkeypatch.setattr(worker.config, "ENFORCE_NICHE_FILTER", True)
     monkeypatch.setattr(worker.config, "NAME_GATE_UNDECIDED_LIMIT", 0)
-    assert worker.matches_niche("REDDY ANNA", "") is False
+    assert name_gate.matches_niche("REDDY ANNA", "") is False
 
 
 def test_a_worker_below_the_limit_carries_on(monkeypatch):
-    import worker
+    from crawler.presentation.cli import crawl_worker as worker
 
     class Mostly:
         def judge(self, name):
@@ -306,7 +308,7 @@ def test_a_worker_below_the_limit_carries_on(monkeypatch):
         def stats(self):
             return {"undecided": 3}
 
-    monkeypatch.setattr(worker, "name_judge", lambda: Mostly())
+    monkeypatch.setattr(name_gate, "name_judge", lambda: Mostly())
     monkeypatch.setattr(worker.config, "ENFORCE_NICHE_FILTER", True)
     monkeypatch.setattr(worker.config, "NAME_GATE_UNDECIDED_LIMIT", 20)
-    assert worker.matches_niche("REDDY ANNA", "") is False
+    assert name_gate.matches_niche("REDDY ANNA", "") is False

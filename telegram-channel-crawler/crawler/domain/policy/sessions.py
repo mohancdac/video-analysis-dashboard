@@ -1,9 +1,8 @@
 """Sign-in sessions that survive a browser refresh.
 
-Streamlit keeps `st.session_state` per websocket connection, so F5, a laptop waking, or a
-wifi drop all lose the signed-in analyst and land back on the login form. That was tolerable
-while one person ran this on their own machine and became a daily complaint the moment it was
-hosted. This module holds the rules for a session that outlives the connection.
+A session held only in a connection is lost by F5, a laptop waking, or a wifi drop, and the
+analyst lands back on the login form. This module holds the rules for one that outlives the
+connection: a token in a cookie, checked against the database on every request.
 
 **The token is not a password, and must not be hashed like one.** `credentials.py` uses
 scrypt at ~32ms a go, because a human-chosen password has maybe 30 bits of entropy and the
@@ -23,11 +22,10 @@ changing desk while stopping an attacker who is on the same subnet anyway. It do
 a user agent either — that is trivially forged and would only catch an attacker who was not
 trying. The real containment is the two clocks plus revocation.
 
-**The cookie cannot be HttpOnly.** Streamlit has no server-side cookie API, so the value is
-written from the browser, which means script on the page can read it. Everything above is
-sized for that: short idle window, revocable server-side, and the analyst is re-read from the
-database on every restore so a deactivation takes effect on the next page load rather than
-whenever the holder happens to sign out.
+**The cookie is `HttpOnly`**, so script on the page cannot read the token. That is not the
+only containment, and deliberately so: the idle window is short, a session is revocable
+server-side, and the analyst is re-read from the database on every restore, so a deactivation
+takes effect on the next request rather than whenever the holder happens to sign out.
 """
 
 import hashlib
@@ -46,20 +44,11 @@ IDLE_SECONDS = 12 * 60 * 60
 #: Alive for at most this long regardless of activity, so a stolen token has a shelf life.
 ABSOLUTE_SECONDS = 7 * 24 * 60 * 60
 
-#: Name of the cookie carrying the token. Prefixed to make it obvious in a browser inspector
-#: which application owns it.
-COOKIE_NAME = "crawler_session"
-
-#: The same token, for the HTTP API, under a **different name on purpose**.
+#: Name of the cookie carrying the token. Named for the application so it is obvious in a
+#: browser inspector which one owns it.
 #:
-#: The console's cookie above is written by JavaScript, because Streamlit has no server-side
-#: cookie API -- so it cannot be `HttpOnly`. The API has one, and sets this cookie `HttpOnly`,
-#: which is strictly better. Sharing one name would put those two rules on the same cookie:
-#: whichever set it last wins, and an `HttpOnly` cookie is invisible to `document.cookie`, so
-#: the console would silently lose its ability to read or refresh its own session.
-#:
-#: They are the same *kind* of token against the same table, so revoking a session ends it in
-#: both places. Only the transport differs.
+#: **Do not rename it.** The value is what a returning browser presents, so a new name is
+#: indistinguishable from every analyst being signed out at once.
 API_COOKIE_NAME = "crawler_api_session"
 
 #: How long the browser should keep the cookie. Matched to the absolute lifetime: a cookie

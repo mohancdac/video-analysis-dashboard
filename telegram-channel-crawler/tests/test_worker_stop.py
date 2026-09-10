@@ -15,8 +15,10 @@ Driven the same way as test_worker_fetch_window.py: a fake source and a recordin
 import asyncio
 from datetime import datetime
 
-import worker
+from crawler.presentation.cli import crawl_worker as worker
+from crawler.adapters.persistence.postgres.crawl_history_repository import CrawlHistoryRepository
 from crawler.domain.entities.message import RawMessage
+from tests.differential import install_over
 
 
 def message(message_id, *, text=""):
@@ -84,14 +86,25 @@ class StoppableDb:
             return None
         return record
 
-    def get_task_params(self, conn, task_id):
+    def task_params(self, task_id):
         return self.params
 
-    def record_task_progress(self, conn, task_id, payload):
+    def record_progress(self, task_id, payload):
         self.progress.append(payload)
 
 
-    def stop_requested(self, conn, task_id):
+    # The three reads that used to be answered by a fake cursor. They are repository methods
+    # now, so they are stated here with the rest instead of by matching SQL text.
+    def access_hash(self, channel_id, account_id):
+        return 12345
+
+    def metadata(self, channel_id):
+        return ("Rummy King", "rummyking", "bio", True, False, None, None)
+
+    def username(self, channel_id):
+        return None
+
+    def stop_requested(self, task_id):
         self._checks += 1
         return self._stop_on_check is not None and self._checks >= self._stop_on_check
 
@@ -102,10 +115,11 @@ def run_fetch(monkeypatch, messages, params, *, stop_on_check=None):
     source = FakeSource(messages)
     classified = []
 
-    monkeypatch.setattr(worker, "db", db)
+    # Installed over the repository the loop reaches the database through.
+    install_over(monkeypatch, CrawlHistoryRepository, db)
     monkeypatch.setattr(worker, "TelethonMessageSource", lambda *a, **k: source)
     monkeypatch.setattr(worker, "open_media_store", lambda: object())
-    monkeypatch.setattr(worker, "extract_refs", lambda text: [])
+    monkeypatch.setattr(worker.extractors, "extract_refs", lambda text: [])
 
     async def fake_store_media(conn, src, msg, channel_id, media_store, run=None):
         pass
@@ -129,7 +143,7 @@ ALL_TEXT = [message(n, text=f"post {n}") for n in range(1, 101)]
 # ------------------------------------------------------------------------------- the break
 def test_no_stop_requested_reads_to_the_end(monkeypatch):
     db, classified = run_fetch(monkeypatch, ALL_TEXT, {"all": True})
-    assert db.calls.count("upsert_message_evidence") == 100
+    assert db.calls.count("record_message") == 100
     assert classified
 
 
@@ -137,15 +151,15 @@ def test_a_stop_flag_breaks_the_loop_before_the_end(monkeypatch):
     """Stopping on the second progress check -- read_count 25 -- must leave most of the
     channel unread. It must not silently finish the whole thing anyway."""
     db, _classified = run_fetch(monkeypatch, ALL_TEXT, {"all": True}, stop_on_check=2)
-    stored = db.calls.count("upsert_message_evidence")
+    stored = db.calls.count("record_message")
     assert 0 < stored < 100
 
 
 def test_what_was_read_before_the_stop_is_kept(monkeypatch):
     """A stop is an early finish, not a discard -- the messages already stored stay stored."""
     db, _classified = run_fetch(monkeypatch, ALL_TEXT, {"all": True}, stop_on_check=2)
-    assert db.calls.count("upsert_message_evidence") > 0
-    assert db.calls.count("record_raw_message") == db.calls.count("upsert_message_evidence")
+    assert db.calls.count("record_message") > 0
+    assert db.calls.count("record_raw") == db.calls.count("record_message")
 
 
 def test_the_stop_note_names_how_many_were_read(monkeypatch):

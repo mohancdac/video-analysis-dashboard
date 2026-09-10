@@ -6,7 +6,7 @@ found the image.
 | Module | Contents |
 |---|---|
 | `schema.py` | The DDL: `objects`, and the roster of desktop workers. |
-| `queue.py` | The OCR queue, and the desktops that empty it. |
+| `ocr_queue_repository.py` | The OCR queue, and the desktops that empty it. |
 
 ## `media.objects`
 

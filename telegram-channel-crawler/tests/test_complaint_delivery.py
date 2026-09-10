@@ -8,7 +8,7 @@ were asked to do, which is what lets a refusal be proved to have reached neither
 import pytest
 
 from crawler.adapters.notify.complaint_callback import ComplaintCallback, ReportFile
-from crawler.application import complaint_delivery as delivery
+from crawler.application import complaint_delivery_use_case as delivery
 from crawler.domain.entities.service import ServiceClient
 from crawler.domain.policy import complaints as policy
 from crawler.domain.policy.permissions import NotAuthorized
@@ -286,3 +286,67 @@ def test_their_error_text_is_kept_but_bounded():
         "http://x/callback", session=_Http(_Response(422, "x" * 5000))).send(
             complaint_number=1, channel="@x", status="failed")
     assert ok is False and status == 422 and len(error) == 500
+
+
+# ================================================ what actually leaves for the sister project
+def _dispatcher():
+    """The dispatch script, loaded by path. `scripts/` is not a package."""
+    import importlib.util
+    import pathlib
+
+    path = (pathlib.Path(__file__).resolve().parents[1] / "scripts"
+            / "dispatch_complaint_results.py")
+    spec = importlib.util.spec_from_file_location("dispatch_complaint_results", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_report_they_receive_is_a_word_document():
+    """The format the sister project is sent, pinned where the choice is made.
+
+    Their analysts open the attachment, annotate it and attach it to their own filing, which
+    an HTML page does not support. Nothing else in the delivery path names a format — the file
+    part carries whatever the renderer declares — so a revert to `"html"` would change what
+    they receive with nothing failing.
+    """
+    from crawler.presentation.api.routes import reports
+
+    renderer = reports.renderer_for(_dispatcher().FORMAT)
+    assert renderer.EXTENSION == "docx"
+    assert renderer.MIME == (
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+
+
+def test_the_word_file_is_a_real_openxml_document():
+    """Rendered, not asserted: a renderer that returned the HTML unchanged would still carry
+    the right filename and MIME, and their handler would accept a file Word cannot open."""
+    import io
+    import zipfile
+
+    from crawler.presentation.api.routes import reports
+
+    body = reports.renderer_for(_dispatcher().FORMAT).render(
+        "<html><body><h1>Channel report</h1><p>Risk 85</p></body></html>")
+    assert isinstance(body, bytes) and body[:4] == b"PK\x03\x04"
+    assert "word/document.xml" in zipfile.ZipFile(io.BytesIO(body)).namelist()
+
+
+def test_the_document_is_rendered_from_the_reports_own_html():
+    """The Word file and the console's PDF are the same document in different containers.
+
+    A writer walking the case file on its own would be a second definition of the format, and
+    the drift would be invisible — two reports on one channel that no longer match.
+    """
+    import ast
+    import inspect
+
+    from crawler.application import complaint_intake_use_case as intake
+
+    source = inspect.getsource(intake.complaint_report)
+    tree = ast.parse(source)
+    calls = {n.func.attr for n in ast.walk(tree)
+             if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)}
+    assert "build_report_html" in calls, (
+        "complaint_report must render from build_report_html, not build its own document")
+    assert "render" in calls, "the renderer turns that HTML into the container"

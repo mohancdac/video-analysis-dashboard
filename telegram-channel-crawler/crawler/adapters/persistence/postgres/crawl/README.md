@@ -6,7 +6,7 @@ any one run.
 | Module | Contents |
 |---|---|
 | `schema.py` | The DDL for `crawl.seeds`. |
-| `seeds.py` | The registry: add a seed, record its result, list the seeds. |
+| `seed_registry.py` | The registry: add a seed, record its result, list the seeds. |
 
 ## What a seed row holds
 
@@ -18,7 +18,7 @@ The count today is 277.
 ## WARNING: a terminal path must settle the seed
 
 `SeedRegistry.mark_by_identifier` had one caller: the success path of `RESOLVE_ENTITY` in
-`worker.py`. Nothing marked a seed when the resolve failed, when the target was a bot or a
+the crawl worker. Nothing marked a seed when the resolve failed, when the target was a bot or a
 person, or when the system never made a task.
 
 The result was that **151 seeds showed "waiting" and not one of them was waiting.** Between
@@ -39,7 +39,7 @@ scheduler refused them correctly, and nothing closed the loop back to the seed.
 
 The repairs:
 
-- `worker.py` now settles a seed on each terminal path, with a reason. `_settle_seed` catches
+- The worker settles a seed on each terminal path, with a reason. `settle_seed` catches
   its own errors, because the bookkeeping of a seed must never fail a crawl.
 - `scripts/settle_seeds.py` filled in the old rows from evidence that the database already
   held. **A seed with no evidence stays as it is**, because "waiting" is the honest answer

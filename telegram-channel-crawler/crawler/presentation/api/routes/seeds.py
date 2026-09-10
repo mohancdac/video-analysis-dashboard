@@ -9,9 +9,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from crawler.adapters import crawl_fleet
-from crawler.application import add_seed as add_seed_uc
-from crawler.application import launch_investigation
-from crawler.application.launch_investigation import LaunchError
+from crawler.application import add_seed_use_case as add_seed_uc
+from crawler.application import launch_investigation_use_case as launch_investigation
+from crawler.application.launch_investigation_use_case import LaunchError
 from crawler.domain.extraction.seeds import parse_target
 from crawler.domain.policy import fetch_window, frontier
 from crawler.domain.policy.permissions import Action, require

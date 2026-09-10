@@ -30,7 +30,7 @@ from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import db_pg  # noqa: E402
+from crawler.adapters.persistence.postgres.connection import DEFAULT_RUN, run_connection
 from crawler.domain.extraction import seeds as seed_kinds  # noqa: E402
 
 #: Why the skip-list holds an identifier, in words a reader can act on.
@@ -81,7 +81,7 @@ def main():
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
-    with db_pg.get_db(run="default") as conn:
+    with run_connection(DEFAULT_RUN) as conn:
         conn.autocommit = False
         cur = conn.cursor()
         cur.execute("SELECT seed_id, identifier FROM crawl.seeds WHERE status = %s",

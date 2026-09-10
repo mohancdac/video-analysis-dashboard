@@ -28,7 +28,7 @@ import sys
 
 sys.path.insert(0, ".")
 
-import db_pg as db
+from crawler.adapters.persistence.postgres.connection import DEFAULT_RUN, run_connection
 from crawler.domain.extraction import extractors
 from crawler.domain.policy import frontier, labelling
 
@@ -103,7 +103,7 @@ def main():
     args = ap.parse_args()
     budgets = [int(b) for b in args.budgets.split(",")]
 
-    with db.get_db("default") as conn:
+    with run_connection(DEFAULT_RUN) as conn:
         conn.autocommit = True
         cur = conn.cursor()
         cur.execute(DDL)

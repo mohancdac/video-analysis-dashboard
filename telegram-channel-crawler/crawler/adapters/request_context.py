@@ -6,7 +6,7 @@ after the fact is the thing no amount of log volume makes possible.
 
 **A ContextVar, not a global.** One process serves every analyst at once, and a module global
 would hand one request's id to another's audit row -- the same failure `context.py` exists to
-prevent in the Streamlit console.
+prevent in a long-running server process.
 
 It lives in `adapters` rather than in `presentation` because the audit log reads it and an
 adapter may not import a layer outside itself. The middleware that sets it is presentation,

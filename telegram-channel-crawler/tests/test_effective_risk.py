@@ -14,7 +14,7 @@ moving Low or Medium to High Risk (Gambling), and 20 unresolved references sat b
 of which nothing else would ever open.
 
 `prune_offniche_pending_resolves` is that gate inverted. It is checked here too, and it is
-worth knowing that **nothing currently calls it** — see `tests/test_db_pg_surface.py`, which
+worth knowing that **nothing currently calls it** — see `tests/test_repository_surface.py`, which
 holds the inventory of orphans. The check stays because the two must not come apart: if the
 pruner is ever wired back up while reading a different column from the scheduler, it deletes
 the work the scheduler just created, every tick, with nothing in the logs to say so.
@@ -25,7 +25,7 @@ There are now two ways to resolve it and no third:
 * the `effective_risk_score` / `effective_classifier_result` **generated columns** for code
   holding a query — computed by Postgres, so no query can spell the COALESCE differently.
 
-These tests need no database. The DDL ones read `db_pg`'s SQL as text, which is the level the
+These tests need no database. The DDL ones read the SQL as text, which is the level the
 bug lived at: every individual query was correct about the column it named.
 """
 
@@ -33,7 +33,10 @@ import re
 
 import pytest
 
-import db_pg
+from crawler.adapters.persistence.postgres.schema import EFFECTIVE_RISK_DDL
+from crawler.adapters.persistence.postgres.schema import ensure_manual_risk
+from crawler.adapters.persistence.postgres.schema import MIGRATIONS
+from crawler.adapters.persistence.postgres.crawl_task_repository import CrawlTaskRepository
 from crawler.domain.policy import frontier, risk
 
 
@@ -148,9 +151,9 @@ def test_validate_never_produces_a_class_without_a_score():
 
 
 def test_the_database_refuses_the_state_that_would_make_them_diverge():
-    assert "manual_risk_is_complete" in db_pg.EFFECTIVE_RISK_DDL
+    assert "manual_risk_is_complete" in EFFECTIVE_RISK_DDL
     assert re.search(r"CHECK\s*\(\s*manual_classifier_result IS NULL\s+OR\s+"
-                     r"manual_risk_score IS NOT NULL\s*\)", db_pg.EFFECTIVE_RISK_DDL)
+                     r"manual_risk_score IS NOT NULL\s*\)", EFFECTIVE_RISK_DDL)
 
 
 # ============================================================ the DDL, as the SQL-side path
@@ -163,13 +166,13 @@ def test_each_effective_column_is_generated_by_postgres(column, manual, computed
     a backfill can be forgotten or can run late; this cannot be wrong."""
     pattern = (rf"{column}[^;]*GENERATED ALWAYS AS "
                rf"\(COALESCE\({manual}, {computed}\)\) STORED")
-    assert re.search(pattern, db_pg.EFFECTIVE_RISK_DDL, re.S), column
+    assert re.search(pattern, EFFECTIVE_RISK_DDL, re.S), column
 
 
 def test_the_migration_carries_the_ddl():
     """A column the console reads and `init_db` does not create is an `UndefinedColumn` on
     every page of a freshly created run."""
-    assert db_pg.EFFECTIVE_RISK_DDL in db_pg.MIGRATIONS
+    assert EFFECTIVE_RISK_DDL in MIGRATIONS
 
 
 def test_the_console_can_add_the_columns_without_waiting_for_a_worker():
@@ -178,7 +181,7 @@ def test_the_console_can_add_the_columns_without_waiting_for_a_worker():
     the fix lands the moment somebody remembers to restart a worker, which is the property
     that already failed once for the `intel` projection."""
     import inspect
-    source = inspect.getsource(db_pg.ensure_manual_risk)
+    source = inspect.getsource(ensure_manual_risk)
     assert "EFFECTIVE_RISK_DDL" in source
 
 
@@ -193,7 +196,7 @@ def test_the_frontier_gate_reads_the_effective_class():
     references may become crawl work, so an analyst escalating a mislabelled channel is not
     adjusting a display value — they are making its whole reference network visible to the
     crawler. Against the classifier's column, that did nothing at all."""
-    source = _source_of(db_pg.schedule_new_targets)
+    source = _source_of(CrawlTaskRepository.schedule_new_targets)
     assert "src.effective_classifier_result = ANY(%(expandable)s)" in source
 
 
@@ -202,14 +205,15 @@ def test_the_pruner_reads_the_same_column_as_the_gate():
     column from the scheduler deletes the work the scheduler just created, and the two would
     fight every tick with nothing in the logs to say so."""
     assert "src.effective_classifier_result = ANY(%s)" in \
-        _source_of(db_pg.prune_offniche_pending_resolves)
+        _source_of(CrawlTaskRepository.prune_offniche_pending_resolves)
 
 
 def test_neither_half_still_gates_on_the_raw_column():
     """The regression, stated as the thing that must not come back. Written as a search for
     the *bare* column so a well-meant "simplification" back to `src.classifier_result` fails
     here rather than quietly stopping the crawl from following an analyst's escalation."""
-    for function in (db_pg.schedule_new_targets, db_pg.prune_offniche_pending_resolves):
+    for function in (CrawlTaskRepository.schedule_new_targets,
+                     CrawlTaskRepository.prune_offniche_pending_resolves):
         source = _source_of(function)
         for line in source.splitlines():
             if line.lstrip().startswith("--"):        # the comments say the old name on purpose

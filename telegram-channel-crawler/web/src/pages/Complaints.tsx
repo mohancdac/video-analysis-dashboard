@@ -149,7 +149,6 @@ export function Complaints() {
 
   const chosen = cases?.find((c) => c.complaint_number === open) ?? null;
   const running = cases?.reduce((sum, c) => sum + total(c.states, IN_FLIGHT), 0) ?? 0;
-  const dead = cases?.reduce((sum, c) => sum + (c.deliveries?.dead ?? 0), 0) ?? 0;
   const ready = cases?.reduce((sum, c) => sum + (c.states?.ready ?? 0), 0) ?? 0;
 
   const columns: Column<ComplaintCase>[] = [
@@ -236,8 +235,6 @@ export function Complaints() {
                 hint="Waiting, resolving or being read, across every complaint." />
         <Metric label="Channels ready" value={ready}
                 hint="A crawl completed. A report can be issued for these." />
-        <Metric label="Deliveries given up on" value={dead} tone={dead ? "high" : "plain"}
-                hint="Their tool was never told. Open the complaint and send it again." />
       </MetricRow>
 
       {failed && (

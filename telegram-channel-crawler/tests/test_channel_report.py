@@ -123,10 +123,33 @@ def test_the_images_section_is_last():
 
 
 def test_provenance_is_in_the_document():
-    """A report that omits its own basis invites being read as current long after it is."""
+    """A report that omits its own basis invites being read as current long after it is.
+
+    The document id and the format version, so a reader holding two of these can tell them
+    apart and tell whether they are comparable. Trimmed to that on 2026-09-15."""
     html = _html()
-    for expected in ("asha", "default", R.FORMAT_VERSION):
+    for expected in ("TCR-", R.FORMAT_VERSION):
         assert expected in html
+
+
+def test_the_footer_names_neither_the_analyst_nor_the_run():
+    """Removed at the owner's instruction. The analyst is still on the `REPORT_GENERATE`
+    audit row -- which is the attributable copy, and the one that survives the document being
+    forwarded -- and `run` has printed the single word `default` since the schemas merged."""
+    html = _html()
+    footer = html[html.index("<footer>"):]
+    assert "asha" not in footer
+    assert "default" not in footer
+
+
+def test_a_report_pulled_under_a_complaint_still_says_which_one():
+    """The one thing the footer keeps beyond the id: why a document exists when an analyst
+    did not press the button."""
+    html = R.build_report_html(CASE, {"run": "default", "generated_by": "svc",
+                                      "generated_at": None,
+                                      "format_version": R.FORMAT_VERSION,
+                                      "issued_for": "complaint CX-1174"})
+    assert "issued for complaint CX-1174" in html
 
 
 def test_a_restriction_is_stated_prominently():
@@ -396,3 +419,31 @@ def test_the_report_band_agrees_with_the_dashboards():
     assert R._risk_band(59)["label"] == "MEDIUM"
     assert R._risk_band(30)["label"] == "MEDIUM"
     assert R._risk_band(29)["label"] == "LOW"
+
+
+# --------------------------------------------------------------------------- the URL list
+def test_the_full_urls_are_listed_and_not_just_their_hosts():
+    """The section carried hosts only until 2.3. `pay.example.com` is not the evidence — the
+    affiliate id in the path is, and it was in the case file and the JSON export the whole
+    time while the document that leaves the building dropped it."""
+    html = _html({**CASE, "urls": [
+        {"url": "https://yesspin1.com/r/?aff=9134", "mentions": 6, "verdict": "live"}]})
+    assert "https://yesspin1.com/r/?aff=9134" in html
+    assert "Full URLs as posted" in html
+
+
+def test_the_url_list_is_capped_and_says_when_it_truncates():
+    """The 99th-percentile channel posts 1,212 distinct URLs and one posts 7,825. A silently
+    truncated list is the failure everything else here avoids."""
+    urls = [{"url": f"https://a.example/{n}", "mentions": 1} for n in range(R.URL_LIMIT + 5)]
+    html = _html({**CASE, "urls": urls})
+    assert f"Showing {R.URL_LIMIT} of {len(urls)} distinct URLs" in html
+    assert "https://a.example/0" in html
+    assert f"https://a.example/{R.URL_LIMIT + 4}" not in html
+
+
+def test_a_channel_that_posted_no_urls_says_so_rather_than_dropping_the_block():
+    """Same rule the sections follow: a missing block and an empty one mean different things
+    to someone working through a stack of these."""
+    html = _html({**CASE, "urls": []})
+    assert "Full URLs as posted" in html

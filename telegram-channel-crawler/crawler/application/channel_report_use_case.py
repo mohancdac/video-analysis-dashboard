@@ -49,7 +49,18 @@ _SHELL = layout.SHELL
 #: and never whether the channel exists, so a report on a channel taken down in June read
 #: exactly like one on a channel serving today. Two reports across this boundary carry
 #: different claims about the same channel.
-FORMAT_VERSION = "2.2"
+#:
+#: 2.3 — "Websites and infrastructure" gained the full URLs. The section had listed hosts only
+#: since it was written, so a report named `pay.example.com` and never the affiliate path that
+#: identifies who was paid. The URLs were collected, carried in the case file, exported in JSON
+#: and shown on the console the whole time; only the document dropped them. Two reports across
+#: this boundary carry different evidence for the same channel.
+#:
+#: 2.3 also trims the footer to the document id, the time and this version. The generating
+#: analyst and the run came off at the owner's instruction: the analyst is on the
+#: `REPORT_GENERATE` audit row, which is the attributable copy, and `run` has printed the
+#: single word `default` since the per-run schemas were merged.
+FORMAT_VERSION = "2.3"
 
 #: How many sample messages the report carries. The full set goes in the CSV/JSON exports —
 #: this is a document meant to be read, and a 900-page PDF is not read.
@@ -61,6 +72,12 @@ MESSAGE_SAMPLE = 40
 #: (a 360px PNG is 127KB — sixteen times larger for a picture nobody reads text off), so
 #: 200 costs about 2MB of PDF.
 IMAGE_LIMIT = 200
+
+#: How many URLs the report lists. Measured 2026-09-15 over `message_urls`: the median channel
+#: posts 36 distinct URLs, the 90th percentile 293, and one channel 7,825. So this prints every
+#: URL for nine channels in ten and states what it truncated for the rest — the full set is in
+#: the JSON extract, which is where a several-thousand-row list belongs.
+URL_LIMIT = 300
 
 
 def generate_channel_report(actor, run, case, *, renderer, generated_by=None, audit=None):
@@ -249,27 +266,32 @@ def _masthead(channel, verdict, meta):
 
 
 def _provenance(meta):
-    """Who generated this, when, from what, and -- when there was one -- why. Once, at the end.
+    """What this document is, when it was made, and -- when there was one -- why. At the end.
 
     At the end rather than the top: it is what a reader checks, not what they open the page
     for. An earlier version put it in a boxed grid above the title and repeated a condensed
     form on every page, which is a lot of furniture for a line nobody reads twice.
 
+    **The generating analyst and the run were removed on 2026-09-15, at the owner's
+    instruction.** Neither is lost: `generate_channel_report` records the actor on the
+    `REPORT_GENERATE` audit row, which is the attributable copy and the one that survives the
+    document being forwarded, and `run` has been pinned to `default` since the single-dataset
+    move -- a field that can only ever print one value tells a reader nothing. `meta` still
+    carries both, because the audit row and `document_id` are built from them.
+
     `issued_for` names the reason a document exists when something other than an analyst
     pressing the button asked for it -- today, the complaint number a report was pulled under.
-    It is a line rather than a section, and absent when nothing set it, so an ordinary report
-    is byte-for-byte what it was: `FORMAT_VERSION` says whether two reports are comparable,
-    and provenance that only one of them has does not make them disagree about the channel.
+    It is a line rather than a section, and absent when nothing set it.
     """
     issued = (meta.get("issued_for") or "").strip()
-    reason = f"\n     · issued for {_esc(issued)}" if issued else ""
+    reason = f" · issued for {_esc(issued)}" if issued else ""
+    # One source line, because `docx_report._clean` keeps an explicit newline as a line break
+    # -- wrapped for the margin here, the Word file split the sentence after the timestamp.
+    ident, when = _esc(meta.get("document_id")), _iso(meta.get("generated_at"))
+    version = _esc(meta.get("format_version"))
     return f"""
 <footer>
-  <p>{_esc(meta.get('document_id'))} · generated {_iso(meta.get('generated_at'))}
-     by {_esc(meta.get('generated_by'))} · run {_esc(meta.get('run'))}
-     · format v{_esc(meta.get('format_version'))}{reason}</p>
-  <p>Describes what the crawler held for this channel at that time. An indicator absent here
-     was not present in what was crawled.</p>
+  <p>{ident} · generated {when} · format v{version}{reason}</p>
 </footer>"""
 
 
@@ -287,6 +309,7 @@ def _s_summary(case):
         ("Messages stored", len(messages)),
         ("Domains", len(websites)),
         ("Operator-linked domains", len(operator_sites)),
+        ("URLs", len(case.get("urls") or [])),
         ("Crypto wallets", len(iocs.get("wallets") or [])),
         ("UPI IDs", len(iocs.get("upi_ids") or [])),
         ("Phone numbers", len(iocs.get("phones") or [])),
@@ -430,7 +453,20 @@ def _s_contacts(case):
 
 
 def _s_websites(case):
+    """Hosts, then the full URLs as posted.
+
+    **A host is not the evidence; the path usually is.** The section listed domains only until
+    2026-09-15, so a report named `pay.example.com` and never
+    `pay.example.com/r/?aff=9134` — and the affiliate id in that query string is what ties a
+    site to the operator promoting it. The URLs were in the case file, the JSON export and the
+    console's Websites tab the whole time; only the document dropped them.
+
+    They go last and under their own heading rather than replacing the host tables. A host
+    with nine mentions is a summary a reader acts on; three hundred URLs are the working
+    underneath it, and putting them first would bury the finding in its own evidence.
+    """
     websites = case.get("websites") or []
+    urls = case.get("urls") or []
     operator = [w for w in websites if not w.get("mainstream_platform")]
     mainstream = [w for w in websites if w.get("mainstream_platform")]
     body = "<h3>Operator-linked hosts</h3>" + _table(
@@ -444,7 +480,20 @@ def _s_websites(case):
     if mainstream:
         body += _note("Excluded from OPERATOR-LINKED count. Present in most channels; "
                       "non-discriminating.")
-    return body, len(websites)
+
+    # Every URL the channel posted, mainstream and operator alike, in one list — the section
+    # above already separates them by host, and a second split here would ask a reader to
+    # reconcile two partial lists to answer "what did it link to".
+    shown = urls[:URL_LIMIT]
+    body += "<h3>Full URLs as posted</h3>" + _table(
+        ["URL", "Mentions", "Link check"],
+        [(u.get("url"), u.get("mentions"), _title(u.get("verdict") or "not checked"))
+         for u in shown], breakable=True, whole=(1, 2))
+    if len(urls) > len(shown):
+        body += _note(f"Showing {len(shown)} of {len(urls)} distinct URLs, "
+                      f"{len(urls) - len(shown)} omitted (limit {URL_LIMIT}). "
+                      f"Full set in the JSON extract.")
+    return body, len(websites) + len(shown)
 
 
 def _s_attachments(case):

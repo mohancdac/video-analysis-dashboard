@@ -85,6 +85,27 @@ class DeliveryRepository:
             row = cur.fetchone()
             return dict(row) if row else None
 
+    def resend_all(self, complaint_number):
+        """Make every settled delivery for one complaint due again. Returns the rows.
+
+        **Settled, not every row.** A row still inside its backoff (`next_attempt_at` set,
+        `delivered_at` NULL) is already on its way; pulling it forward would restart a wait
+        their box asked for by failing. So this takes the two that have stopped moving on
+        their own: delivered, and dead-lettered.
+
+        The attempt count is kept for the same reason `resend` keeps it -- it records what
+        happened, and a re-send is one more attempt, not a fresh start.
+        """
+        with self._cur() as cur:
+            cur.execute("""
+                UPDATE complaints.deliveries
+                   SET next_attempt_at = NOW(), delivered_at = NULL
+                 WHERE complaint_number = %s
+                   AND (delivered_at IS NOT NULL OR next_attempt_at IS NULL)
+                RETURNING *
+            """, (complaint_number,))
+            return [dict(r) for r in cur.fetchall()]
+
     def delivered(self, complaint_number, raw_text, *, outcome, state_sent, http_status):
         """Record that they took it. `next_attempt_at` NULL: there is nothing more owed."""
         self._write(complaint_number, raw_text, outcome=outcome, state_sent=state_sent,

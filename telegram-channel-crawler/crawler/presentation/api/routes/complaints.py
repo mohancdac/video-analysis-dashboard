@@ -148,32 +148,45 @@ async def status(complaint_number: int, principal=Depends(security.actor)):
 
 
 class Resend(BaseModel):
-    """Which target to send again. The channel exactly as it was filed, which is the key the
-    outbox holds and the string their callback matches on."""
+    """Which target to send again, or none of them meaning all.
 
-    channel: str
+    The channel exactly as it was filed, which is the key the outbox holds and the string
+    their callback matches on. **Omitted means every settled target on the complaint** -- the
+    one button an analyst presses after a crawl has added to several of its channels, rather
+    than a row at a time.
+    """
+
+    channel: str | None = None
 
 
 @router.post("/api/complaints/{complaint_number}/resend", status_code=202)
 async def resend(complaint_number: int, body: Resend, principal=Depends(security.actor)):
-    """Make one dead-lettered delivery due again. 202: the dispatcher sends it, not this.
+    """Push a result again, with the report as it stands now. 202: the dispatcher sends it.
 
     A button that posted to their callback directly would be a second sender, with its own
-    error handling and outside the advisory lock the timer runs under. This only moves the row
-    back into the queue the dispatcher already drains.
+    error handling and outside the advisory lock the timer runs under. This only moves the
+    row back into the queue the dispatcher already drains -- and the dispatcher renders the
+    document at the moment it sends, so what lands is the current case file and not a copy of
+    whatever went the first time.
 
-    404 when there is no delivery row: nothing has ever been sent for that target, so there is
-    nothing to send *again* -- it is either still being worked or already due.
+    404 when nothing was re-queued: either no delivery row exists for that target, or every
+    row on the complaint is already on its way. Both mean there is nothing to send *again*.
     """
     with deps.complaint_console() as (_complaints, deliveries, audit):
-        row = complaint_intake.resend_result(
+        rows = complaint_intake.resend_result(
             principal, deps.RUN, complaint_number=complaint_number, channel=body.channel,
             complaints=_complaints, deliveries=deliveries, audit=audit)
-    if row is None:
-        raise HTTPException(status_code=404,
-                            detail="nothing has been sent for that target yet")
-    return {"complaint_number": complaint_number, "channel": body.channel,
-            "attempts": row.get("attempts"), "queued": True}
+    if not rows:
+        raise HTTPException(
+            status_code=404,
+            detail=("nothing has been sent for that target yet" if body.channel
+                    else "nothing on this complaint has been sent yet, or every result is "
+                         "already queued to go"))
+    if body.channel is not None:
+        return {"complaint_number": complaint_number, "channel": body.channel,
+                "attempts": rows[0].get("attempts"), "queued": True}
+    return {"complaint_number": complaint_number, "queued": len(rows),
+            "channels": [r["raw_text"] for r in rows]}
 
 
 @router.get("/api/complaints/{complaint_number}/channels/{channel_id}/report")

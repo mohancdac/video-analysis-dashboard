@@ -45,6 +45,16 @@ const REFRESH_MS = 20000;
 const IN_FLIGHT = ["queued", "resolving", "crawling"];
 
 /**
+ * Delivery states a re-send can act on: it landed, or it gave up. A row still inside its
+ * backoff is already on its way and the server leaves it alone, so counting it here would
+ * offer to send something that is going anyway.
+ */
+const RESENDABLE = ["delivered", "dead"];
+
+/** `busy` when the whole complaint is going, not one row. A raw text can never be this. */
+const ALL = "\u0000all";
+
+/**
  * Counts are read defensively on purpose.
  *
  * `states` and `deliveries` were added to this response after the page existed, and an API
@@ -132,6 +142,23 @@ export function Complaints() {
       .finally(() => setBusy(null));
   };
 
+  // Every settled target at once. The per-target button is still there for one channel; this
+  // is the one an analyst presses after a crawl pass has added to several of them, because
+  // pressing ten buttons to push ten refreshed documents is how one gets forgotten.
+  const resendAll = () => {
+    if (open === null) return;
+    setBusy(ALL);
+    api.resend(open)
+      .then((answer) => {
+        push("ok", `${answer.queued} result${answer.queued === 1 ? "" : "s"} queued. `
+          + "The dispatcher sends them within a minute, each with the case file as it stands now.");
+        loadOne(open);
+      })
+      .catch((error) => push("error",
+        error instanceof ApiError ? error.message : "Could not queue them again."))
+      .finally(() => setBusy(null));
+  };
+
   const retry = (raw: string, accountId: number | null) => {
     setBusy(raw);
     // The launch path, not a second queueing route: it registers the nomination, overrules
@@ -148,6 +175,7 @@ export function Complaints() {
   };
 
   const chosen = cases?.find((c) => c.complaint_number === open) ?? null;
+  const resendable = targets?.filter((t) => RESENDABLE.includes(t.delivery ?? "")).length ?? 0;
   const running = cases?.reduce((sum, c) => sum + total(c.states, IN_FLIGHT), 0) ?? 0;
   const ready = cases?.reduce((sum, c) => sum + (c.states?.ready ?? 0), 0) ?? 0;
 
@@ -276,9 +304,20 @@ export function Complaints() {
           <CardHeader
             title={`Complaint ${chosen.complaint_number}`}
             action={
-              <Button className="h-control-sm px-2.5" onClick={() => loadOne(chosen.complaint_number)}>
-                Refresh
-              </Button>
+              <div className="flex gap-2">
+                {/* Offered only when there is something settled to re-send. A button that
+                    answers 404 on click is a worse answer than one that is not drawn. */}
+                {resendable > 0 && (
+                  <Button className="h-control-sm px-2.5" disabled={busy === ALL}
+                          onClick={resendAll}
+                          title="Push every result again, each with the case file as it stands now.">
+                    Resend {resendable} result{resendable === 1 ? "" : "s"}
+                  </Button>
+                )}
+                <Button className="h-control-sm px-2.5" onClick={() => loadOne(chosen.complaint_number)}>
+                  Refresh
+                </Button>
+              </div>
             }
           />
           <div className="space-y-3 p-4">

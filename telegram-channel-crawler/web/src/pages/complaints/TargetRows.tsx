@@ -144,13 +144,20 @@ export function TargetRows({ targets, fleet, busy, onResend, onRetry }: {
               case file
             </Link>
           )}
-          {row.delivery === "dead" && (
+          {/* A dead letter is a result they never got; a delivered one may simply be older
+              than the crawl. Both are re-sent by the same button and the same dispatcher, so
+              only the wording differs -- "send again" is a failure being fixed, "resend" is a
+              newer document going out on purpose. */}
+          {(row.delivery === "dead" || row.delivery === "delivered") && (
             <Button
               className="h-control-sm px-2.5"
               disabled={busy === row.raw}
               onClick={() => onResend(row.raw)}
+              title={row.delivery === "dead"
+                ? "This result never reached them. Queue it again."
+                : "Send the case file again, rendered from what the crawl holds now."}
             >
-              Send again
+              {row.delivery === "dead" ? "Send again" : "Resend"}
             </Button>
           )}
         </div>

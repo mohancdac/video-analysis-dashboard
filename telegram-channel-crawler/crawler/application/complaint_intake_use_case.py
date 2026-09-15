@@ -248,27 +248,50 @@ def complaint_register(actor, *, complaints, deliveries=None, limit=200):
             for case in cases]
 
 
-def resend_result(actor, run, *, complaint_number, channel, complaints, deliveries,
+def resend_result(actor, run, *, complaint_number, channel=None, complaints, deliveries,
                   audit=None):
-    """Make one target's delivery due again. Returns the row, or None if there is none.
+    """Make a delivery due again. One target when `channel` is given, else the whole complaint.
+    Returns the rows re-queued, which is empty when there was nothing to send again.
 
-    **What the dead-letter button does, and all it does.** It does not send: the dispatcher
-    does, on its next pass, so a re-send goes out the same way every other delivery does and
-    is recorded the same way. A button that posted directly would be a second sender with its
-    own error handling -- and the one that is not under the timer's advisory lock.
+    **It does not send: the dispatcher does**, on its next pass, so a re-send goes out the
+    same way every other delivery does and is recorded the same way. A button that posted
+    directly would be a second sender with its own error handling -- and the one that is not
+    under the timer's advisory lock.
+
+    **A re-send carries a freshly rendered report, not the one that went last time.** Nothing
+    is stored: `deliver_pending` calls `build_report` at the moment it sends, which assembles
+    the case file from the database as it stands. That is the whole point of the button -- a
+    channel crawled further since the first delivery has more in it, and the recipient is
+    holding the thinner document.
+
+    **It supersedes `deliver_pending`'s one-delivery-per-target rule deliberately.** That rule
+    is about the dispatcher never pushing twice on its own, because their model is a job that
+    ends and an unasked-for second push would overwrite a result somebody has read. A person
+    pressing this has decided the newer document is worth that, which is the same judgement as
+    a launch overruling the crawl's skip-list.
     """
     require(actor, Action.COMPLAINT_RESEND)
 
-    row = deliveries.resend(complaint_number, channel)
+    if channel is None:
+        rows = deliveries.resend_all(complaint_number)
+    else:
+        row = deliveries.resend(complaint_number, channel)
+        rows = [row] if row else []
+
     if audit is not None:
-        audit.record(actor, Action.COMPLAINT_RESEND, outcome="ok" if row else "error", run=run,
+        audit.record(actor, Action.COMPLAINT_RESEND, outcome="ok" if rows else "error", run=run,
                      target_platform="telegram", target_key=str(complaint_number),
-                     detail={"complaint_number": complaint_number, "channel": channel,
-                             "resend": True,
+                     detail={"complaint_number": complaint_number,
+                             # The channel when one was named, and the list when the whole
+                             # complaint was re-sent: "which targets did we push again" is the
+                             # question this row has to answer a month later.
+                             "channel": channel,
+                             "channels": None if channel else [r["raw_text"] for r in rows],
+                             "resend": True, "queued": len(rows),
                              # The count is kept rather than zeroed, so the row still says how
                              # many times this has been tried. Worth having in the audit too.
-                             "attempts": (row or {}).get("attempts")})
-    return row
+                             "attempts": rows[0].get("attempts") if len(rows) == 1 else None})
+    return rows
 
 
 class NotNamed(Exception):

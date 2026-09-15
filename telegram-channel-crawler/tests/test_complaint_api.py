@@ -100,6 +100,16 @@ class Stub:
         self.resent.append((number, raw))
         return {**row, "next_attempt_at": "now", "delivered_at": None}
 
+    def resend_all(self, number):
+        """Delivered or dead-lettered. A row still inside its backoff is already on its way."""
+        out = []
+        for raw, row in self.deliveries.items():
+            if row.get("delivered_at") or not row.get("next_attempt_at"):
+                self.resent.append((number, raw))
+                out.append({**row, "raw_text": raw, "next_attempt_at": "now",
+                            "delivered_at": None})
+        return out
+
 
 class Queue:
     """`SeedRepository.queue` and nothing else, recording what it was asked to crawl."""
@@ -594,3 +604,49 @@ def test_live_a_service_cannot_reach_the_ordinary_report_route(client):
     service could pull any channel's report directly, the scoping above would protect nothing.
     """
     assert client.get("/api/channels/770002/report?format=html").status_code == 403
+
+
+# --------------------------------------------------------------- re-sending a landed result
+def test_a_delivered_result_can_be_pushed_again_with_a_fresh_report(stubbed):
+    """The button an analyst presses when the crawl has found more since the first delivery.
+
+    Nothing about the document is stored: `deliver_pending` renders it at the moment it sends,
+    so clearing `delivered_at` is the whole mechanism -- what lands is the case file as it
+    stands, not a copy of what went last time."""
+    api.app.dependency_overrides[security.actor] = lambda: ANALYST
+    stubbed.deliveries = {"@ready_book": {"raw_text": "@ready_book", "attempts": 1,
+                                          "delivered_at": "2026-09-01", "next_attempt_at": None}}
+    r = TestClient(api.app).post(f"/api/complaints/{NUMBER}/resend",
+                                 json={"channel": "@ready_book"})
+    assert r.status_code == 202, r.text
+    assert stubbed.resent == [(NUMBER, "@ready_book")]
+
+
+def test_no_channel_means_every_settled_target_on_the_complaint(stubbed):
+    """One press after a crawl pass, rather than one per row -- pressing ten buttons to push
+    ten refreshed documents is how one of them gets forgotten."""
+    api.app.dependency_overrides[security.actor] = lambda: ANALYST
+    stubbed.deliveries = {
+        "@delivered": {"raw_text": "@delivered", "attempts": 1,
+                       "delivered_at": "2026-09-01", "next_attempt_at": None},
+        "@dead": {"raw_text": "@dead", "attempts": 6,
+                  "delivered_at": None, "next_attempt_at": None},
+        "@retrying": {"raw_text": "@retrying", "attempts": 2,
+                      "delivered_at": None, "next_attempt_at": "2026-09-16"},
+    }
+    r = TestClient(api.app).post(f"/api/complaints/{NUMBER}/resend", json={})
+    assert r.status_code == 202, r.text
+    assert r.json()["queued"] == 2
+    assert sorted(r.json()["channels"]) == ["@dead", "@delivered"]
+    assert ("@retrying" not in [raw for _n, raw in stubbed.resent]), \
+        "a row inside its backoff is already on its way; pulling it forward restarts a wait " \
+        "their box asked for"
+
+
+def test_resending_a_complaint_with_nothing_sent_yet_is_404(stubbed):
+    """Never a cheerful 202 over an empty update -- the page would report results pushed that
+    were not."""
+    api.app.dependency_overrides[security.actor] = lambda: ANALYST
+    stubbed.deliveries = {}
+    r = TestClient(api.app).post(f"/api/complaints/{NUMBER}/resend", json={})
+    assert r.status_code == 404, r.text

@@ -1305,10 +1305,14 @@ export const complaints = {
   status: (complaintNumber: number) =>
     api.get<ComplaintCase & { counts: Record<string, number>; targets: ComplaintTarget[] }>(
       `/api/complaints/${complaintNumber}`),
-  /** Queues the delivery again. The dispatcher sends it on its next pass; this does not. */
-  resend: (complaintNumber: number, channel: string) =>
-    api.post<{ queued: boolean; attempts: number | null }>(
-      `/api/complaints/${complaintNumber}/resend`, { channel }),
+  /**
+   * Queues the delivery again, for one target or -- with no channel -- for every settled
+   * target on the complaint. The dispatcher sends it on its next pass; this does not, and the
+   * report it attaches is rendered then, so a re-send carries the current case file.
+   */
+  resend: (complaintNumber: number, channel?: string) =>
+    api.post<{ queued: boolean | number; attempts?: number | null; channels?: string[] }>(
+      `/api/complaints/${complaintNumber}/resend`, channel ? { channel } : {}),
 };
 
 

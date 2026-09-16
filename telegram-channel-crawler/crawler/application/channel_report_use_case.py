@@ -56,6 +56,12 @@ _SHELL = layout.SHELL
 #: and shown on the console the whole time; only the document dropped them. Two reports across
 #: this boundary carry different evidence for the same channel.
 #:
+#: 2.3 also dates the website verdicts. "Operator-linked hosts" gained "Checked", "Last up"
+#: and "Last down", and the stale ones are re-probed as the document is produced -- a verdict
+#: from June printed on a report issued in September reads as current because nothing on the
+#: page says it is not, which is the failure "Still up?" fixed for the channel itself. The
+#: HTTP column was folded into the verdict cell to pay for them.
+#:
 #: 2.3 also trims the footer to the document id, the time and this version. The generating
 #: analyst and the run came off at the owner's instruction: the analyst is on the
 #: `REPORT_GENERATE` audit row, which is the attributable copy, and `run` has printed the
@@ -469,11 +475,24 @@ def _s_websites(case):
     urls = case.get("urls") or []
     operator = [w for w in websites if not w.get("mainstream_platform")]
     mainstream = [w for w in websites if w.get("mainstream_platform")]
-    body = "<h3>Operator-linked hosts</h3>" + _table(
-        ["Domain", "Mentions", "Also in", "Link check", "HTTP", "Page title"],
+    body = _fields([("Liveness checked", _sweep(operator))])
+    body += "<h3>Operator-linked hosts</h3>" + _table(
+        ["Domain", "Mentions", "Also in", "Link check", "Checked", "Last up", "Last down",
+         "Page title"],
         [(w.get("domain"), w.get("mentions"), _peers(w.get("also_in_channels")),
-          _title(w.get("verdict") or "not checked"), w.get("http_status") or "",
-          (w.get("page_title") or "")[:60]) for w in operator], breakable=True)
+          _link_check(w), _iso(w.get("checked_at")),
+          _iso(w.get("last_live_at")), _iso(w.get("last_dead_at")),
+          (w.get("page_title") or "")[:40]) for w in operator], breakable=True,
+        whole=(1, 2))
+    if operator:
+        body += _note(
+            "“Checked” is when the site was last probed — the stale ones are re-probed as "
+            "this document is produced. “Last up” and “Last down” are the last time each "
+            "answer was true, so a host can carry both: one that served in August and is "
+            "gone now is a different finding from one that never resolved. n/a means no "
+            "probe has ever recorded that answer, which is not the same as it never "
+            "happening. “Blocked” is the site refusing this machine, which is a site that "
+            "is up.")
     body += (f"<h3>Mainstream platforms ({len(mainstream)})</h3>"
              + _table(["Domain", "Mentions"],
                       [(w.get("domain"), w.get("mentions")) for w in mainstream], breakable=True))
@@ -485,10 +504,12 @@ def _s_websites(case):
     # above already separates them by host, and a second split here would ask a reader to
     # reconcile two partial lists to answer "what did it link to".
     shown = urls[:URL_LIMIT]
+    # "Checked" here for the same reason it is on the hosts table: a verdict with no date on
+    # it reads as current however old it is, and this table used to carry exactly that.
     body += "<h3>Full URLs as posted</h3>" + _table(
-        ["URL", "Mentions", "Link check"],
-        [(u.get("url"), u.get("mentions"), _title(u.get("verdict") or "not checked"))
-         for u in shown], breakable=True, whole=(1, 2))
+        ["URL", "Mentions", "Link check", "Checked"],
+        [(u.get("url"), u.get("mentions"), _link_check(u), _iso(u.get("checked_at")))
+         for u in shown], breakable=True, whole=(1,))
     if len(urls) > len(shown):
         body += _note(f"Showing {len(shown)} of {len(urls)} distinct URLs, "
                       f"{len(urls) - len(shown)} omitted (limit {URL_LIMIT}). "
@@ -617,6 +638,36 @@ SECTIONS = tuple(name for name, _builder in _BUILDERS)
 
 
 
+
+
+def _sweep(websites):
+    """When the liveness checks on this page were taken, in one line.
+
+    **The oldest is the load-bearing half.** A reader looking at a page of verdicts needs to
+    know the worst case, not the best: "most recent today" says nothing if one row on the
+    same table was last probed in July. Never-checked hosts are counted separately, because
+    an unprobed host has not been found to be up -- the same rule as `bans.status` answering
+    `unchecked` rather than `live`.
+    """
+    checked = [w.get("checked_at") for w in websites if w.get("checked_at")]
+    never = len(websites) - len(checked)
+    if not checked:
+        return (f"none of the {len(websites)} hosts here has been probed. No statement is "
+                f"made about whether any of them is up.")
+    stamps = sorted(str(c) for c in checked)
+    span = (f"most recent {_iso(stamps[-1])}" if len(stamps) == 1 or stamps[0] == stamps[-1]
+            else f"most recent {_iso(stamps[-1])}, oldest {_iso(stamps[0])}")
+    tail = (f"; {never} never probed" if never else "")
+    return f"{len(checked)} of {len(websites)} hosts — {span}{tail}"
+
+
+def _link_check(website):
+    """"Live (200)", or "Not checked". The status code joins the verdict rather than taking a
+    column of its own: it qualifies that one word and nothing else, and three date columns had
+    to come from somewhere."""
+    verdict = _title(website.get("verdict") or "not checked")
+    status = website.get("http_status")
+    return f"{verdict} ({status})" if status else verdict
 
 
 def _peers(count):

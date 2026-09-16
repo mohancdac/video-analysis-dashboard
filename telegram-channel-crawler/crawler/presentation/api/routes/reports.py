@@ -8,14 +8,17 @@ differing only in what a recipient can do with them.
 
 import io
 import json
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 
+from crawler.adapters import link_check
 from crawler.adapters.reporting import ReportRenderError
 from crawler.application import channel_case, channel_report_use_case as channel_report, exports
-from crawler.domain.policy import risk as risk_policy
-from crawler.domain.policy.permissions import Action, require
+from crawler.domain.extraction import extractors
+from crawler.domain.policy import link_liveness, risk as risk_policy
+from crawler.domain.policy.permissions import Action, NotAuthorized, require
 from crawler.presentation.api import deps, security
 
 router = APIRouter(tags=["documents"])
@@ -25,12 +28,15 @@ router = APIRouter(tags=["documents"])
 FORMATS = ("json", "html", "pdf", "docx")
 
 
-def build_case(repos, channel_id, *, with_images=True):
+def build_case(repos, channel_id, *, with_images=True, actor=None):
     """Assemble the case file for one channel from the repositories `deps.case_file` yields.
 
     The loading half of what the Investigation page does; the assembly is
     `channel_case.build_case_file`, shared with it. That split is what lets "the report the API
     serves is the report the console serves" be a checkable claim rather than an intention.
+
+    `actor` is what decides whether the websites are re-checked first -- see `refresh_liveness`.
+    Omitted, nothing is probed and the stored verdicts are used as they stand.
     """
     channel = repos["channels"].detail(channel_id)
     if channel is None:
@@ -45,6 +51,8 @@ def build_case(repos, channel_id, *, with_images=True):
     suppressed = repos["investigation"].domain_suppressions()
     statuses = repos["websites"].probe_results(
         [d["value"] for d in websites["domains"]] + [u["value"] for u in websites["urls"]])
+    if actor is not None:
+        statuses = refresh_liveness(repos, websites["domains"], statuses, actor=actor)
 
     images = []
     if with_images:
@@ -58,6 +66,50 @@ def build_case(repos, channel_id, *, with_images=True):
     return channel_case.build_case_file(
         channel, websites, statuses, media_rows, media_counts, messages, suppressed,
         iocs=_iocs(repos, channel_id), network=_network(repos, channel_id), images=images)
+
+
+def refresh_liveness(repos, domains, statuses, *, actor, now=None):
+    """Re-check the operator's hosts whose stored verdict has gone stale. Returns the statuses.
+
+    **A report states whether the sites a channel promotes are up, and that claim is dated.**
+    A verdict from June printed on a document issued in September is the same failure as a
+    channel report that never says whether the channel still exists -- it reads as current
+    because nothing on the page says it is not. So the check is refreshed at the moment the
+    document is built, and `link_liveness` decides which are worth the network round trip.
+
+    **Only for a caller who holds `WEBSITE_PROBE`, and silently skipped otherwise.** A probe
+    leaves this machine and puts its address in the logs of a site the crawl is investigating,
+    which is why the action exists and why services do not hold it: the complaint dispatcher
+    renders reports unattended, and an automatic outbound request per delivery is a different
+    decision from an analyst pressing a button. Skipped, not refused -- the stored verdicts are
+    still printed, each with the date it was taken.
+
+    Never fails the report. A probe is an improvement to one section; a connection error while
+    gathering it must not cost the document.
+    """
+    try:
+        # `require`, caught, rather than a second reading of the rule: it also refuses an
+        # unauthenticated caller and a deactivated account, and a hand-rolled `can(...)` here
+        # would be the copy that forgets one of those. Caught because a caller who may not
+        # probe still gets the report -- this is not the gate on the document.
+        require(actor, Action.WEBSITE_PROBE)
+    except NotAuthorized:
+        return statuses
+
+    targets = link_liveness.due_for_probe(
+        [{"value": d["value"], "mentions": d.get("mentions"),
+          "mainstream": extractors.is_noise_domain((d["value"] or "").lower())}
+         for d in domains],
+        statuses, now=now or datetime.now(timezone.utc))
+    if not targets:
+        return statuses
+
+    try:
+        results = link_check.check_many(targets)
+        repos["websites"].save_probe_results(results)
+    except Exception:  # noqa: BLE001 - a failed refresh is a stale column, never a lost report
+        return statuses
+    return {**statuses, **repos["websites"].probe_results(targets)}
 
 
 def _iocs(repos, channel_id):
@@ -106,7 +158,9 @@ async def channel_report_document(channel_id: int,
     require(principal, Action.REPORT_GENERATE)
 
     with deps.case_file() as repos:
-        case = build_case(repos, channel_id, with_images=format != "json")
+        # The actor goes in so the websites are re-checked before the document is written --
+        # `refresh_liveness` decides whether that is allowed and which hosts are worth it.
+        case = build_case(repos, channel_id, with_images=format != "json", actor=principal)
 
         if format == "json":
             # `default=str` and these exact arguments, because the console's JSON download

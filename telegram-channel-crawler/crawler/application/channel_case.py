@@ -160,8 +160,13 @@ def build_case_file(ch, websites, statuses, media_rows, media_counts, messages, 
              "mainstream_platform": extractors.is_noise_domain(d["value"]),
              "suppressed": d["value"].lower() in suppressed,
              "link_shortener": d["value"].lower() in extractors.LINK_SHORTENERS,
+             # `last_live_at` / `last_dead_at` travel beside the verdict because the verdict
+             # alone cannot say whether a dead site died last week or never existed, and a
+             # live one does not say whether it has ever been down. The report prints all
+             # three; a reader given only the current answer cannot date it.
              **{k: (statuses.get(d["value"]) or {}).get(k)
-                for k in ("verdict", "detail", "http_status", "final_url", "page_title", "checked_at")}}
+                for k in ("verdict", "detail", "http_status", "final_url", "page_title",
+                          "checked_at", "last_live_at", "last_dead_at")}}
             for d in websites["domains"]],
         "urls": [{"url": u["value"], "mentions": u["mentions"],
                   "verdict": (statuses.get(u["value"]) or {}).get("verdict")}

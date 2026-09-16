@@ -2136,7 +2136,8 @@ def test_a_report_that_cannot_be_rendered_is_a_503_carrying_the_reason(monkeypat
         yield {}
 
     monkeypatch.setattr(deps, "case_file", fake_case_file)
-    monkeypatch.setattr(reports_route, "build_case", lambda repos, cid, with_images=True: {})
+    monkeypatch.setattr(reports_route, "build_case",
+                        lambda repos, cid, with_images=True, actor=None: {})
     try:
         r = TestClient(api.app).get("/api/channels/7/report?format=pdf")
     finally:

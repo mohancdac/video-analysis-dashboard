@@ -20,6 +20,7 @@ from psycopg2.extras import DictCursor
 
 from crawler.adapters.persistence.postgres import schema
 from crawler.adapters.persistence.postgres.observation_repository import ObservationRepository
+from crawler.domain.policy import link_liveness as liveness
 from crawler.domain.policy import selectors
 from crawler.domain.policy import risk as risk_policy
 
@@ -194,17 +195,31 @@ class WebsiteLookupRepository:
                 cur.execute(
                     """
                     INSERT INTO url_status (target, probed_url, verdict, detail, http_status,
-                                            final_url, page_title, elapsed_ms, checked_at)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                                            final_url, page_title, elapsed_ms, checked_at,
+                                            last_live_at, last_dead_at)
+                    VALUES (%(target)s, %(probed)s, %(verdict)s, %(detail)s, %(status)s,
+                            %(final)s, %(title)s, %(elapsed)s, NOW(),
+                            CASE WHEN %(responding)s THEN NOW() END,
+                            CASE WHEN %(verdict)s = 'dead' THEN NOW() END)
                     ON CONFLICT (target) DO UPDATE SET
                         probed_url = EXCLUDED.probed_url, verdict = EXCLUDED.verdict,
                         detail = EXCLUDED.detail, http_status = EXCLUDED.http_status,
                         final_url = EXCLUDED.final_url, page_title = EXCLUDED.page_title,
-                        elapsed_ms = EXCLUDED.elapsed_ms, checked_at = NOW()
+                        elapsed_ms = EXCLUDED.elapsed_ms, checked_at = NOW(),
+                        -- COALESCE and never an overwrite: these are the last time each
+                        -- answer was TRUE, so a live probe must not clear the date the site
+                        -- was last down. `unknown` writes neither -- a probe that reached no
+                        -- verdict is not evidence that the site was up or that it was gone.
+                        last_live_at = COALESCE(EXCLUDED.last_live_at,
+                                                url_status.last_live_at),
+                        last_dead_at = COALESCE(EXCLUDED.last_dead_at,
+                                                url_status.last_dead_at)
                     """,
-                    (r["target"], r.get("probed_url"), r["verdict"], r.get("detail"),
-                     r.get("http_status"), r.get("final_url"), r.get("page_title"),
-                     r.get("elapsed_ms")),
+                    {"target": r["target"], "probed": r.get("probed_url"),
+                     "verdict": r["verdict"], "detail": r.get("detail"),
+                     "status": r.get("http_status"), "final": r.get("final_url"),
+                     "title": r.get("page_title"), "elapsed": r.get("elapsed_ms"),
+                     "responding": r["verdict"] in liveness.RESPONDING},
                 )
 
     def load_url_status(self, targets=None):

@@ -447,3 +447,83 @@ def test_a_channel_that_posted_no_urls_says_so_rather_than_dropping_the_block():
     to someone working through a stack of these."""
     html = _html({**CASE, "urls": []})
     assert "Full URLs as posted" in html
+
+
+# ------------------------------------------------------------------ website liveness, dated
+WEBSITE = {"domain": "yesspin1.com", "mentions": 9, "also_in_channels": 2,
+           "verdict": "dead", "http_status": 404,
+           "checked_at": "2026-09-16T09:15:00", "last_live_at": "2026-08-02T11:00:00",
+           "last_dead_at": "2026-09-16T09:15:00"}
+
+
+def test_a_website_verdict_carries_the_date_it_was_taken():
+    """A verdict from June printed on a report issued in September reads as current because
+    nothing on the page says it is not -- the failure "Still up?" fixed for the channel."""
+    html = _html({**CASE, "websites": [WEBSITE]})
+    assert "2026-09-16 09:15 UTC" in html
+    assert "Checked" in html
+
+
+def test_a_site_that_has_been_both_up_and_down_says_when_it_was_each():
+    """One host can carry both dates, and that is the finding: a site serving in August and
+    gone now is a different claim from one that never resolved."""
+    html = _html({**CASE, "websites": [WEBSITE]})
+    assert "2026-08-02 11:00 UTC" in html, "last up"
+    assert "Last up" in html and "Last down" in html
+
+
+def test_a_never_probed_site_says_so_rather_than_reading_as_alive():
+    html = _html({**CASE, "websites": [{"domain": "unknown.com", "mentions": 1}]})
+    assert "not checked" in html
+    assert "n/a" in html, "an unrecorded date is n/a, never blank"
+
+
+def test_the_status_code_rides_with_the_verdict():
+    """It qualifies that one word and nothing else; three date columns had to come from
+    somewhere."""
+    html = _html({**CASE, "websites": [WEBSITE]})
+    assert "dead (404)" in html
+
+
+def test_a_site_with_no_status_code_does_not_print_empty_brackets():
+    html = _html({**CASE, "websites": [
+        {"domain": "gone.com", "mentions": 1, "verdict": "dead"}]})
+    assert "dead (" not in html
+    assert "dead" in html
+
+
+def test_the_section_states_when_its_checks_were_taken():
+    """A page of verdicts needs the sweep's own date, and the OLDEST is the load-bearing
+    half: "most recent today" says nothing if a row beside it was last probed in July."""
+    html = _html({**CASE, "websites": [
+        WEBSITE,
+        {"domain": "old.com", "mentions": 1, "verdict": "live",
+         "checked_at": "2026-07-04T08:00:00"}]})
+    assert "Liveness checked" in html
+    assert "oldest 2026-07-04 08:00 UTC" in html
+    assert "most recent 2026-09-16 09:15 UTC" in html
+
+
+def test_hosts_nobody_probed_are_counted_separately_in_the_sweep():
+    """An unprobed host has not been found to be up -- the rule `bans.status` keeps by
+    answering `unchecked` rather than `live`."""
+    html = _html({**CASE, "websites": [WEBSITE, {"domain": "never.com", "mentions": 1}]})
+    assert "1 of 2 hosts" in html
+    assert "1 never probed" in html
+
+
+def test_a_page_where_nothing_was_probed_says_exactly_that():
+    html = _html({**CASE, "websites": [{"domain": "a.com", "mentions": 1}]})
+    assert "No statement is made about whether any of them is up." in html
+
+
+def test_a_url_verdict_carries_its_date_too():
+    """This table used to print a verdict with no date at all, which is the failure the
+    whole liveness change exists to fix."""
+    html = _html({**CASE, "urls": [
+        {"url": "https://yesspin1.com/r/?aff=9134", "mentions": 6, "verdict": "live",
+         "http_status": 200, "checked_at": "2026-09-16T09:15:00"}]})
+    urls = html[html.index("Full URLs as posted"):]
+    assert "Checked" in urls
+    assert "2026-09-16 09:15 UTC" in urls
+    assert "live (200)" in urls

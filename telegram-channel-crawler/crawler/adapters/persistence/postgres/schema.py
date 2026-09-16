@@ -32,7 +32,14 @@ CREATE TABLE IF NOT EXISTS url_status (
     final_url   TEXT,                      -- after redirects; a parked/seized page shows up here
     page_title  TEXT,
     elapsed_ms  INT,
-    checked_at  TIMESTAMP NOT NULL DEFAULT NOW()
+    checked_at  TIMESTAMP NOT NULL DEFAULT NOW(),
+    -- When it last answered, and when it last did not. `checked_at` is overwritten by every
+    -- probe, so without these a site that was serving yesterday and is gone today says only
+    -- "dead, checked today" -- and a report cannot tell that apart from one that never
+    -- existed. Only a probe that reached a verdict writes them: `unknown` moves neither,
+    -- because not knowing is not evidence either way.
+    last_live_at TIMESTAMP,
+    last_dead_at TIMESTAMP
 );
 """
 
@@ -567,6 +574,11 @@ CREATE TABLE IF NOT EXISTS resolved_non_channels (
 # does NOT add columns to an already-existing table, so every new column on an existing
 # table must be listed here too — init_db applies these after SCHEMA for every run.
 MIGRATIONS = """
+-- The liveness history behind the channel report's "Last up" / "Last down" columns. Existing
+-- rows keep NULL: when a site last worked cannot be reconstructed after the fact, the same
+-- reason `status_checked_by` was left NULL on the 406 rows that predate it.
+ALTER TABLE url_status ADD COLUMN IF NOT EXISTS last_live_at TIMESTAMP;
+ALTER TABLE url_status ADD COLUMN IF NOT EXISTS last_dead_at TIMESTAMP;
 -- The dedup checks in `create_resolve_task_if_new` filter on lower(...), and a plain index on
 -- the column cannot serve that -- Postgres needs the expression indexed. Without these, every
 -- check was a sequential scan, and `schedule_new_targets` calls it once per candidate.

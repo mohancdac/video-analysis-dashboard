@@ -222,7 +222,11 @@ async def report(complaint_number: int, channel_id: int,
             body = complaint_intake.complaint_report(
                 principal, deps.RUN, complaint_number=complaint_number,
                 channel_id=channel_id, complaints=complaints,
-                build_case=lambda: build_case(repos, channel_id),
+                # The actor rides along so an analyst opening this gets the websites
+                # re-checked first, exactly as the console's own report does. Their tool
+                # holds a service token and `refresh_liveness` refuses it, so a polled
+                # report never makes this machine call out on its own.
+                build_case=lambda: build_case(repos, channel_id, actor=principal),
                 renderer=renderer if format != "html" else None, audit=audit)
         except NotNamed as exc:
             raise HTTPException(status_code=404, detail=str(exc))

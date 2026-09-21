@@ -319,7 +319,15 @@ def test_a_result_carrying_only_the_required_keys_is_stored():
     writer reads them with `.get`. A KeyError here would lose the whole batch, including the
     hosts that did answer."""
     import inspect
+    import re
     from crawler.adapters.persistence.postgres.website_lookup_repository import WebsiteLookupRepository
     source = inspect.getsource(WebsiteLookupRepository.save_probe_results)
-    assert 'r["target"]' in source and 'r["verdict"]' in source
-    assert source.count("r.get(") == 6
+
+    # `target` and `verdict` are the two keys `link_check.check` always returns, so they may
+    # be subscripted. Everything else must go through `.get`. Stated as a rule rather than as
+    # a count of `.get(` calls: the count was 6, and adding a column made it 8 and failed a
+    # test that had nothing to say about the column.
+    subscripted = set(re.findall(r'r\["(\w+)"\]', source))
+    assert subscripted == {"target", "verdict"}, (
+        f"only the always-present keys may be subscripted; found {sorted(subscripted)}")
+    assert 'r.get("ip_addresses")' in source and 'r.get("cert_sha256")' in source

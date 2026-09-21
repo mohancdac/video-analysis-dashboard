@@ -126,7 +126,7 @@ def test_the_document_says_who_ran_the_search_and_when():
     corpus, so it is meaningless without a time and an owner."""
     text, _doc = _docx_text()
     assert "asha" in text
-    assert "UTC" in text
+    assert "IST" in text
     assert "default" in text
 
 

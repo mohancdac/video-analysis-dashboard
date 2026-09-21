@@ -13,7 +13,9 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 
-from crawler.adapters import link_check
+import config
+
+from crawler.adapters import branding, link_check
 from crawler.adapters.reporting import ReportRenderError
 from crawler.application import channel_case, channel_report_use_case as channel_report, exports
 from crawler.domain.extraction import extractors
@@ -22,6 +24,23 @@ from crawler.domain.policy.permissions import Action, NotAuthorized, require
 from crawler.presentation.api import deps, security
 
 router = APIRouter(tags=["documents"])
+
+
+def letterhead():
+    """The two logos every report carries, as data URIs, or `{}`.
+
+    The composition root for `adapters/branding`: `channel_report` owns the format but may not
+    open a file, so the images arrive in `meta`. Every path that produces a document goes
+    through here -- the console's own report, a complaint's, and the dispatcher's.
+
+    **A missing asset does not fail the report.** It is a letterhead, not evidence, and losing
+    the document over it would be the wrong trade; the running header says the images are
+    unavailable, which puts the problem on the page where somebody sees it.
+    """
+    try:
+        return branding.logos()
+    except branding.BrandingUnavailable:
+        return {}
 
 #: What `format=` accepts. `json` and `html` are the case file itself; `pdf` and `docx` are
 #: renderers over one HTML string, so the three documents cannot describe different facts.
@@ -51,8 +70,10 @@ def build_case(repos, channel_id, *, with_images=True, actor=None):
     suppressed = repos["investigation"].domain_suppressions()
     statuses = repos["websites"].probe_results(
         [d["value"] for d in websites["domains"]] + [u["value"] for u in websites["urls"]])
-    if actor is not None:
-        statuses = refresh_liveness(repos, websites["domains"], statuses, actor=actor)
+    # Unconditional, including for a caller with no actor at all: the complaint dispatcher
+    # builds cases that way, and it is the path that actually sends documents out. Leaving it
+    # out meant the reports that left the building were the only ones never refreshed.
+    statuses = refresh_liveness(repos, websites["domains"], statuses, actor=actor)
 
     images = []
     if with_images:
@@ -69,38 +90,45 @@ def build_case(repos, channel_id, *, with_images=True, actor=None):
 
 
 def refresh_liveness(repos, domains, statuses, *, actor, now=None):
-    """Re-check the operator's hosts whose stored verdict has gone stale. Returns the statuses.
+    """Re-check the operator's hosts before the document is built. Returns the statuses.
 
     **A report states whether the sites a channel promotes are up, and that claim is dated.**
     A verdict from June printed on a document issued in September is the same failure as a
     channel report that never says whether the channel still exists -- it reads as current
-    because nothing on the page says it is not. So the check is refreshed at the moment the
-    document is built, and `link_liveness` decides which are worth the network round trip.
+    because nothing on the page says it is not.
 
-    **Only for a caller who holds `WEBSITE_PROBE`, and silently skipped otherwise.** A probe
-    leaves this machine and puts its address in the logs of a site the crawl is investigating,
-    which is why the action exists and why services do not hold it: the complaint dispatcher
-    renders reports unattended, and an automatic outbound request per delivery is a different
-    decision from an analyst pressing a button. Skipped, not refused -- the stored verdicts are
-    still printed, each with the date it was taken.
+    **With `PROBE_BEFORE_REPORT` on, every report refreshes, whoever asked for it.** That is
+    the owner's decision of 2026-09-21 and it is about exposure, not convenience: the probe
+    leaves this machine and puts its address in the logs of a site under investigation, and
+    the complaint dispatcher issues reports unattended. `WEBSITE_PROBE` still gates the
+    *button* an analyst presses; it no longer decides whether a document carries current
+    facts, because a stale document is the failure this exists to prevent.
+
+    With the switch off, the previous rule stands: only a caller holding `WEBSITE_PROBE`
+    refreshes, and anyone else gets the stored verdicts, each printed with its own date.
+
+    `link_liveness` decides which hosts are worth the round trip -- most-mentioned first,
+    mainstream platforms never, and nothing that was already checked inside
+    `REPORT_MAX_AGE_HOURS`.
 
     Never fails the report. A probe is an improvement to one section; a connection error while
     gathering it must not cost the document.
     """
-    try:
-        # `require`, caught, rather than a second reading of the rule: it also refuses an
-        # unauthenticated caller and a deactivated account, and a hand-rolled `can(...)` here
-        # would be the copy that forgets one of those. Caught because a caller who may not
-        # probe still gets the report -- this is not the gate on the document.
-        require(actor, Action.WEBSITE_PROBE)
-    except NotAuthorized:
-        return statuses
+    if not config.PROBE_BEFORE_REPORT:
+        try:
+            # `require`, caught, rather than a second reading of the rule: it also refuses an
+            # unauthenticated caller and a deactivated account, and a hand-rolled `can(...)`
+            # here would be the copy that forgets one of those.
+            require(actor, Action.WEBSITE_PROBE)
+        except NotAuthorized:
+            return statuses
 
     targets = link_liveness.due_for_probe(
         [{"value": d["value"], "mentions": d.get("mentions"),
           "mainstream": extractors.is_noise_domain((d["value"] or "").lower())}
          for d in domains],
-        statuses, now=now or datetime.now(timezone.utc))
+        statuses, now=now or datetime.now(timezone.utc),
+        max_age_hours=link_liveness.REPORT_MAX_AGE_HOURS)
     if not targets:
         return statuses
 
@@ -176,7 +204,8 @@ async def channel_report_document(channel_id: int,
         try:
             with deps.audit() as audit:
                 body = channel_report.generate_channel_report(
-                    principal, deps.RUN, case, renderer=renderer, audit=audit)
+                    principal, deps.RUN, case, renderer=renderer, audit=audit,
+                    logos=letterhead())
         except ReportRenderError as exc:
             # 503, and the renderer's own words. The message names the remedy -- "install
             # Chrome, or set REPORT_CHROME" -- and says which exports still work; letting it

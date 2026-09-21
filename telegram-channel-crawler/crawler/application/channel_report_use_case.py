@@ -34,6 +34,9 @@ _fields = layout.fields
 _empty = layout.empty
 _note = layout.note
 _iso = layout.iso
+_link = layout.link
+_stamp = layout.stamp
+_day = layout.day
 _esc = layout.esc
 _SHELL = layout.SHELL
 
@@ -66,7 +69,41 @@ _SHELL = layout.SHELL
 #: analyst and the run came off at the owner's instruction: the analyst is on the
 #: `REPORT_GENERATE` audit row, which is the attributable copy, and `run` has printed the
 #: single word `default` since the per-run schemas were merged.
+#:
+#: 3.0 — a second document, not a revision of this one. Cover page, table of contents, the
+#: C-DAC/MeitY letterhead on every page, and the four sections an assessment is written into:
+#: executive summary, brief description, observations, screenshots. It carries none of the
+#: twelve evidence sections -- `EVIDENCE` is where those live, and the two reports divide the
+#: work rather than one of them superseding the other.
+#:
+#: 3.0 also prints every timestamp in IST. `report_layout.REPORT_TZ` carries the reasoning.
+#: Stored data is untouched -- the database is UTC and stays UTC.
+#:
+#: 3.0 gained the address each promoted host resolves to and the SHA-256 of the certificate it
+#: served, both collected by the same probe that dates the liveness verdict.
 FORMAT_VERSION = "2.3"
+
+#: The two documents this module can produce, and the version each carries.
+#:
+#: **Both paths are live.** `DELIVERABLE` is the report modelled on what C-DAC issues today;
+#: `EVIDENCE` is byte-for-byte what this module produced before 2026-09-18. Keeping the old
+#: one is not sentiment: this format is going to a recipient who has not agreed to it yet, and
+#: "we can go back" has to be one line rather than a revert through a week of other work.
+EVIDENCE = "evidence"
+DELIVERABLE = "deliverable"
+FORMAT_VERSIONS = {EVIDENCE: FORMAT_VERSION, DELIVERABLE: "3.0"}
+
+#: **The flip.** Change this to `EVIDENCE` and every report reverts, including the complaint
+#: dispatcher's. Nothing else needs touching; `tests/test_channel_report.py` exercises both.
+#: A caller may override per document with `meta["layout"]`.
+LAYOUT = DELIVERABLE
+
+
+def format_version(layout=None):
+    """The version string for a layout. Unknown layouts fall back to the active one rather
+    than raising: a report with a slightly wrong version number still reaches the recipient."""
+    return FORMAT_VERSIONS.get(layout or LAYOUT, FORMAT_VERSIONS[LAYOUT])
+
 
 #: How many sample messages the report carries. The full set goes in the CSV/JSON exports —
 #: this is a document meant to be read, and a 900-page PDF is not read.
@@ -86,7 +123,8 @@ IMAGE_LIMIT = 200
 URL_LIMIT = 300
 
 
-def generate_channel_report(actor, run, case, *, renderer, generated_by=None, audit=None):
+def generate_channel_report(actor, run, case, *, renderer, generated_by=None, audit=None,
+                            logos=None):
     """The report as bytes, in whatever container `renderer` produces.
 
     **The format is the renderer's business and the content is this module's.** A PDF and a
@@ -97,6 +135,10 @@ def generate_channel_report(actor, run, case, *, renderer, generated_by=None, au
     `require` runs first, before the case is read or a single tag is written: an analyst
     without the capability must be told "not permitted", not handed a partly-built document
     or an error that implies the report would otherwise have worked.
+
+    `logos` is the letterhead, as `{"cdac": data-uri, "meity": data-uri}` -- from
+    `adapters/branding.logos()`, because this module may not open a file. Omitted, the
+    document says the letterhead is missing rather than quietly rendering without it.
     """
     require(actor, Action.REPORT_GENERATE)
 
@@ -105,7 +147,9 @@ def generate_channel_report(actor, run, case, *, renderer, generated_by=None, au
         "run": run,
         "generated_by": generated_by or getattr(actor, "username", None) or "unknown",
         "generated_at": datetime.now(timezone.utc),
-        "format_version": FORMAT_VERSION,
+        "layout": LAYOUT,
+        "format_version": format_version(LAYOUT),
+        "logos": logos or {},
     }
     document = build_report_html(case, meta)
     rendered = renderer.render(document)
@@ -124,7 +168,8 @@ def generate_channel_report(actor, run, case, *, renderer, generated_by=None, au
             detail={
                 "username": channel.get("username"),
                 "format": getattr(renderer, "FORMAT", "pdf"),
-                "format_version": FORMAT_VERSION,
+                "format_version": meta["format_version"],
+                "layout": LAYOUT,
                 "bytes": len(rendered or b""),
                 "messages": len(case.get("messages") or []),
                 "images": len(case.get("images") or []),
@@ -143,6 +188,13 @@ def report_filename(case, *, when=None, extension="pdf"):
     stamp = (when or datetime.now(timezone.utc)).strftime("%Y%m%d")
     safe = "".join(c if (c.isalnum() or c in "-_") else "_" for c in str(who))
     return f"channel_report_{safe}_{stamp}.{str(extension).lstrip('.') or 'pdf'}"
+
+
+def deliverable_filename(case, meta, *, extension="docx"):
+    """The document id as the filename, which is how the reference report is named:
+    `Telegram-216-2026-10092026-MahadevOnline-11Sep2026.docx`."""
+    identifier = (meta or {}).get("document_id") or document_id(case, meta)
+    return f"{identifier}.{str(extension).lstrip('.') or 'docx'}"
 
 
 # --------------------------------------------------------------------------- the document
@@ -169,31 +221,117 @@ def build_report_html(case, meta):
     verdict = case.get("verdict") or {}
     meta = dict(meta or {})
     meta.setdefault("document_id", document_id(case, meta))
+    layout = meta.get("layout") or LAYOUT
+    meta.setdefault("format_version", format_version(layout))
 
-    blocks = [_masthead(channel, verdict, meta)]
-    for index, (name, builder) in enumerate(_BUILDERS, start=1):
-        body, records = builder(case)
-        blocks.append(_section(index, name, body, records))
-    blocks.append(_provenance(meta))
+    if layout == DELIVERABLE:
+        # No trailing provenance block: the reference report has none, and nothing is lost by
+        # dropping it. The document id is in the running footer of every page and the
+        # generation date is a row of "Web Application Details", so the two facts it carried
+        # are both still on the document -- in the places the reference puts them.
+        blocks = _deliverable_blocks(case, channel, verdict, meta)
+    else:
+        blocks = [_masthead(channel, verdict, meta)]
+        for index, (name, builder) in enumerate(_BUILDERS, start=1):
+            body, records = builder(case)
+            blocks.append(_section(index, name, body, records))
+        blocks.append(_provenance(meta))
 
     return _SHELL.format(title=_esc(_display_name(channel)), body="\n".join(blocks))
 
 
-def document_id(case, meta):
-    """A stable identifier for this extract, printed in the footer.
+def _deliverable_blocks(case, channel, verdict, meta):
+    """The 3.0 document: letterhead, cover, contents, four numbered sections. Nothing else.
 
-    Derived from the channel, the run and the generation time, so two reports on the same
-    channel are distinguishable and one can be referred to without ambiguity.
+    **No annexures, and no masthead.** The two documents divide the work. The evidence layout
+    carries everything the crawl collected; this one is the shape every report from this office
+    is in, and appending twelve evidence sections behind its four would make it a different
+    document from the one it is modelled on -- which is the whole reason it exists. Set
+    `LAYOUT = EVIDENCE` for the collected detail.
+    """
+    blocks = [_DELIVERABLE_CSS,
+              _running_header(meta), _running_footer(meta),
+              _cover(channel, meta), _contents()]
+    for index, (name, builder) in enumerate(_DELIVERABLE_BUILDERS, start=1):
+        body, records = builder(case, meta)
+        blocks.append(_section(index, name, body, records, label=f"{index}."))
+    return blocks
+
+
+def document_id(case, meta):
+    """The identifier printed on the document, in the layout's own scheme.
+
+    The deliverable follows the reference report exactly:
+    `Telegram-216-2026-10092026-MahadevOnline-11Sep2026` --
+    platform, complaint number, year, date the complaint was received (ddmmyyyy), channel,
+    date of report generation (ddMonyyyy). A recipient files ours beside theirs, and an
+    identifier in a different shape is one that does not sort with the rest of the folder.
+
+    A channel the crawl found for itself has no complaint, so the number and the date of
+    receipt are both left out: `Telegram-2026-mahadevbook888-21Sep2026`.
+
+    The evidence layout keeps `TCR-<channel>-<date>-<digest>`. It is an internal record, its
+    identifier is already quoted in audit rows, and changing it would break the one thing an
+    identifier is for.
     """
     channel = (case or {}).get("channel") or {}
-    when = (meta or {}).get("generated_at") or datetime.now(timezone.utc)
+    meta = meta or {}
+    when = meta.get("generated_at") or datetime.now(timezone.utc)
     if isinstance(when, str):
         stamp = when[:19]
     else:
         stamp = when.strftime("%Y%m%dT%H%M%S")
-    seed = f"{channel.get('channel_id')}|{(meta or {}).get('run')}|{stamp}"
-    digest = hashlib.sha256(seed.encode("utf-8")).hexdigest()[:6].upper()
-    return f"TCR-{channel.get('channel_id') or 'UNKNOWN'}-{stamp[:8]}-{digest}"
+
+    if (meta.get("layout") or LAYOUT) != DELIVERABLE:
+        seed = f"{channel.get('channel_id')}|{meta.get('run')}|{stamp}"
+        digest = hashlib.sha256(seed.encode("utf-8")).hexdigest()[:6].upper()
+        return f"TCR-{channel.get('channel_id') or 'UNKNOWN'}-{stamp[:8]}-{digest}"
+
+    # **Both complaint segments come out together when there is no complaint.** A report on a
+    # channel the crawl found for itself was not filed under one: it has no number and no date
+    # of receipt. Neither is substituted -- the channel id in the number's place reads as a
+    # complaint reference that does not exist, and the generation date in the date's place
+    # states a receipt that never happened.
+    #
+    #   filed      Telegram-216-2026-10092026-MahadevOnline-11Sep2026
+    #   crawled    Telegram-2026-mahadevbook888-21Sep2026
+    received = layout.as_ist(meta.get("complaint_date"))
+    generated = layout.as_ist(when)
+    segments = ["Telegram"]
+    if meta.get("complaint_number"):
+        segments.append(str(meta["complaint_number"]))
+    segments.append(f"{(received or generated).year}")
+    if received:
+        segments.append(received.strftime("%d%m%Y"))
+    segments.append(_id_name(channel))
+    if generated:
+        segments.append(f"{generated.day}{generated:%b}{generated.year}")
+    return "-".join(segments)
+
+
+def _id_name(channel):
+    """The channel as an identifier segment: ASCII letters and digits, nothing else.
+
+    A handle carries underscores and a title carries spaces, emoji and mathematical-bold
+    letters; none of them belong in something used as a filename.
+
+    **Normalised first.** `str.isalnum()` is True for `𝐌` and every other mathematical-bold
+    letter, which is how operators title themselves here -- so filtering on it alone left
+    `𝐌𝐀𝐇𝐀𝐃𝐄𝐕BOOK` in the identifier and in the filename built from it.
+
+    `NFKC` rather than `extractors.fold_text`: the fold lowercases, and this segment is a name
+    a reader recognises -- the reference writes `MahadevOnline`, not `mahadevonline`. NFKC maps
+    `𝐌` to `M` and leaves the case alone.
+
+    A title with no ASCII at all -- a wholly Cyrillic one, and there are plenty -- falls back
+    to the channel id rather than a shared word, which would make two such reports collide.
+    """
+    import unicodedata
+
+    raw = channel.get("username") or channel.get("title") or ""
+    normalised = unicodedata.normalize("NFKC", str(raw))
+    cleaned = "".join(c for c in normalised if c.isascii() and c.isalnum())
+    return cleaned or str(channel.get("channel_id") or "UNKNOWN")
 
 
 def _ban_field(channel):
@@ -263,8 +401,8 @@ def _masthead(channel, verdict, meta):
     return f"""
 <header>
   <h1>{_esc(_display_name(channel))}</h1>
-  <p class="sub">{('@' + _esc(handle)) if handle else ''}
-     {'·' if handle else ''} {_esc(channel.get('channel_id'))}</p>
+  <p class="sub">{('@' + _esc(handle) + ' · ') if handle else ''}{_esc(
+        channel.get('channel_id'))}</p>
   <p class="verdict"><b class="{band['cls']}">{_esc(verdict.get('classification')
         or 'Unassessed')}</b> · risk {_fmt(risk)}/100</p>
   {restricted}
@@ -299,6 +437,441 @@ def _provenance(meta):
 <footer>
   <p>{ident} · generated {when} · format v{version}{reason}</p>
 </footer>"""
+
+
+# ----------------------------------------------------------------- the deliverable, 3.0
+#: The standing front matter. Constants because they are the same on every report and an
+#: analyst editing the wording should not have to find it inside a format string.
+PURPOSE = ("The purpose of this report is to provide the technical assessment of the targeted "
+           "Telegram channel, to determine whether it is an online money game or otherwise, "
+           "and to categorise the channel accordingly.")
+PREPARED_FOR = ("PMU (Legal) Team, Online Gaming Authority of India (OGAI), "
+                "Cyber Law Division, MeitY")
+PREPARED_BY = "Centre for Development of Advanced Computing (C-DAC), Hyderabad"
+
+#: How many promoted items the executive summary lists before pointing at the annexures.
+#: It is a summary; a channel referencing three hundred others belongs in annexure J.
+SUMMARY_ROWS = 25
+
+#: What marks a URL as a messaging contact rather than a site. `wa.link` is a shortener the
+#: operators in this corpus use as often as the official host.
+_WHATSAPP_MARKS = ("wa.me", "wa.link", "whatsapp.com", "chat.whatsapp")
+
+#: Layout for the parts the evidence report never had. Kept here rather than in
+#: `report_layout.SHELL` because the search report shares that shell and has no cover, no
+#: contents page and no letterhead -- rules it never uses would be rules somebody later has to
+#: work out the purpose of.
+#:
+#: **The running header and footer are `position: fixed`.** That is what makes a print engine
+#: repeat them on every page. Word does not read CSS at all -- `adapters/docx_report.py` lifts
+#: these two blocks into a real `section.header` and `section.footer`.
+_DELIVERABLE_CSS = """
+<style>
+  @page { size: A4; margin: 30mm 16mm 22mm; }
+
+  .running-header, .running-footer { position: fixed; left: 0; right: 0;
+      display: flex; align-items: center; justify-content: space-between; color: #444; }
+  .running-header { top: -22mm; border-bottom: 1px solid #1a1a1a; padding-bottom: 4px; }
+  .running-footer { bottom: -14mm; border-top: 1px solid #e6e6e6; padding-top: 4px;
+      font-size: 8.5px; color: #888; }
+  .running-header p, .running-footer p { margin: 0; }
+  .running-header img { height: 13mm; width: auto; }
+  .running-header .mark { font-size: 11px; font-weight: 600; letter-spacing: .14em;
+      text-transform: uppercase; color: #7a1c16; }
+
+  .cover { break-after: page; padding-top: 42mm; text-align: center; }
+  .cover .doc-title { font-size: 26px; font-weight: 700; letter-spacing: .04em; margin: 0; }
+  .cover .for { margin: 14px 0; color: #666; font-size: 13px; }
+  .cover .subject { font-size: 19px; font-weight: 600; margin: 0; }
+  .cover .rid { margin-top: 34px; font-size: 10px; color: #666; }
+
+  .toc { break-after: page; }
+  .toc h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+  .toc .toc-entry { margin: 5px 0; }
+  /* A cell holding one entry per line -- the endpoint and certificate lists -- keeps its
+     newlines. Without this they collapse to spaces here while the Word renderer, which reads
+     an explicit newline as a line break, shows them one per line: the same report, two
+     shapes. */
+  table.wide td { white-space: pre-line; }
+</style>"""
+
+
+def _running_header(meta):
+    """The letterhead, repeated on every page: MeitY left, `Confidential` centre, C-DAC right.
+
+    **Says so when a logo is missing**, rather than rendering a narrower header that looks
+    deliberate. `meta["logos"]` is filled by the composition root -- this module may not open
+    a file -- so the failure mode worth guarding is a caller that forgot, and a report that
+    silently loses its letterhead is one nobody notices until it has been sent.
+    """
+    logos = meta.get("logos") or {}
+    left = logos.get("meity")
+    right = logos.get("cdac")
+    missing = "" if (left and right) else _note("Letterhead images unavailable.")
+    # `<p>`, not `<span>`: the Word reader only collects text inside a block element, so a
+    # bare span here would render in the PDF and silently vanish from the DOCX header.
+    return f"""
+<div class="running-header">
+  {f'<img src="{_esc(left)}" alt="MeitY">' if left else ''}
+  <p class="mark">Confidential</p>
+  {f'<img src="{_esc(right)}" alt="C-DAC">' if right else ''}
+</div>{missing}"""
+
+
+def _running_footer(meta):
+    """Repeated on every page. The report id and nothing else.
+
+    No page number: Chrome's `--print-to-pdf` has no header/footer template and CSS page
+    counters live in `@page` margin boxes it does not implement, so a counter here would
+    render as literal text. The Word renderer inserts a real `PAGE` field, which is the
+    container this document is actually worked in.
+    """
+    return (f'<div class="running-footer">'
+            f'<p class="rid">ReportId:{_esc(meta.get("document_id"))}</p>'
+            f'</div>')
+
+
+def _cover(channel, meta):
+    """Page one. Title, subject, report id — nothing a reader has to act on."""
+    return f"""
+<div class="cover">
+  <p class="doc-title">TECHNICAL ASSESSMENT REPORT</p>
+  <p class="for">for the</p>
+  <p class="subject">{_esc(_display_name(channel))} : Telegram Channel</p>
+  <p class="rid">ReportId:{_esc(meta.get("document_id"))}</p>
+</div>"""
+
+
+def _contents():
+    """Page two. Names only, no page numbers — see `_running_footer` for why the PDF cannot
+    have them. `adapters/docx_report.py` replaces this whole block with a real Word TOC field,
+    which Word fills in with page numbers when the document is opened."""
+    rows = [f'<p class="toc-entry">{index}. {_esc(name)}</p>'
+            for index, (name, _b) in enumerate(_DELIVERABLE_BUILDERS, start=1)]
+    return f'<nav class="toc"><h2>Table of contents</h2>{"".join(rows)}</nav>'
+
+
+# --------------------------------------------------------------- the written sections
+# Stage 1 puts the headings in and leaves the writing to the analyst. The tables arrive in
+# stage 2 and the screenshots in stage 4; an empty section that says what belongs in it is a
+# document somebody can work in, which is the whole point of the re-cut.
+def _d_executive(case, meta):
+    """§1, laid out and labelled as the reference report lays it out.
+
+    Bold labels over indented values for the front matter, then the three tables it draws,
+    its Major Observations row, and its Web Application Details. **The column names are its
+    own** -- `Promote`, `Whatsapp Number`, `Links Promoted`, `Time Stamp` -- because a
+    recipient reads these beside reports from the same office and a renamed column reads as a
+    different field.
+
+    **A row with nothing in it is left out**, as the reference leaves them out. What is not
+    left out is a row we hold nothing for *yet*: "Network Endpoint Details" says it is not
+    collected, because the field exists in this format and a silent absence reads as "none
+    found" rather than "not looked for".
+
+    **The status columns say what we checked and when, not "Active & Available".**
+    `bans.status` returns `unchecked` rather than `live` when nothing has looked, and
+    `link_liveness` separates `blocked` -- a site refusing *us* -- from `dead`. Printing a
+    stronger word than the evidence supports is the failure both of those modules exist to
+    prevent, and this is the page a recipient reads.
+    """
+    channel = case.get("channel") or {}
+    issued = (meta.get("issued_for") or "").strip()
+
+    body = _label("Purpose of the Report:") + _value(PURPOSE)
+    body += _label("Prepared For:") + _value(PREPARED_FOR)
+    body += _label("Prepared By:") + _value(PREPARED_BY)
+    if issued:
+        body += _label("Complaint:") + _value(issued)
+
+    body += _label("Channels Details:")
+    body += _table(
+        ["S.No", "Telegram Channel", "Telegram Link", "Status", "Time Stamp"],
+        [("1", _display_name(channel), _channel_link(channel),
+          _channel_status(channel), _stamp(bans.status(channel).checked_at))],
+        wide=True, whole=(0,))
+
+    promoted = _promoted_rows(case)[:SUMMARY_ROWS]
+    body += _table(
+        ["S.No", "Promote", "Link", "Status", "Time Stamp"],
+        [(str(index), row["name"], row["link"], row["status"], row["checked"])
+         for index, row in enumerate(promoted, start=1)],
+        wide=True, breakable=True, whole=(0,))
+
+    contacts = _contact_rows(case)
+    body += _table(
+        ["S.No", "Whatsapp Number", "Links Promoted", "Status", "Time Stamp"],
+        [(str(index), row["number"], "", "", "")
+         for index, row in enumerate(contacts, start=1)],
+        wide=True, breakable=True, whole=(0,))
+    if contacts:
+        body += _note("Links Promoted is filled in by the assessing analyst, from what the "
+                      "operator sends once the number is contacted. The crawl collects the "
+                      "number; it does not have that conversation.")
+
+    body += _table(None, [("Major Observations", _observations(case))], wide=True)
+
+    body += _label("Web Application Details:")
+    endpoints = _endpoints(case)
+    body += _table(None, [row for row in (
+        ("Network Endpoint Details", endpoints),
+        ("SHA256 Certificate", _certificates(case)),
+        ("Merchant A/c Details", _merchant_accounts(case)),
+        ("Date of Complaint", _day(meta.get("complaint_date"))),
+        ("Date of Testing", _tested_on(case)),
+        ("Date of Report Generation", _day(meta.get("generated_at"))),
+    ) if row[1]], wide=True, raw=True)
+    return body, 1 + len(promoted) + len(contacts)
+
+
+def _label(text):
+    """A bold run-in label on its own line, the way the reference writes its front matter."""
+    return f"<p class='label'>{_esc(text)}</p>"
+
+
+def _value(text):
+    """The line under a label, indented one step. Not a table cell: the reference only becomes
+    tabular once there is more than one of something."""
+    return f"<p class='value'>{_esc(text)}</p>"
+
+
+def _observations(case):
+    """The one-paragraph summary of what was found, drawn from the counts.
+
+    Not prose about the channel -- that is section 2, and it is the analyst's to write. This
+    states what the evidence tables above it contain, so the cell is never empty and never
+    says more than the rows behind it.
+    """
+    websites = [w for w in (case.get("websites") or []) if not w.get("mainstream_platform")]
+    live = [w for w in websites if w.get("verdict") in ("live", "blocked")]
+    iocs = case.get("iocs") or {}
+    parts = [_count(len(case.get("messages") or []), "message held", "messages held"),
+             f"{_count(len(websites), 'operator-linked domain', 'operator-linked domains')} "
+             f"({len(live)} responding when checked)",
+             _count(len(iocs.get("phones") or []), "contact number", "contact numbers"),
+             _count(len(iocs.get("upi_ids") or []), "UPI ID", "UPI IDs"),
+             _count(len(iocs.get("wallets") or []), "crypto wallet", "crypto wallets")]
+    return "; ".join(parts) + "."
+
+
+def _count(number, one, many):
+    """"1 message held", "2 messages held". A report that says "1 messages" reads as
+    machine-written, which is the one thing this document cannot afford to look like."""
+    return f"{number} {one if number == 1 else many}"
+
+
+def _channel_link(channel):
+    return (channel.get("tme_link")
+            or (f"https://t.me/{channel['username']}" if channel.get("username") else None)
+            or f"id {channel.get('channel_id')}")
+
+
+#: The reference report's own status vocabulary, mapped from ours. It prints
+#: `Active & Available` against every row because every site in it was up; these are the same
+#: register for the answers it never had to write.
+#:
+#: **`unchecked` is not in it, and must not be.** `bans.status` returns `Not Checked` when
+#: nothing has looked, `link_liveness` separates `blocked` -- a site refusing *us* -- from
+#: `dead`, and both distinctions are the reason those modules exist. Printing
+#: `Active & Available` for a host nobody probed would be the confident wrong answer they were
+#: written to prevent, so it keeps its own words.
+#:
+#: The evidence layout is untouched: `Live (200)` is the right register for an internal
+#: record, and the HTTP code belongs with it.
+AVAILABILITY = {
+    "live": "Active & Available",
+    "blocked": "Active, Access Restricted",
+    "dead": "Not Available",
+    "unknown": "Not Determined",
+}
+NOT_CHECKED = "Not Checked"
+
+
+def _availability(website):
+    """A site's status in the reference report's words. No HTTP code: the reference carries
+    none, and the code is in annexure H of the evidence report for anyone who needs it."""
+    return AVAILABILITY.get((website or {}).get("verdict"), NOT_CHECKED)
+
+
+def _channel_status(channel):
+    """"Live", "Restricted: local law (India)", or "Not checked" -- with a stale marker.
+
+    One short cell, unlike the Identity annexure's sentence: a table column has to be readable
+    down the page. What it must not do is soften `unchecked` into anything that reads as up.
+    """
+    state = bans.status(channel)
+    if not state.is_known:
+        return NOT_CHECKED
+    if state.state == bans.LIVE:
+        return AVAILABILITY["live"] + (", stale" if state.is_stale else "")
+    # A restricted channel is not "not available" -- it is available and acted against, and
+    # which authority acted is the strongest external evidence the document has.
+    return f"{_title(state.label)}{', stale' if state.is_stale else ''}"
+
+
+def _promoted_rows(case):
+    """What this channel pushes: its operator's sites, its WhatsApp contacts, its referrals.
+
+    Mainstream platforms are left out. Every channel links to youtube and instagram and
+    listing them here would bury the four hosts the report is about -- the same judgement
+    `link_liveness.due_for_probe` makes about what is worth a probe.
+    """
+    rows = []
+    for site in case.get("websites") or []:
+        if site.get("mainstream_platform") or site.get("suppressed"):
+            continue
+        rows.append({"name": site.get("domain"), "link": site.get("domain"),
+                     "kind": "Website", "status": _availability(site),
+                     "checked": _stamp(site.get("checked_at")),
+                     "rank": -(site.get("mentions") or 0)})
+    for url in case.get("urls") or []:
+        value = (url.get("url") or "")
+        if not any(mark in value.lower() for mark in _WHATSAPP_MARKS):
+            continue
+        rows.append({"name": "WhatsApp contact", "link": value, "kind": "WhatsApp",
+                     "status": _availability(url), "checked": "",
+                     "rank": -(url.get("mentions") or 0)})
+    for edge in (case.get("network") or {}).get("out") or []:
+        label = _row_get(edge, "label", "ref_key", "target_id")
+        if not label:
+            continue
+        rows.append({"name": label, "link": f"https://t.me/{str(label).lstrip('@')}",
+                     "kind": "Telegram channel", "status": NOT_CHECKED, "checked": "",
+                     "rank": -int(_row_get(edge, "cnt", "count") or 0)})
+    # Grouped by kind, then by how hard each was pushed -- the order the reference report
+    # lists them in: the channels it feeds, then the sites, then the number to message.
+    order = {"Telegram channel": 0, "Website": 1, "WhatsApp": 2}
+    rows.sort(key=lambda r: (order.get(r["kind"], 9), r["rank"], str(r["name"])))
+    return rows
+
+
+def _contact_rows(case):
+    """The contact numbers the channel published. One row each, and the rest left blank.
+
+    **"Links Promoted" is what the operator sends *after* somebody messages the number.** That
+    is a WhatsApp conversation an analyst has, and the crawl has no access to it -- so the
+    column is theirs to fill, along with the status and timestamp that describe those sites.
+
+    An earlier version filled it by co-occurrence: a number and a domain appearing in the same
+    Telegram message. That is a different claim from the one this column makes, and a weaker
+    one -- and it fired on a transaction reference that happened to contain the number's
+    digits. A blank an analyst fills is worth more than a guess they have to check.
+    """
+    return [{"number": phone.get("value")}
+            for phone in (case.get("iocs") or {}).get("phones") or []]
+
+
+def _merchant_accounts(case):
+    """The UPI IDs collected, as one cell.
+
+    The account-holder *name* beside them in the reference report is read off a payment page's
+    DOM, which is the sister team's work on the promoted application, not the crawl's. Left to
+    the analyst rather than guessed at.
+    """
+    upis = (case.get("iocs") or {}).get("upi_ids") or []
+    if not upis:
+        return None
+    return ", ".join(str(u.get("value")) for u in upis[:12])
+
+
+def _tested_on(case):
+    """When the promoted hosts were last probed -- the nearest thing we have to the
+    reference's "Date of Testing"."""
+    stamps = [w.get("checked_at") for w in (case.get("websites") or [])
+              if w.get("checked_at")]
+    if not stamps:
+        return None
+    try:
+        return _day(max(stamps))
+    except TypeError:
+        return _day(stamps[0])
+
+
+def _endpoints(case):
+    """The Website/IP grid the reference report nests here, as a nested table.
+
+    One row per host, **every address it resolved to on its own line** in the second cell, and
+    the host as a clickable link. The host is not repeated beside each address -- it is the
+    column, which is the whole reason the reference draws a grid rather than a list.
+
+    Nothing is collapsed and nothing is summarised under it. An earlier version folded shared
+    CDN edges into a count, which reads well and loses the addresses; a later one kept the
+    rows and explained them in a note, which said the same thing twice and got the provider
+    names inconsistent between the two. The reference lists what resolved, and so does this.
+    """
+    rows = [(_link(site.get("domain")), "\n".join(a for a, _p, _n in _address_rows(site)))
+            for site in _operator_sites(case) if site.get("ip_addresses")]
+    if not rows:
+        return _pending("No probed host resolved to an address.")
+    return _table(["Website Name", "IP Details"], rows, wide=True, raw=True)
+
+
+def _address_rows(site):
+    """`(address, provider, ptr)` for one site, tolerating arrays of different lengths.
+
+    `zip` and not an index: the three are written together by one probe, and a report is not
+    the place to find out that one of them is short.
+    """
+    addresses = list(site.get("ip_addresses") or ())
+    providers = list(site.get("ip_providers") or ())
+    names = list(site.get("ip_ptr") or ())
+    providers += [""] * (len(addresses) - len(providers))
+    names += [""] * (len(addresses) - len(names))
+    return list(zip(addresses, providers, names))
+
+
+def _certificates(case):
+    """"host - <sha256>", one per line.
+
+    **The strongest link this table draws.** Two sites serving one certificate are one
+    deployment, whatever their domains say, and that is a finding a recipient can act on
+    without any further access.
+    """
+    rows = [(_link(site.get("domain")), site["cert_sha256"])
+            for site in _operator_sites(case) if site.get("cert_sha256")]
+    if not rows:
+        return _pending("No probed host completed a TLS handshake.")
+    return _table(["Website Name", "SHA 256 Certificate"], rows, wide=True, raw=True,
+                  breakable=True)
+
+
+def _operator_sites(case):
+    """The channel's own hosts, most-mentioned first. Mainstream platforms are left out for
+    the reason `_promoted_rows` leaves them out: their addresses say nothing about anybody."""
+    sites = [w for w in (case.get("websites") or [])
+             if w.get("domain") and not w.get("mainstream_platform")]
+    sites.sort(key=lambda w: (-(w.get("mentions") or 0), str(w.get("domain"))))
+    return sites
+
+
+def _pending(reason):
+    """A row that exists so the gap is visible in the draft rather than found at review."""
+    return f"Not collected. {reason}"
+
+
+def _d_description(case, meta):
+    return "", 0
+
+
+def _d_observations(case, meta):
+    return "", 0
+
+
+def _d_screenshots(case, meta):
+    return "", 0
+
+
+#: (canonical name, builder). Builders take `(case, meta)` — unlike `_BUILDERS`, which take
+#: the case alone — because this half of the document is about the assignment as much as the
+#: channel: who asked for it, under which complaint, and when it was produced.
+_DELIVERABLE_BUILDERS = (
+    ("Executive summary", _d_executive),
+    ("Brief description", _d_description),
+    ("Observations", _d_observations),
+    ("Screenshots", _d_screenshots),
+)
+
+DELIVERABLE_SECTIONS = tuple(name for name, _builder in _DELIVERABLE_BUILDERS)
 
 
 # --------------------------------------------------------------------------- sections
@@ -665,9 +1238,20 @@ def _link_check(website):
     """"Live (200)", or "Not checked". The status code joins the verdict rather than taking a
     column of its own: it qualifies that one word and nothing else, and three date columns had
     to come from somewhere."""
-    verdict = _title(website.get("verdict") or "not checked")
+    verdict = _status_word(website.get("verdict"))
     status = website.get("http_status")
     return f"{verdict} ({status})" if status else verdict
+
+
+def _status_word(verdict):
+    """One verdict, sentence-cased: `Live`, `Blocked`, `Dead`, `Unknown`, `Not checked`.
+
+    Its own helper rather than `_title`, which only re-cases SCREAMING_SNAKE identifiers and
+    leaves `live` alone -- so a status column came out reading "Live", "live (200)", "dead",
+    three cases in four rows. These five words are the document's answer to "is it up", and
+    they have to look like one answer down the page.
+    """
+    return _title(str(verdict or "not checked").upper())
 
 
 def _peers(count):

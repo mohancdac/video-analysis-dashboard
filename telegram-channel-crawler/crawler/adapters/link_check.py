@@ -18,8 +18,11 @@ the only module that knows what `requests`/HTTP is for website liveness, the sam
 alongside it, not in `presentation/`, even though its one caller today is a view.
 """
 
+import functools
+import hashlib
 import re
 import socket
+import ssl
 import time
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit, urlunsplit
@@ -52,6 +55,180 @@ MAX_WORKERS = 12
 VERDICTS = ("live", "blocked", "dead", "unknown")
 
 _TITLE_RE = re.compile(rb"<title[^>]*>(.*?)</title>", re.I | re.S)
+
+#: Seconds for the certificate handshake. Separate from the page fetch and deliberately short:
+#: the fingerprint is a bonus column, and a host that will not complete a handshake in this
+#: long has already cost the probe its page-load budget.
+CERT_TIMEOUT = 5
+
+
+def _addresses(host):
+    """Every address `host` resolves to, deduplicated, **IPv4 first**.
+
+    The resolution already happens -- `check` does it to drop candidates with no DNS record
+    and throws the answer away. An operator's hosts sharing one address is the cheapest link
+    between two sites this system can draw, so it is worth the one line to keep.
+
+    **IPv4 and nothing else.** `getaddrinfo` returns AAAA records as well, and ahead of the A
+    records (RFC 6724 ordering), so a CDN-fronted host led the cell with
+    `2606:4700:10::6814:179a` -- correct, and not an address an abuse desk, a hosting provider
+    or a notice under the IT Rules is going to act on. This column exists to be acted on, so
+    it carries the minimum a takedown authority needs and nothing beside it.
+
+    An IPv6-only host therefore records no address at all. That is rare enough to accept and
+    the document does not pretend otherwise -- the host is still listed everywhere else, with
+    its verdict and the date it was checked.
+
+    Several addresses is still normal: `link_check` asks about the apex and the `www` form,
+    and a CDN answers the second with every edge it has. Measured on `allpanel.plus`: the apex
+    is one EC2 instance, `www` is four CloudFront edges.
+    """
+    try:
+        found = socket.getaddrinfo(host, None)
+    except (socket.gaierror, OSError):
+        return []
+    # `getaddrinfo` yields one tuple per socket type, so each address arrives two or three
+    # times; `dict.fromkeys` keeps the first of each and holds the order.
+    unique = list(dict.fromkeys(item[4][0] for item in found if item[4]))
+    return [address for address in unique if ":" not in address]
+
+
+#: Second-level labels that are part of a suffix rather than a name, so `foo.co.uk` yields
+#: `foo` and not `co`. Not a full public-suffix list: this names a hosting provider in one
+#: word, and being wrong about an unusual suffix costs a slightly odd word, not a wrong fact.
+_SUFFIX_LABELS = {"co", "com", "net", "org", "ac", "gov", "edu", "in"}
+
+
+#: Where the registry lookup goes. ARIN redirects to whichever RIR actually holds the block,
+#: so one URL covers RIPE and APNIC ranges too -- verified on a Cloudflare, an Amazon Jakarta
+#: and a Microsoft address. Measured from this machine: ARIN 8-10s against `rdap.org`'s
+#: 15-16s, which is why it is not the community bootstrapper.
+RDAP_URL = "https://rdap.arin.net/registry/ip/{address}"
+
+#: Short, because this is a bonus column on a document that has to be produced while somebody
+#: waits. A registry that does not answer inside it leaves the provider unknown, which is the
+#: honest outcome and costs the report nothing else.
+RDAP_TIMEOUT = 6
+
+#: Words that end an organisation's name without identifying it.
+_ORG_NOISE = {"inc", "inc.", "llc", "ltd", "ltd.", "limited", "corp", "corp.", "corporation",
+              "co", "co.", "company", "gmbh", "bv", "b.v.", "sa", "s.a.", "pvt", "private"}
+
+
+def _provider(address):
+    """One word for who holds `address`. `""` when nothing answers.
+
+    **The registry first, reverse DNS second.** The word a takedown needs is the party a
+    notice goes to, and that is what RDAP returns: `104.20.23.154` is `Cloudflare, Inc.`
+    there and has no PTR record at all. Anycast CDN addresses usually have no reverse record,
+    and those are most of this corpus -- so PTR alone left the column empty on exactly the
+    hosts it exists for. It stays as the fallback for when the registry cannot be reached.
+
+    **Never inferred.** An address that neither source answers for is reported as unknown; a
+    provider guessed from an address range would be inventing the one fact this column
+    supplies.
+
+    Cached for the life of the process: several of an operator's sites sit behind one CDN, so
+    the same address is asked about repeatedly within one report.
+    """
+    return _registry_provider(address) or _reverse_dns_provider(address)
+
+
+@functools.lru_cache(maxsize=2048)
+def _registry_provider(address):
+    """The organisation RDAP names for this address, first word, or ""."""
+    try:
+        response = requests.get(RDAP_URL.format(address=address), timeout=RDAP_TIMEOUT,
+                                headers={"Accept": "application/rdap+json"})
+        if response.status_code != 200:
+            return ""
+        payload = response.json()
+    except (requests.RequestException, ValueError):
+        return ""
+
+    for entity in payload.get("entities") or []:
+        for item in (entity.get("vcardArray") or [None, []])[1]:
+            if isinstance(item, list) and len(item) > 3 and item[0] == "fn":
+                word = _first_word(item[3])
+                if word:
+                    return word
+    # `name` is the network's label -- CLOUDFLARENET, MSFT -- and is a usable second best
+    # when the block carries no organisation entity.
+    return _first_word(payload.get("name"))
+
+
+def _first_word(text):
+    """"Cloudflare, Inc." -> "Cloudflare". "" for nothing usable."""
+    for part in str(text or "").replace(",", " ").split():
+        if part.strip(".").lower() not in _ORG_NOISE:
+            return part.strip(".,")
+    return ""
+
+
+@functools.lru_cache(maxsize=2048)
+def _reverse_dns(address):
+    """The address's PTR name, or "". Cached: an operator's sites share a CDN's addresses.
+
+    `gethostbyaddr` takes no timeout and `socket.setdefaulttimeout` does not apply to name
+    resolution, so this is bounded by the system resolver's own retry policy.
+    """
+    try:
+        return socket.gethostbyaddr(address)[0] or ""
+    except (OSError, socket.herror, socket.gaierror):
+        return ""
+
+
+def _reverse_dns_provider(address):
+    """The second-level label of the address's PTR name, or "".
+
+    `ec2-3-171-76-67.compute-1.amazonaws.com` -> `amazonaws`.
+    """
+    labels = [part for part in _reverse_dns(address).lower().strip(".").split(".") if part]
+    if len(labels) < 2:
+        return ""
+    word = labels[-2]
+    if word in _SUFFIX_LABELS and len(labels) >= 3:
+        word = labels[-3]
+    return word
+
+
+def _ptrs(addresses):
+    """The reverse-DNS name of each address, index for index with `ip_addresses`.
+
+    Collected in its own right, not only as a provider fallback: the name is what separates a
+    shared delivery edge from the operator's own host, and it carries the CDN's point of
+    presence with it -- `server-18-172-64-3.bom78.r.cloudfront.net` is Mumbai.
+    """
+    return [_reverse_dns(address) for address in addresses] if addresses else None
+
+
+def _providers(addresses):
+    """`_provider` for each address, **index for index** with `ip_addresses`.
+
+    Parallel arrays rather than one structure, because the addresses are also what a "which
+    other channels use this host" query reads, and a plain `TEXT[]` is what that query wants.
+    They are built here, together, from one list -- the only place any of them is made.
+    """
+    return [_provider(address) for address in addresses] if addresses else None
+
+
+def _certificate_sha256(host, port=443):
+    """The SHA-256 of the host's TLS certificate in DER form, or None. Never raises.
+
+    **The certificate is fetched without verification.** These hosts routinely serve expired
+    and self-signed certificates, and `check` already retries the page that way for the same
+    reason -- refusing to fingerprint one because it does not validate would drop the column
+    on exactly the sites the report is about. The fingerprint identifies the certificate; it
+    is not a statement that the certificate is trusted.
+    """
+    context = ssl._create_unverified_context()   # noqa: S323 - see the docstring
+    try:
+        with socket.create_connection((host, port), timeout=CERT_TIMEOUT) as raw:
+            with context.wrap_socket(raw, server_hostname=host) as secure:
+                der = secure.getpeercert(binary_form=True)
+    except (OSError, ssl.SSLError, ValueError):
+        return None
+    return hashlib.sha256(der).hexdigest() if der else None
 
 
 def _page_title(resp):
@@ -191,10 +368,12 @@ def check(target):
     """Probes one website. Always returns a dict; never raises.
 
     Keys: target, probed_url, verdict (live/blocked/dead/unknown), detail, http_status,
-    final_url, page_title, elapsed_ms.
+    final_url, page_title, elapsed_ms, ip_addresses, ip_providers, ip_ptr, cert_sha256.
     """
     base = {"target": target, "probed_url": None, "verdict": "unknown", "detail": "",
-            "http_status": None, "final_url": None, "page_title": None, "elapsed_ms": None}
+            "http_status": None, "final_url": None, "page_title": None, "elapsed_ms": None,
+            "ip_addresses": None, "ip_providers": None, "ip_ptr": None,
+            "cert_sha256": None}
     urls = _candidates(target)
     if not urls:
         return {**base, "detail": "empty target"}
@@ -203,18 +382,16 @@ def check(target):
     # most common outcome here, and answering it from DNS avoids doomed connection attempts.
     # A host is only declared dead when *every* candidate host fails to resolve — the www.
     # form frequently exists where the apex does not.
-    resolvable, unresolved = [], 0
+    resolvable, unresolved, addresses = [], 0, []
     for url in urls:
         host = urlsplit(url).hostname
         if not host:
             continue
-        try:
-            socket.getaddrinfo(host, None)
-        except socket.gaierror:
+        found = _addresses(host)
+        if not found:
             unresolved += 1
             continue
-        except Exception:
-            pass
+        addresses += [a for a in found if a not in addresses]
         resolvable.append(url)
     if not resolvable:
         return {**base, "probed_url": urls[0], "verdict": "dead",
@@ -237,8 +414,16 @@ def check(target):
             answered = (urlsplit(last.get("probed_url") or "").hostname or "").lower()
             if last.get("verdict") in ("live", "blocked") and answered and answered != asked_host:
                 last["detail"] = f"{last['detail']} — answers on {answered}"
-            return {**base, **last}
-    return {**base, "probed_url": urls[0], "verdict": "dead", "detail": "host unreachable"}
+            # Only for a host that answered. A handshake with a dead host is a second timeout
+            # for a column that would be empty anyway.
+            fingerprint = (_certificate_sha256(answered or asked_host)
+                           if last.get("verdict") in ("live", "blocked") else None)
+            return {**base, **last, "ip_addresses": addresses or None,
+                    "ip_providers": _providers(addresses), "ip_ptr": _ptrs(addresses),
+                    "cert_sha256": fingerprint}
+    return {**base, "probed_url": urls[0], "verdict": "dead", "detail": "host unreachable",
+            "ip_addresses": addresses or None, "ip_providers": _providers(addresses),
+            "ip_ptr": _ptrs(addresses)}
 
 
 def check_many(targets, on_result=None):

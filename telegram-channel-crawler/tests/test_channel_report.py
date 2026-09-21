@@ -6,6 +6,7 @@ being stable — every section present, always in the same order, an empty one s
 about how any single value is worded.
 """
 
+from datetime import date, datetime, timezone
 import pytest
 
 from crawler.application import channel_report_use_case as R
@@ -90,10 +91,15 @@ def test_a_successful_report_is_audited_without_its_contents():
 
 
 # --------------------------------------------------------------------------- the format
-def _html(case=None):
+def _html(case=None, layout=None):
+    """The report HTML. **Defaults to the evidence layout**, because that is the document
+    these tests are about: the twelve collected sections, which the 3.0 deliverable does not
+    carry — it is the analyst's four-section starting point and the evidence lives in the
+    other report. Tests for 3.0 pass `layout=R.DELIVERABLE` and live at the end of the file."""
     return R.build_report_html(case if case is not None else CASE,
                                {"run": "default", "generated_by": "asha",
-                                "generated_at": None, "format_version": R.FORMAT_VERSION})
+                                "generated_at": None, "layout": layout or R.EVIDENCE,
+                                "format_version": R.FORMAT_VERSION})
 
 
 def test_every_section_appears_in_the_fixed_order():
@@ -143,13 +149,17 @@ def test_the_footer_names_neither_the_analyst_nor_the_run():
 
 
 def test_a_report_pulled_under_a_complaint_still_says_which_one():
-    """The one thing the footer keeps beyond the id: why a document exists when an analyst
-    did not press the button."""
-    html = R.build_report_html(CASE, {"run": "default", "generated_by": "svc",
-                                      "generated_at": None,
-                                      "format_version": R.FORMAT_VERSION,
-                                      "issued_for": "complaint CX-1174"})
-    assert "issued for complaint CX-1174" in html
+    """Why a document exists when an analyst did not press the button. The evidence layout
+    keeps it in the footer; the deliverable puts it where the reference report does, under
+    `Complaint:` at the head of section 1. Both must carry it — a report that reaches a
+    recipient without saying what it was issued for cannot be filed against anything."""
+    meta = {"run": "default", "generated_by": "svc", "generated_at": None,
+            "format_version": R.FORMAT_VERSION, "issued_for": "complaint CX-1174"}
+    assert "issued for complaint CX-1174" in R.build_report_html(
+        CASE, {**meta, "layout": R.EVIDENCE})
+
+    deliverable = R.build_report_html(CASE, {**meta, "layout": R.DELIVERABLE})
+    assert "Complaint:" in deliverable and "complaint CX-1174" in deliverable
 
 
 def test_a_restriction_is_stated_prominently():
@@ -460,7 +470,7 @@ def test_a_website_verdict_carries_the_date_it_was_taken():
     """A verdict from June printed on a report issued in September reads as current because
     nothing on the page says it is not -- the failure "Still up?" fixed for the channel."""
     html = _html({**CASE, "websites": [WEBSITE]})
-    assert "2026-09-16 09:15 UTC" in html
+    assert "2026-09-16 14:45 IST" in html
     assert "Checked" in html
 
 
@@ -468,7 +478,7 @@ def test_a_site_that_has_been_both_up_and_down_says_when_it_was_each():
     """One host can carry both dates, and that is the finding: a site serving in August and
     gone now is a different claim from one that never resolved."""
     html = _html({**CASE, "websites": [WEBSITE]})
-    assert "2026-08-02 11:00 UTC" in html, "last up"
+    assert "2026-08-02 16:30 IST" in html, "last up"
     assert "Last up" in html and "Last down" in html
 
 
@@ -482,14 +492,14 @@ def test_the_status_code_rides_with_the_verdict():
     """It qualifies that one word and nothing else; three date columns had to come from
     somewhere."""
     html = _html({**CASE, "websites": [WEBSITE]})
-    assert "dead (404)" in html
+    assert "Dead (404)" in html
 
 
 def test_a_site_with_no_status_code_does_not_print_empty_brackets():
     html = _html({**CASE, "websites": [
         {"domain": "gone.com", "mentions": 1, "verdict": "dead"}]})
     assert "dead (" not in html
-    assert "dead" in html
+    assert "Dead" in html
 
 
 def test_the_section_states_when_its_checks_were_taken():
@@ -500,8 +510,8 @@ def test_the_section_states_when_its_checks_were_taken():
         {"domain": "old.com", "mentions": 1, "verdict": "live",
          "checked_at": "2026-07-04T08:00:00"}]})
     assert "Liveness checked" in html
-    assert "oldest 2026-07-04 08:00 UTC" in html
-    assert "most recent 2026-09-16 09:15 UTC" in html
+    assert "oldest 2026-07-04 13:30 IST" in html
+    assert "most recent 2026-09-16 14:45 IST" in html
 
 
 def test_hosts_nobody_probed_are_counted_separately_in_the_sweep():
@@ -525,5 +535,192 @@ def test_a_url_verdict_carries_its_date_too():
          "http_status": 200, "checked_at": "2026-09-16T09:15:00"}]})
     urls = html[html.index("Full URLs as posted"):]
     assert "Checked" in urls
-    assert "2026-09-16 09:15 UTC" in urls
-    assert "live (200)" in urls
+    assert "2026-09-16 14:45 IST" in urls
+    assert "Live (200)" in urls
+
+
+# ------------------------------------------------- the executive summary (3.0, stage 2)
+def _summary_case(**over):
+    case = {
+        "channel": {"channel_id": 216, "title": "MAHADEV BOOK", "username": "Mahadevonlline",
+                    "tme_link": "https://t.me/Mahadevonlline"},
+        "verdict": {"classification": "High Risk (Gambling)", "risk_score": 85},
+        "messages": [
+            {"message_id": 1, "text": "WHATSAPP +44 7988 024485 https://allpanel9.global"},
+            {"message_id": 2, "text": "call 447988024485 for my99exch.ink demo"},
+            {"message_id": 3, "text": "clean post about notallpanel9.global"},
+        ],
+        "websites": [
+            {"domain": "allpanel9.global", "mentions": 12, "verdict": "live",
+             "http_status": 200, "checked_at": "2026-09-18T04:00:00Z",
+             "mainstream_platform": False},
+            {"domain": "my99exch.ink", "mentions": 4, "verdict": "dead",
+             "mainstream_platform": False},
+            {"domain": "youtube.com", "mentions": 99, "mainstream_platform": True},
+        ],
+        "urls": [{"url": "https://wa.link/mahadev_id", "mentions": 9, "verdict": "live"}],
+        "iocs": {"phones": [{"value": "+44 7988 024485", "source": "whatsapp_link",
+                             "mentions": 9}],
+                 "upi_ids": [{"value": "6392710639@yespop", "count": 3}]},
+        "network": {"out": [{"label": "@Crypto_MahadevBook", "edge_type": "mention",
+                             "cnt": 14}]},
+        "images": [], "attachments": {"counts": {}, "files": []},
+    }
+    case.update(over)
+    return case
+
+
+def test_the_summary_never_claims_a_channel_is_up_that_nobody_checked():
+    """The deliverable uses the reference report's words — `Active & Available` for a host
+    that answered. **`unchecked` is not one of them.** `bans.status` returns `Not Checked`
+    when nothing has looked, and letting that print as available is the confident wrong answer
+    the module exists to prevent."""
+    assert R._channel_status({"channel_id": 1}) == R.NOT_CHECKED
+    assert R._channel_status({"channel_id": 1, "status_state": "live",
+                              "status_checked_at": datetime(2026, 9, 18, tzinfo=timezone.utc)}
+                             ) == "Active & Available"
+    assert R._availability({}) == R.NOT_CHECKED
+    assert R._availability({"verdict": "dead"}) == "Not Available"
+    # `blocked` is a site refusing *us*, which is not the same as available.
+    assert R._availability({"verdict": "blocked"}) != "Active & Available"
+
+
+def test_the_evidence_layout_keeps_its_own_technical_wording():
+    """`Live (200)` is the right register for an internal record, and the HTTP code belongs
+    with it. Only the deliverable speaks the reference report's language."""
+    assert R._link_check({"verdict": "live", "http_status": 200}) == "Live (200)"
+
+
+def test_mainstream_platforms_stay_out_of_what_the_channel_promotes():
+    """Every channel links to youtube. Listing it here buries the hosts the report is about —
+    the same judgement `link_liveness.due_for_probe` makes about what is worth a probe."""
+    names = [r["name"] for r in R._promoted_rows(_summary_case())]
+    assert "youtube.com" not in names
+    assert "allpanel9.global" in names
+
+
+def test_promoted_rows_are_grouped_by_kind_then_by_how_hard_each_was_pushed():
+    rows = R._promoted_rows(_summary_case())
+    assert [r["kind"] for r in rows] == ["Telegram channel", "Website", "Website", "WhatsApp"]
+    assert [r["name"] for r in rows][1:3] == ["allpanel9.global", "my99exch.ink"]
+
+
+def test_the_whatsapp_column_is_left_for_the_analyst_to_fill():
+    """Table 3's "Links Promoted" is what the operator sends *after* somebody messages the
+    number — a WhatsApp conversation the crawl has no access to. An earlier version filled it
+    by co-occurrence in a Telegram message, which is a different and weaker claim, and it
+    fired on a transaction reference containing the number's digits."""
+    rows = R._contact_rows(_summary_case())
+    assert rows == [{"number": "+44 7988 024485"}]
+    assert not hasattr(R, "_numbers_promoting"), "the derivation is gone, not just unused"
+
+    html = R.build_report_html(_summary_case(), {"run": "default", "generated_by": "a",
+                                                 "generated_at": None})
+    assert "Links Promoted" in html
+    assert "filled in by the assessing analyst" in html
+
+
+def test_the_uncollected_columns_say_so_rather_than_being_absent():
+    """IP and certificate per host arrive in a later stage. A row that vanishes reads as
+    "nothing found"; one that says "not collected" reads as the gap it is."""
+    html = R.build_report_html(_summary_case(), {"run": "default", "generated_by": "a",
+                                                 "generated_at": None})
+    assert "Network Endpoint Details" in html and "SHA256 Certificate" in html
+    assert "Not collected." in html
+    assert "6392710639@yespop" in html, "the merchant accounts we do hold are printed"
+
+
+def test_every_address_is_listed_one_per_line_under_its_host():
+    """The reference draws a Website/IP grid, so the host is the column and is not repeated
+    beside each address. Every address that resolved is listed — an earlier version folded
+    shared CDN edges into a count, which reads well and loses the evidence."""
+    case = _summary_case(websites=[
+        {"domain": "allpanel.plus", "mentions": 12, "mainstream_platform": False,
+         "ip_addresses": ["98.91.96.88", "108.158.251.46"],
+         "ip_providers": ["Amazon Data Services", "Amazon.com"],
+         "ip_ptr": ["ec2-98-91-96-88.compute-1.amazonaws.com",
+                    "server-q.maa51.r.cloudfront.net"],
+         "cert_sha256": "a" * 64},
+        {"domain": "youtube.com", "mentions": 99, "mainstream_platform": True,
+         "ip_addresses": ["142.250.0.1"], "cert_sha256": "b" * 64}])
+
+    endpoints = R._endpoints(case)
+    assert "Website Name" in endpoints and "IP Details" in endpoints
+    assert "98.91.96.88\n108.158.251.46" in endpoints, "both addresses, one per line"
+    assert endpoints.count("allpanel.plus") == 2, "once as link text, once as the href"
+    assert "youtube" not in endpoints and "142.250" not in endpoints
+    assert '<a href="http://allpanel.plus">' in endpoints, "the host is clickable"
+
+    assert "Website Name" in R._certificates(case) and "a" * 64 in R._certificates(case)
+
+
+def test_a_host_that_never_answered_says_so_rather_than_leaving_the_row_blank():
+    assert "Not collected." in R._endpoints({"websites": []})
+    assert "Not collected." in R._certificates({"websites": [
+        {"domain": "x.com", "mentions": 1, "mainstream_platform": False,
+         "ip_addresses": ["1.2.3.4"]}]})
+
+
+def test_an_address_whose_holder_is_unknown_is_still_listed():
+    """A short `ip_providers` array must not silently shorten the endpoint list. The grid
+    prints addresses, so a missing provider costs nothing there — but it must not cost the
+    address."""
+    case = {"websites": [{"domain": "x.test", "mentions": 1, "mainstream_platform": False,
+                          "ip_addresses": ["1.2.3.4", "5.6.7.8"],
+                          "ip_providers": ["Amazon"]}]}
+    assert "1.2.3.4\n5.6.7.8" in R._endpoints(case), "a short providers array loses no address"
+
+
+def test_the_deliverable_identifier_follows_the_reference_scheme():
+    """`Telegram-216-2026-10092026-MahadevOnline-11Sep2026` — platform, complaint, year, date
+    of assignment, channel, date of report generation. A recipient files ours beside theirs,
+    and an identifier in a different shape does not sort with the rest of the folder."""
+    meta = {"run": "default", "generated_by": "a", "layout": R.DELIVERABLE,
+            "generated_at": datetime(2026, 9, 11, 6, 0, tzinfo=timezone.utc),
+            "complaint_date": date(2026, 9, 10), "complaint_number": 216}
+    case = {"channel": {"channel_id": 216, "username": "MahadevOnline"}}
+    assert R.document_id(case, meta) == "Telegram-216-2026-10092026-MahadevOnline-11Sep2026"
+    assert R.deliverable_filename(case, {**meta, "document_id": R.document_id(case, meta)}) == (
+        "Telegram-216-2026-10092026-MahadevOnline-11Sep2026.docx")
+
+
+def test_a_channel_with_no_complaint_drops_both_complaint_segments():
+    """A channel the crawl found for itself was not filed under a complaint: it has no number
+    and no date of receipt, and **neither is substituted**. The channel id in the number's
+    place reads as a complaint reference that does not exist, and the generation date in the
+    date's place states a receipt that never happened."""
+    meta = {"run": "default", "generated_by": "a", "layout": R.DELIVERABLE,
+            "generated_at": datetime(2026, 9, 11, 6, 0, tzinfo=timezone.utc)}
+    identifier = R.document_id({"channel": {"channel_id": 42, "title": "𝐌𝐀𝐇𝐀𝐃𝐄𝐕 BOOK!"}}, meta)
+    assert identifier == "Telegram-2026-MAHADEVBOOK-11Sep2026", (
+        "mathematical-bold letters are normalised to ASCII, case kept")
+    assert "" not in identifier.split("-"), "no empty segment"
+    assert "42" not in identifier.split("-"), "the channel id is not a complaint number"
+
+
+def test_a_complaint_filed_without_a_date_drops_the_segment_too():
+    """They may omit it. The report says so rather than inventing the day we recorded the
+    filing, which is our date and not theirs."""
+    meta = {"run": "default", "generated_by": "a", "layout": R.DELIVERABLE,
+            "complaint_number": 216,
+            "generated_at": datetime(2026, 9, 11, 6, 0, tzinfo=timezone.utc)}
+    assert R.document_id({"channel": {"channel_id": 216, "username": "MahadevOnline"}},
+                         meta) == "Telegram-216-2026-MahadevOnline-11Sep2026"
+
+
+def test_a_complaint_date_is_a_calendar_date_and_is_never_shifted_by_a_zone():
+    """A Postgres DATE arrives as `datetime.date`. Converting it through a zone would move it
+    a day whenever the clock crossed midnight, and the date printed on the report would
+    disagree with the one the filing officer sent."""
+    from crawler.application import report_layout as L
+
+    assert L.day(date(2026, 9, 10)) == "10 September 2026"
+    assert L.as_ist(date(2026, 9, 10)).strftime("%d%m%Y") == "10092026"
+
+
+def test_the_evidence_layout_keeps_its_own_identifier():
+    """`TCR-…` is quoted in audit rows. Changing it would break the one thing an identifier
+    is for."""
+    meta = {"run": "default", "generated_by": "a", "layout": R.EVIDENCE,
+            "generated_at": datetime(2026, 9, 11, 6, 0, tzinfo=timezone.utc)}
+    assert R.document_id({"channel": {"channel_id": 42}}, meta).startswith("TCR-42-")

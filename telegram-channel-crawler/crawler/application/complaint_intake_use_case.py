@@ -31,7 +31,7 @@ class ComplaintError(Exception):
 
 
 def file_complaint(actor, run, *, complaint_number, channels, note=None,
-                   complaints, seeds, registry=None, audit=None):
+                   complaint_date=None, complaints, seeds, registry=None, audit=None):
     """Record a complaint and queue the channels it names. Returns (case, targets).
 
     Filing the same number again adds channels to it. A target already present is returned
@@ -56,7 +56,8 @@ def file_complaint(actor, run, *, complaint_number, channels, note=None,
     if note and len(note) > policy.MAX_NOTE:
         raise ComplaintError(f"The note is longer than {policy.MAX_NOTE} characters.")
 
-    case = complaints.remember(complaint_number, filed_by=_who(actor), note=note)
+    case = complaints.remember(complaint_number, filed_by=_who(actor), note=note,
+                               complaint_date=complaint_date)
 
     known = {row["raw_text"]: row for row in complaints.targets(complaint_number)}
     results = []
@@ -341,7 +342,7 @@ def check_reportable(actor, *, complaint_number, channel_id, complaints):
 
 
 def complaint_report(actor, run, *, complaint_number, channel_id, complaints,
-                     build_case, renderer=None, audit=None):
+                     build_case, renderer=None, audit=None, logos=None):
     """The channel report for a channel this complaint names. HTML, or a renderer's bytes.
 
     **`build_case` is a callable, not a case file, and that is the point.** Assembling one is
@@ -370,8 +371,21 @@ def complaint_report(actor, run, *, complaint_number, channel_id, complaints,
         "run": run,
         "generated_by": _who(actor),
         "generated_at": datetime.now(timezone.utc),
-        "format_version": channel_report.FORMAT_VERSION,
+        "layout": channel_report.LAYOUT,
+        "format_version": channel_report.format_version(),
+        "logos": logos or {},
         "issued_for": f"complaint {complaint_number}",
+        # The number itself, not just the sentence: the deliverable's document id is built
+        # from it, in the reference report's own scheme.
+        "complaint_number": complaint_number,
+        # "Date of assignment" on the report: when the complaint reached us, which is the one
+        # date in the document that is theirs rather than ours. Only this path can supply it
+        # -- an analyst generating a report off their own back was assigned nothing.
+        # **Their date, not ours.** `received_at` is when this row was written; the report
+        # prints when the complaint reached the office that filed it, and the identifier is
+        # built from it. Absent when they did not send one -- the segment is then left out
+        # rather than filled with the day we happened to record the filing.
+        "complaint_date": (complaints.case(complaint_number) or {}).get("complaint_date"),
     }
     document = channel_report.build_report_html(case, meta)
     body = document if renderer is None else renderer.render(document)
@@ -387,7 +401,7 @@ def complaint_report(actor, run, *, complaint_number, channel_id, complaints,
                     # Read off the instance, not the module: a module-level-only constant
                     # logged every Word report as a PDF until a test caught it.
                     "format": getattr(renderer, "FORMAT", "html"),
-                    "format_version": channel_report.FORMAT_VERSION,
+                    "format_version": channel_report.format_version(),
                     "bytes": len(body if isinstance(body, bytes)
                                  else body.encode("utf-8")),
                     "messages": len(case.get("messages") or [])})

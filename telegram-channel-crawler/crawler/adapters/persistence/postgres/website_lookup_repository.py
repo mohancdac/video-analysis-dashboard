@@ -196,11 +196,13 @@ class WebsiteLookupRepository:
                     """
                     INSERT INTO url_status (target, probed_url, verdict, detail, http_status,
                                             final_url, page_title, elapsed_ms, checked_at,
-                                            last_live_at, last_dead_at)
+                                            last_live_at, last_dead_at, ip_addresses,
+                                            ip_providers, ip_ptr, cert_sha256)
                     VALUES (%(target)s, %(probed)s, %(verdict)s, %(detail)s, %(status)s,
                             %(final)s, %(title)s, %(elapsed)s, NOW(),
                             CASE WHEN %(responding)s THEN NOW() END,
-                            CASE WHEN %(verdict)s = 'dead' THEN NOW() END)
+                            CASE WHEN %(verdict)s = 'dead' THEN NOW() END,
+                            %(addresses)s, %(providers)s, %(ptr)s, %(cert)s)
                     ON CONFLICT (target) DO UPDATE SET
                         probed_url = EXCLUDED.probed_url, verdict = EXCLUDED.verdict,
                         detail = EXCLUDED.detail, http_status = EXCLUDED.http_status,
@@ -213,13 +215,26 @@ class WebsiteLookupRepository:
                         last_live_at = COALESCE(EXCLUDED.last_live_at,
                                                 url_status.last_live_at),
                         last_dead_at = COALESCE(EXCLUDED.last_dead_at,
-                                                url_status.last_dead_at)
+                                                url_status.last_dead_at),
+                        -- COALESCE, like the dates above: a probe that could not complete a
+                        -- handshake has learned nothing about the certificate, and clearing
+                        -- the fingerprint would read as the host having stopped serving one.
+                        ip_addresses = COALESCE(EXCLUDED.ip_addresses,
+                                                url_status.ip_addresses),
+                        ip_providers = COALESCE(EXCLUDED.ip_providers,
+                                                url_status.ip_providers),
+                        ip_ptr = COALESCE(EXCLUDED.ip_ptr, url_status.ip_ptr),
+                        cert_sha256 = COALESCE(EXCLUDED.cert_sha256, url_status.cert_sha256)
                     """,
                     {"target": r["target"], "probed": r.get("probed_url"),
                      "verdict": r["verdict"], "detail": r.get("detail"),
                      "status": r.get("http_status"), "final": r.get("final_url"),
                      "title": r.get("page_title"), "elapsed": r.get("elapsed_ms"),
-                     "responding": r["verdict"] in liveness.RESPONDING},
+                     "responding": r["verdict"] in liveness.RESPONDING,
+                     "addresses": r.get("ip_addresses") or None,
+                     "providers": r.get("ip_providers") or None,
+                     "ptr": r.get("ip_ptr") or None,
+                     "cert": r.get("cert_sha256")},
                 )
 
     def load_url_status(self, targets=None):

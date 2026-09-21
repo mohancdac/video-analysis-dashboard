@@ -20,19 +20,43 @@ browser and either container can be replaced without touching it.
 """
 
 import html
+from datetime import date, datetime, timedelta, timezone
+
+#: Every timestamp in every report is printed in this zone, and says so.
+#:
+#: The recipients are Indian — MeitY, the Online Gaming Authority, the state police a referral
+#: goes to — and the documents they compare ours against are in IST. A reader converting UTC
+#: in their head is a reader who will eventually get it wrong by five and a half hours on a
+#: date that matters, and "the message was posted at 23:40" versus "at 05:10 the next day" is
+#: the kind of difference that ends up in a chargesheet.
+#:
+#: Stored data is untouched: the database is UTC and stays UTC. This is a display rule and it
+#: lives here because `iso` is the one place a timestamp becomes text for a reader.
+#:
+#: Hardcoded rather than configured. `application` may not import `config` (see `.importlinter`
+#: contract 4), and a report that renders in whatever zone a server happens to be set to is a
+#: report whose timestamps cannot be compared between two machines.
+REPORT_TZ = timezone(timedelta(hours=5, minutes=30))
+REPORT_TZ_LABEL = "IST"
 
 
-def section(index, name, body, records):
+def section(index, name, body, records, *, label=None):
     """One section. Always emitted, even when empty — a missing section and an empty one mean
     different things to someone working through a stack of these.
 
     `index` and `records` are accepted and deliberately not printed. Numbering every heading
     and captioning it with a row count is the kind of decoration that makes a page look busy
     without helping anyone: the count is the length of the table directly beneath it.
+
+    `label` prefixes the *visible* heading — `"1."`, `"Annexure A —"` — for a document whose
+    recipient works through it by number. **`data-section` keeps the bare name**, because it
+    is the canonical key: `tests/test_docx_report.py` pins the section list off it, and a
+    heading that renumbers would silently break that pin every time a section moved.
     """
-    return f"<section><h2 data-section=\"{esc(name)}\">{esc(name)}</h2>" \
+    shown = f"{label} {name}" if label else name
+    return f"<section><h2 data-section=\"{esc(name)}\">{esc(shown)}</h2>" \
            f"{body or empty()}</section>"
-def table(headers, rows, *, breakable=False, whole=()):
+def table(headers, rows, *, breakable=False, whole=(), wide=False, raw=False):
     """`breakable` opts a table into breaking inside words; `whole` exempts columns from it.
 
     Breaking is off by default. `word-break: break-word` lets the layout engine treat a
@@ -40,6 +64,15 @@ def table(headers, rows, *, breakable=False, whole=()):
     narrowest letter and renders SEVERITY as "SEV / ERIT" — which reads as a broken document.
     Only tables holding space-free tokens (hashes, wallet addresses, URLs, raw message text)
     need it, and there a mid-token split is expected.
+
+    `raw` lets a cell carry markup -- a `link`, or a nested `table` -- instead of being
+    escaped. **Only for values this module's own helpers built.** Anything derived from a
+    message, a title or a website stays escaped, which is why it is off by default.
+
+    `wide` marks a table as one of the deliverable's own -- a handful of short rows a reader
+    works through, rather than an annexure's several hundred. The renderers set it in the type
+    size the reference report uses; without the distinction a message sample at that size runs
+    to forty pages.
 
     `whole` exists because that setting is per *table* and the damage is per *column*. A
     timestamp beside a 700-character message body came out as "2026-0 / 7-28T0 / 0:55:16 / Z"
@@ -49,16 +82,22 @@ def table(headers, rows, *, breakable=False, whole=()):
     if not rows:
         return empty()
     whole = set(whole)
+    # No headers means no header row. A key/value table -- "Major Observations" against its
+    # paragraph -- has a label in its first column, not a column name above it, and an empty
+    # `<thead>` renders as a blank ruled strip.
     head = "".join(
         f"<th{' class=\'nb\'' if i in whole else ''}>{esc(h)}</th>"
-        for i, h in enumerate(headers))
+        for i, h in enumerate(headers or []))
+    show = (lambda c: str(c)) if raw else esc
     body = "".join(
         "<tr>" + "".join(
-            f"<td{' class=\'nb\'' if i in whole else ''}>{esc(c)}</td>"
+            f"<td{' class=\'nb\'' if i in whole else ''}>{show(c)}</td>"
             for i, c in enumerate(r)) + "</tr>"
         for r in rows)
-    cls = " class='brk'" if breakable else ""
-    return f"<table{cls}><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
+    classes = " ".join(filter(None, ("brk" if breakable else "", "wide" if wide else "")))
+    cls = f" class='{classes}'" if classes else ""
+    thead = f"<thead><tr>{head}</tr></thead>" if headers else ""
+    return f"<table{cls}>{thead}<tbody>{body}</tbody></table>"
 def fields(rows):
     present = [(k, v) for k, v in rows if v not in (None, "")]
     if not present:
@@ -70,13 +109,18 @@ def empty():
 def note(text):
     return f"<p class='note'>{esc(text)}</p>"
 def iso(when):
-    """A timestamp a reader can read: `2026-07-28 00:55 UTC`.
+    """A timestamp a reader can read: `2026-07-28 06:25 IST`.
 
     Not `2026-07-28T00:55:16Z`. The `T` and the `Z` are ISO-8601 — `Z` is the zone designator
     for UTC, from "Zulu" — and they are correct, terse and completely opaque to a recipient
     who does not already know the notation. This document goes to people outside the console;
-    a field that has to be explained is the wrong field. Spelling out UTC keeps the one thing
-    the notation was carrying, which is that the time is not local.
+    a field that has to be explained is the wrong field. Spelling out the zone keeps the one
+    thing the notation was carrying, which is that the time is not ambiguous.
+
+    **Converted to `REPORT_TZ`, never merely relabelled.** A naive timestamp is read as UTC,
+    which is what the database holds. Getting this wrong in the other direction — printing a
+    UTC clock under an IST label — moves every event in the document five and a half hours
+    and nothing on the page would show it.
 
     Seconds are dropped too. Nothing here is reasoned about to the second, and they were
     only ever making the column wider.
@@ -84,12 +128,93 @@ def iso(when):
     if not when:
         return "n/a"
     if isinstance(when, str):
-        text = when[:16].replace("T", " ")
-        return esc(f"{text} UTC" if len(text) >= 16 else text)
+        parsed = _parse(when)
+        if parsed is None:
+            # Unparseable: print what we were given rather than guess a zone for it. A
+            # relabelled string is a wrong timestamp that looks converted.
+            return esc(when[:16].replace("T", " "))
+        when = parsed
     try:
-        return when.strftime("%Y-%m-%d %H:%M UTC")
-    except (AttributeError, ValueError):
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        return when.astimezone(REPORT_TZ).strftime(f"%Y-%m-%d %H:%M {REPORT_TZ_LABEL}")
+    except (AttributeError, ValueError, OSError):
         return esc(when)
+
+
+def _parse(text):
+    """An ISO-8601 string to a datetime, or None. Tolerates a trailing `Z`, which
+    `fromisoformat` refuses before Python 3.11."""
+    text = text.strip()
+    try:
+        return datetime.fromisoformat(text[:-1] + "+00:00" if text.endswith("Z") else text)
+    except ValueError:
+        return None
+#: Month names as the reference report abbreviates them. `%b` gives "Sep" and the reference
+#: writes "Sept"; the rest agree, and a document filed beside theirs should not differ in the
+#: one month this corpus is busiest in.
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun",
+           "Jul", "Aug", "Sept", "Oct", "Nov", "Dec")
+
+
+def stamp(when):
+    """A timestamp as the reference report writes one: `11 Sept 2026 14:30:30 IST`.
+
+    Seconds are kept here, unlike `iso`: these cells record when a specific check ran, and the
+    reference prints them. Converted to `REPORT_TZ`, never relabelled -- see `iso`.
+    """
+    when = as_ist(when)
+    if when is None:
+        return ""
+    return (f"{when.day} {_MONTHS[when.month - 1]} {when.year} "
+            f"{when:%H:%M:%S} {REPORT_TZ_LABEL}")
+
+
+def day(when):
+    """A date with no time: `10 September 2026`. What the reference puts against its dates of
+    assignment, testing and report generation."""
+    when = as_ist(when)
+    return "" if when is None else f"{when.day} {when:%B} {when.year}"
+
+
+def as_ist(when):
+    """A value of any of the shapes these reports carry, as an IST datetime, or None.
+
+    **A plain `date` is a calendar date, not an instant, and is not shifted.** A Postgres
+    `DATE` arrives as `datetime.date`; converting it through a zone would move it a day
+    whenever the clock crossed midnight, and the complaint date printed on a report would
+    disagree with the one the filing officer sent us.
+    """
+    if not when:
+        return None
+    if isinstance(when, str):
+        when = _parse(when)
+        if when is None:
+            return None
+    if isinstance(when, date) and not isinstance(when, datetime):
+        return datetime(when.year, when.month, when.day, tzinfo=REPORT_TZ)
+    try:
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        return when.astimezone(REPORT_TZ)
+    except (AttributeError, ValueError, OSError):
+        return None
+
+
+def link(text, href=None):
+    """Text as a clickable link. Blue and underlined in both containers.
+
+    Marked up rather than left plain because a recipient clicks these: a URL that looks like
+    body text is one nobody tries. `href` defaults to `text`, which is what a bare URL wants.
+    """
+    if not text:
+        return ""
+    target = href or str(text)
+    if not str(target).startswith(("http://", "https://", "mailto:", "tel:")):
+        target = f"http://{target}"
+    return f'<a href="{esc(target)}">{esc(text)}</a>'
+
+
 def esc(value):
     return html.escape(str(value if value is not None else ""))
 SHELL = """<!doctype html>
@@ -162,4 +287,5 @@ SHELL = """<!doctype html>
 """
 
 
-__all__ = ["SHELL", "empty", "esc", "fields", "iso", "note", "section", "table"]
+__all__ = ["SHELL", "as_ist", "day", "empty", "esc", "fields", "iso", "link", "note",
+           "section", "stamp", "table"]

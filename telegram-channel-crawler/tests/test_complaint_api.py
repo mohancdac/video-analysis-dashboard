@@ -65,9 +65,11 @@ class Stub:
         self.deliveries = {}
         self.resent = []
 
-    def remember(self, number, *, filed_by, note=None):
+    def remember(self, number, *, filed_by, note=None, complaint_date=None):
+        self.complaint_date = complaint_date or getattr(self, "complaint_date", None)
         return {"complaint_number": number, "filed_by": filed_by, "note": note,
-                "received_at": None, "last_added_at": None, "submissions": 1}
+                "received_at": None, "last_added_at": None, "submissions": 1,
+                "complaint_date": self.complaint_date}
 
     def add_target(self, number, *, raw_text, kind=None, identifier=None,
                    channel_id=None, rejected_reason=None, job_id=None):
@@ -650,3 +652,51 @@ def test_resending_a_complaint_with_nothing_sent_yet_is_404(stubbed):
     stubbed.deliveries = {}
     r = TestClient(api.app).post(f"/api/complaints/{NUMBER}/resend", json={})
     assert r.status_code == 404, r.text
+
+
+def test_a_filing_carries_the_complaint_date_through(client):
+    """**Their date, not ours.** `received_at` is when we wrote the row; this is when the
+    complaint reached the office that filed it, and it is the fourth segment of the identifier
+    printed on every report."""
+    answer = client.post("/api/complaints", json={
+        "complaint_number": NUMBER, "channels": ["@somebook"],
+        "complaint_date": "2026-09-10"})
+    assert answer.status_code == 202
+
+
+def test_a_filing_without_a_date_is_still_accepted(client):
+    """Optional: a complaint filed before this existed carries none, and a caller that only
+    polls has no reason to send one."""
+    assert client.post("/api/complaints", json={
+        "complaint_number": NUMBER, "channels": ["@somebook"]}).status_code == 202
+
+
+def test_a_date_that_is_not_a_date_is_refused_by_the_schema(client):
+    assert client.post("/api/complaints", json={
+        "complaint_number": NUMBER, "channels": ["@somebook"],
+        "complaint_date": "last tuesday"}).status_code == 422
+
+
+def test_the_writer_ensures_its_own_columns_before_it_names_them():
+    """**The regression that caused a live 500.** `complaint_date` was added to the `DDL`
+    string, which only runs at `ensure_schema` time — and nothing calls that in a running
+    deployment. The column reached a fresh install and never reached the database taking
+    filings, so the writer named a column that was not there and *every* filing answered 500,
+    with or without a date.
+
+    The AST is walked rather than the source read, because the prose above says
+    `complaint_date` too and a `in source` check would pass on the docstring alone.
+    """
+    import ast
+    import inspect
+    from crawler.adapters.persistence.postgres.complaints import schema
+    from crawler.adapters.persistence.postgres.complaints.complaint_repository import (
+        ComplaintRepository)
+
+    tree = ast.parse(inspect.getsource(ComplaintRepository.remember).lstrip())
+    called = {node.func.attr for node in ast.walk(tree)
+              if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)}
+    assert "ensure_case_columns" in called, (
+        "remember() must add the column before the INSERT names it")
+    assert "ADD COLUMN IF NOT EXISTS complaint_date" in inspect.getsource(
+        schema.ensure_case_columns)

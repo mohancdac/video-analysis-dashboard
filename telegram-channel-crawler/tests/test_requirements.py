@@ -63,9 +63,11 @@ def _production_sources():
     out = []
     for path in glob.glob(os.path.join(ROOT, "**", "*.py"), recursive=True):
         rel = os.path.relpath(path, ROOT)
-        # `orphaned/` holds retired one-offs kept for the record. They are not built, not
-        # run, and not part of what a fresh machine has to satisfy.
-        if rel.startswith((".venv", "tests", "scripts", "orphaned")) or "__pycache__" in rel:
+        # `orphaned/` holds retired one-offs; the `*-trial/` folders hold measurement
+        # experiments. All are gitignored, so they do not exist in a fresh clone — but they
+        # do exist on the machine that ran them, and their imports are not what a build needs.
+        if (rel.startswith((".venv", "tests", "scripts", "orphaned", "llm-message-gate-trial",
+                            "semantic-search-trial")) or "__pycache__" in rel):
             continue
         out.append(path)
     return out

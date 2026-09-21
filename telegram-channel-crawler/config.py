@@ -60,6 +60,17 @@ ENFORCE_NICHE_FILTER = True
 
 # LM Studio's OpenAI-compatible server. Local by default: this is an investigative corpus and
 # channel names must not leave the machine.
+# Re-check the sites a channel promotes as the report is built, so the document carries
+# today's answer rather than whatever was last stored.
+#
+# **This is an outbound request to a site under investigation, made without an analyst
+# present.** The operator sees this machine's address in their logs, once per host per
+# report, and the complaint dispatcher issues reports unattended -- so turning this on is a
+# deliberate decision about exposure, taken by the owner on 2026-09-21, and not a default
+# that drifted in. Set PROBE_BEFORE_REPORT=0 to go back to probing only what an analyst with
+# WEBSITE_PROBE asked for.
+PROBE_BEFORE_REPORT = os.getenv("PROBE_BEFORE_REPORT", "1") not in ("0", "false", "False", "")
+
 NAME_GATE_URL = os.getenv("NAME_GATE_URL", "http://127.0.0.1:1234")
 NAME_GATE_MODEL = os.getenv("NAME_GATE_MODEL", "google/gemma-4-e4b")
 

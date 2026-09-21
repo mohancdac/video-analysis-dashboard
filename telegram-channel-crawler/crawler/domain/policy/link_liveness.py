@@ -11,6 +11,14 @@ from datetime import timedelta
 #: June" is one it should not make quietly.
 STALE_AFTER_HOURS = 24
 
+#: How old a check may be and still be printed on a report without being re-run.
+#:
+#: An hour, not `STALE_AFTER_HOURS`: a document issued today should say what was true today,
+#: and a verdict taken twenty-three hours ago is yesterday's answer wearing today's date. The
+#: window is not zero because a report regenerated twice in a morning -- which happens, and
+#: happens most on the channels under active work -- should not probe the same hosts twice.
+REPORT_MAX_AGE_HOURS = 1
+
 #: How many hosts one report will probe. Bounds the wait: a probe is up to 13s of timeouts and
 #: `link_check` runs 12 at a time, so 40 is about four batches. The 99th-percentile channel
 #: carries 311 domains and probing all of them would hold an HTTP request for minutes.
@@ -77,5 +85,5 @@ def times(row):
     return row.get("checked_at"), row.get("last_live_at"), row.get("last_dead_at")
 
 
-__all__ = ["BLOCKED", "DEAD", "LIVE", "PROBE_LIMIT", "RESPONDING", "STALE_AFTER_HOURS",
-           "UNKNOWN", "due_for_probe", "is_stale", "times"]
+__all__ = ["BLOCKED", "DEAD", "LIVE", "PROBE_LIMIT", "REPORT_MAX_AGE_HOURS", "RESPONDING",
+           "STALE_AFTER_HOURS", "UNKNOWN", "due_for_probe", "is_stale", "times"]

@@ -8,6 +8,7 @@ decides. The adapter runs the query, the policy decides.
 
 import psycopg2.extras
 
+from crawler.adapters.persistence.postgres.complaints import schema
 from crawler.domain.extraction import seeds as seed_kinds
 
 
@@ -27,24 +28,31 @@ class ComplaintRepository:
         return self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
 
     # ------------------------------------------------------------------------- writing
-    def remember(self, complaint_number, *, filed_by, note=None):
+    def remember(self, complaint_number, *, filed_by, note=None, complaint_date=None):
         """Record the complaint, or count another submission against it. Returns the case.
 
         A second filing is the normal way a complaint grows -- the officer learns of more
         channels -- so it is counted rather than refused, the reading `crawl.seeds` takes of a
         re-submitted seed. `filed_by` and `note` from the first filing are kept: credit for a
         filing stays with whoever made it.
+
+        `complaint_date` is theirs -- when the complaint reached the office that filed it --
+        and is `COALESCE`d like the note: a later filing that omits it must not erase the date
+        the first one carried, and the identifier printed on every report is built from it.
         """
+        schema.ensure_case_columns(self._conn)
         with self._cur() as cur:
             cur.execute("""
-                INSERT INTO complaints.cases (complaint_number, filed_by, note)
-                VALUES (%s, %s, %s)
+                INSERT INTO complaints.cases (complaint_number, filed_by, note, complaint_date)
+                VALUES (%s, %s, %s, %s)
                 ON CONFLICT (complaint_number) DO UPDATE SET
                     submissions   = complaints.cases.submissions + 1,
                     last_added_at = NOW(),
-                    note          = COALESCE(complaints.cases.note, EXCLUDED.note)
+                    note          = COALESCE(complaints.cases.note, EXCLUDED.note),
+                    complaint_date = COALESCE(complaints.cases.complaint_date,
+                                              EXCLUDED.complaint_date)
                 RETURNING *, (xmax = 0) AS was_new
-            """, (complaint_number, filed_by, note))
+            """, (complaint_number, filed_by, note, complaint_date))
             return dict(cur.fetchone())
 
     def add_target(self, complaint_number, *, raw_text, kind=None, identifier=None,

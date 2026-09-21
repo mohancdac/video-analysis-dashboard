@@ -69,39 +69,18 @@ Thumbs.db
 .vscode/
 *.swp
 
-# Claude Code (local agent config & state)
 .claude/
 CLAUDE.local.md
 
-# Downloaded channel media. Content-addressed blobs — evidence, often large, and in a
-# law-enforcement context not something to push to a remote by accident. The directory is
-# meant to move to a NAS wholesale; nothing records a path, only the content hash.
-#
-# ANCHORED with a leading slash, and it has to stay that way. A bare `media/` matches a
-# directory of that name at ANY depth, so it also silently excluded
-# `crawler/adapters/persistence/postgres/media/` — the OCR queue adapter and the `media`
-# schema DDL, 300 lines that `deps.py` and `ocr_api.py` both import. They were untracked for
-# as long as the rule was unanchored, and nothing said so: the working tree runs fine, and
-# only a fresh clone would have failed. Everything above this line that names a *top-level*
-# directory wants the same leading slash for the same reason.
+
 /media/
 lib/notes.txt
 
-# Case material dropped in by hand, and anything derived from it. Complaint spreadsheets
-# carry reference numbers and the targets of live investigations; a seed list extracted from
-# one is the same material rearranged. Neither is code, and a repo is the wrong place for
-# either — `git add -A` swept the first one into a commit once already.
+
 new_seeds.txt
 *complaint*.csv
 *complaint*.xlsx
 
-# The seed *files*. `crawl.seeds` replaced them: a text file cannot record who added a line,
-# when, whether it ever resolved, or what became of it, and `seeds_<run>.txt` silently
-# shadowed the shared copy so two runs could be seeded from different lists with nothing to
-# say so. Both files were already imported -- `crawl.seeds` holds their contents with
-# `first_added_by = 'seeds.txt'` -- and `seeds_freshrun.txt` names a run whose schema was
-# dropped in the merge. Untracked 2026-08-10, left on disk. They are lists of live targets,
-# which is the same material as the complaint spreadsheet above.
 seeds.txt
 seeds_*.txt
 
@@ -111,26 +90,18 @@ ocr_client/ocr-desktop\@.service
 
 deploy/cert/crawler-console.crt
 
-# Anchored, like every other top-level rule here. A bare name matches that name at *every*
-# depth -- the mistake that hid `crawler/adapters/persistence/postgres/media/` for weeks.
-# These three are empty stray files at the root, not directories worth excluding at depth.
+
 /low-lying
 /have
 /export
 
-# Postgres dumps taken before a migration. 775 MB on 2026-08-21, and untracked rather than
-# ignored, so `git add -A` would have committed it.
 /migration-backup-*/
 
-# The React console. Anchored, like every other rule here — a bare directory name matches at
-# every depth, which is how `media/` once excluded an adapter package nobody noticed was
-# untracked until a README would not stage.
 /web/node_modules/
 /web/dist/
 /web/.vite/
 /web/tsconfig.tsbuildinfo
 
-# The IDE workspace file. Per-machine paths and editor settings, not project code.
 /telegram-channel-crawler.code-workspace
 
 # --- Plans, notes and handouts: yours, not the repository's -------------------------------
@@ -157,3 +128,9 @@ deploy/cert/crawler-console.crt
 !/docs/postman/
 !/docs/complaint-api.md
 !/docs/telegram-integration.md
+/llm-message-gate-trial/
+/scripts/doc_to_docx.py
+/semantic-search-trial/
+
+#example report for enhancing the auto generated report: 
+/example_report

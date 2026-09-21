@@ -166,7 +166,8 @@ def build_case_file(ch, websites, statuses, media_rows, media_counts, messages, 
              # three; a reader given only the current answer cannot date it.
              **{k: (statuses.get(d["value"]) or {}).get(k)
                 for k in ("verdict", "detail", "http_status", "final_url", "page_title",
-                          "checked_at", "last_live_at", "last_dead_at")}}
+                          "checked_at", "last_live_at", "last_dead_at", "ip_addresses",
+                          "ip_providers", "ip_ptr", "cert_sha256")}}
             for d in websites["domains"]],
         "urls": [{"url": u["value"], "mentions": u["mentions"],
                   "verdict": (statuses.get(u["value"]) or {}).get("verdict")}

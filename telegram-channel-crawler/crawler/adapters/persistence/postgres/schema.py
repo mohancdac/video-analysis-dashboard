@@ -39,7 +39,23 @@ CREATE TABLE IF NOT EXISTS url_status (
     -- existed. Only a probe that reached a verdict writes them: `unknown` moves neither,
     -- because not knowing is not evidence either way.
     last_live_at TIMESTAMP,
-    last_dead_at TIMESTAMP
+    last_dead_at TIMESTAMP,
+    -- What the host resolved to, and the SHA-256 of the certificate it served. Both are
+    -- properties of one probe and are dated by its `checked_at`: an address changes when the
+    -- operator moves hosts, and that movement is itself a finding.
+    --
+    -- An array, because these hosts sit behind CDNs and routinely answer on several
+    -- addresses; recording one of them would make two probes of the same host look like a
+    -- relocation.
+    ip_addresses TEXT[],
+    -- Who holds each address, index for index with `ip_addresses`: the party a takedown
+    -- notice goes to, which the address alone does not name.
+    ip_providers TEXT[],
+    -- The reverse-DNS name of each address. Evidence in its own right: it is what separates a
+    -- shared delivery edge from the operator's own host, and it names the CDN's point of
+    -- presence -- `server-18-172-64-3.bom78.r.cloudfront.net` is Mumbai.
+    ip_ptr       TEXT[],
+    cert_sha256  TEXT
 );
 """
 
@@ -208,9 +224,18 @@ def ensure_status_check(conn):
 
 
 def ensure_url_status(conn):
-    """Creates the url_status table if this run's schema predates it. Cheap and idempotent."""
+    """Creates the url_status table if this run's schema predates it. Cheap and idempotent.
+
+    The two `ALTER`s are for a database that already has the table: `CREATE TABLE IF NOT
+    EXISTS` adds no column to one that exists, so without them every probe would write two
+    values into columns that are not there.
+    """
     with conn.cursor() as cur:
         cur.execute(URL_STATUS_DDL)
+        cur.execute("ALTER TABLE url_status ADD COLUMN IF NOT EXISTS ip_addresses TEXT[]")
+        cur.execute("ALTER TABLE url_status ADD COLUMN IF NOT EXISTS ip_providers TEXT[]")
+        cur.execute("ALTER TABLE url_status ADD COLUMN IF NOT EXISTS ip_ptr TEXT[]")
+        cur.execute("ALTER TABLE url_status ADD COLUMN IF NOT EXISTS cert_sha256 TEXT")
 
 
 def ensure_channel_promotions(conn):

@@ -12,6 +12,8 @@ who arrived through that handler.
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
+from datetime import date
+
 from pydantic import BaseModel
 
 from crawler.application import complaint_intake_use_case as complaint_intake
@@ -72,6 +74,15 @@ class Filing(BaseModel):
     channels: list[str | NamedChannel]
     note: str | None = None
 
+    #: The date the complaint reached the office that filed it -- **theirs, not ours.**
+    #: `ISO 8601`, `YYYY-MM-DD`. It is printed on the report as the date of complaint and is
+    #: the fourth segment of the document identifier, so a filing that omits it produces a
+    #: report identifier with that segment left out rather than a guessed date.
+    #:
+    #: Optional, because complaints filed before this existed carry none and a caller that
+    #: only polls has no reason to send one.
+    complaint_date: date | None = None
+
 
 @router.post("/api/complaints", status_code=202)
 async def file_complaint(body: Filing, principal=Depends(security.actor)):
@@ -93,6 +104,7 @@ async def file_complaint(body: Filing, principal=Depends(security.actor)):
             case, targets = complaint_intake.file_complaint(
                 principal, deps.RUN, complaint_number=body.complaint_number,
                 channels=body.channels, note=body.note,
+                complaint_date=body.complaint_date,
                 complaints=complaints, seeds=seeds, registry=registry, audit=audit)
         except ComplaintError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
@@ -227,7 +239,8 @@ async def report(complaint_number: int, channel_id: int,
                 # holds a service token and `refresh_liveness` refuses it, so a polled
                 # report never makes this machine call out on its own.
                 build_case=lambda: build_case(repos, channel_id, actor=principal),
-                renderer=renderer if format != "html" else None, audit=audit)
+                renderer=renderer if format != "html" else None, audit=audit,
+                logos=reports.letterhead())
         except NotNamed as exc:
             raise HTTPException(status_code=404, detail=str(exc))
         except NotReady as exc:

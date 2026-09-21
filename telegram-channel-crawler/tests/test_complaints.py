@@ -28,9 +28,10 @@ class Complaints:
         self._targets = list(targets)
         self._case = case
 
-    def remember(self, number, *, filed_by, note=None):
+    def remember(self, number, *, filed_by, note=None, complaint_date=None):
         self.calls.append(("remember", number, filed_by))
-        return {"complaint_number": number, "filed_by": filed_by, "submissions": 1}
+        return {"complaint_number": number, "filed_by": filed_by, "submissions": 1,
+                "complaint_date": complaint_date}
 
     def add_target(self, number, **kw):
         self.calls.append(("add_target", number, kw))

@@ -32,6 +32,12 @@ CREATE TABLE IF NOT EXISTS complaints.cases (
 
     received_at       TIMESTAMP NOT NULL DEFAULT NOW(),
 
+    -- **Their date, not ours.** `received_at` is when this row was written; this is when the
+    -- complaint was received by the office that filed it, which is the date printed on the
+    -- report and built into its identifier. Only they know it, so it arrives on the filing.
+    -- NULL is ordinary: a complaint filed before this existed, or by a caller that omits it.
+    complaint_date    DATE,
+
     -- A complaint grows: more channels arrive against the same number as the filing officer
     -- learns more. That is the normal way this is used, not an error, so the re-filing is
     -- counted rather than refused -- the same reading `crawl.seeds.times_submitted` takes.
@@ -83,6 +89,9 @@ CREATE INDEX IF NOT EXISTS complaints_targets_case_idx
 -- Additive, for a table that already exists in every deployment that filed anything.
 ALTER TABLE complaints.targets ADD COLUMN IF NOT EXISTS job_id TEXT;
 
+-- Additive, for a deployment whose cases table predates the date being sent.
+ALTER TABLE complaints.cases ADD COLUMN IF NOT EXISTS complaint_date DATE;
+
 -- What we have told the complaint-tracking tool, when, and whether it landed.
 --
 -- **This is not the state table the header refuses.** A target's state stays derived. This
@@ -126,3 +135,20 @@ def ensure_schema(conn):
     """Create the complaints schema and its tables if they are not already there."""
     with conn.cursor() as cur:
         cur.execute(DDL)
+
+
+def ensure_case_columns(conn):
+    """Add `cases` columns a live database predates. Cheap and idempotent.
+
+    **The `ALTER` inside `DDL` is not enough.** `DDL` runs at `ensure_schema` time and nothing
+    calls that in a running deployment -- so a column added to the string reaches a fresh
+    install and never reaches the database that has been taking filings for months. The
+    writer then names a column that is not there and every filing answers 500.
+
+    That is the same failure `ensure_url_status` exists for, and it cost this feature a live
+    outage on 2026-09-21: the other team filed a channel against an existing complaint and got
+    a 500, and so would every other filing, with or without a date.
+    """
+    with conn.cursor() as cur:
+        cur.execute("ALTER TABLE complaints.cases "
+                    "ADD COLUMN IF NOT EXISTS complaint_date DATE")

@@ -77,13 +77,27 @@ class RecordingDb:
         return [c[0] for c in self.calls]
 
 
+def _stub_judge(title, description=None):
+    """Stands in for the LLM name gate. A unit test must not dial the model.
+
+    **Without this the suite calls out to the network.** `ENFORCE_NICHE_FILTER` below puts
+    `name_gate.matches_niche` on the path, which posts to `NAME_GATE_URL` -- a LAN host in
+    `.env`. With the model box reachable the call merely made the test slow; with it off the
+    network each one burns `NAME_GATE_TIMEOUT` x `NAME_GATE_ATTEMPTS`, about 140 seconds, and
+    the whole suite times out. What is under test here is the forward path, not the model.
+    """
+    lowered = (title or "").lower()
+    return any(word in lowered for word in ("bet", "odds", "casino", "satta"))
+
+
 @pytest.fixture
 def wired(monkeypatch):
-    """Isolate handle_forward_source from Postgres and Telethon's real types."""
+    """Isolate handle_forward_source from Postgres, Telethon's real types and the model."""
     db = RecordingDb()
     # Installed over the repository the forward path reaches the database through.
     install_over(monkeypatch, CrawlHistoryRepository, db)
     monkeypatch.setattr(worker.config, "ENFORCE_NICHE_FILTER", True)
+    monkeypatch.setattr(worker.name_gate, "matches_niche", _stub_judge)
     return db
 
 

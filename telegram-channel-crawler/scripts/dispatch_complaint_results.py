@@ -153,7 +153,7 @@ def _report_builder(complaints, repos, audit):
             DISPATCHER, deps.RUN, complaint_number=complaint_number, channel_id=channel_id,
             complaints=complaints,
             build_case=lambda: reports.build_case(repos, channel_id),
-            renderer=renderer, audit=audit)
+            renderer=renderer, audit=audit, logos=reports.letterhead())
         return ReportFile(
             content=body if isinstance(body, bytes) else body.encode("utf-8"),
             filename=f"complaint-{complaint_number}-channel-{channel_id}."

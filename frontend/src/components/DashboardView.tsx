@@ -8,6 +8,7 @@ import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Loader2, Video, BarChart2, Clock, Target, CreditCard, Search, FileText, Sun, Moon } from "lucide-react";
 
+import { formatDurationMinSec } from "@/lib/utils";
 import { useDashboardMetrics } from "@/hooks/useDashboardMetrics";
 import { OverviewTab } from "./tabs/OverviewTab";
 import { TimelineTab } from "./tabs/TimelineTab";
@@ -189,7 +190,7 @@ export default function DashboardView() {
               <span>📊</span> {metrics.segmentCount} {metrics.segmentCount === 1 ? "segment" : "segments"}
             </div>
             <div className="flex items-center gap-1 bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 px-2.5 py-1 rounded-lg border border-slate-200/60 dark:border-slate-700/60 text-[11px]">
-              <span>⏱️</span> {metrics.totalDuration.toFixed(1)}s duration
+              <span>⏱️</span> {formatDurationMinSec(metrics.totalDuration)} duration
             </div>
             <div className={`flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] ${
               metrics.totalQrCodes > 0 

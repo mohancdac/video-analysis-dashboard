@@ -1,5 +1,7 @@
+import { formatTimeWindowMinSec } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import ReactECharts from "echarts-for-react";
+import { formatTime } from "@/lib/utils";
 
 export function TransactionsTab({ metrics }: { metrics: any }) {
   if (!metrics) return null;
@@ -64,7 +66,7 @@ export function TransactionsTab({ metrics }: { metrics: any }) {
                   <span className="font-bold text-amber-900">Seg {v.segment_index}</span>
                   <span className="text-xs bg-amber-200 text-amber-900 px-2 py-0.5 rounded font-bold">QR DETECTED</span>
                 </div>
-                <div className="text-xs text-amber-800 font-mono mb-1">{v.start_time.toFixed(2)}s - {v.end_time.toFixed(2)}s</div>
+                <div className="text-xs text-amber-800 font-mono mb-1">{formatTime(v.start_time)} – {formatTime(v.end_time)}</div>
                 <div className="text-[10px] text-amber-700">Tx Likely: {v.transaction_likely}% · Banking: {v.banking_context}% · Crypto: {v.crypto_context}%</div>
               </div>
             )) : <div className="text-slate-500 italic text-sm">No QR codes detected.</div>}
@@ -78,7 +80,7 @@ export function TransactionsTab({ metrics }: { metrics: any }) {
               const score = t.evidence?.final_score || t.betting_purpose_score || 0;
               return (
                 <div key={i} className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm">
-                  <div className="font-bold text-red-900 mb-1">✗ {t.transaction_time} — Attempt Not Confirmed</div>
+                  <div className="font-bold text-red-900 mb-1">✗ {formatTime(t.transaction_time)} — Attempt Not Confirmed</div>
                   <div className="text-[10px] text-red-700">Betting Score: {score.toFixed(1)} · Confidence: {t.confidence.toFixed(0)}%</div>
                   <div className="text-[10px] text-red-700 italic mt-1">No execution confirmation.</div>
                 </div>

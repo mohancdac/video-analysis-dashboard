@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
+import { cn, formatDurationMinSec, formatTimePoint, formatTimeWindowMinSec } from "@/lib/utils";
 import { 
   ArrowLeft, 
   ArrowRight, 
@@ -254,7 +254,7 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
           >
             {verdicts.map((v: any, i: number) => (
               <option key={v.id || i} value={i}>
-                Seg {(i + 1).toString().padStart(3, '0')} | {(v.start_time || 0).toFixed(2)}s - {(v.end_time || 0).toFixed(2)}s
+                Seg {(i + 1).toString().padStart(3, '0')} | {formatTimeWindowMinSec(v.start_time, v.end_time)}
               </option>
             ))}
           </select>
@@ -327,7 +327,7 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
                   Forensic Proof Frame
                 </CardTitle>
                 <span className="text-[11px] font-mono text-slate-400 bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
-                  Frame @ {((seg.start_time || 0) + 5.0).toFixed(1)}s (Window: {(seg.start_time || 0).toFixed(1)}s – {(seg.end_time || 0).toFixed(1)}s)
+                  Frame @ {formatTimePoint((seg.start_time || 0) + 5.0)} (Window: {formatTimeWindowMinSec(seg.start_time, seg.end_time)})
                 </span>
               </div>
               {seg.proof_frame && (
@@ -371,7 +371,7 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="text-[11px] font-mono text-slate-400">
-                      Aggregated across {durationSec}s segment window
+                      Aggregated across {formatDurationMinSec(Number(durationSec))} window
                     </span>
                     <span className="text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
                       {totalKeywords} keywords identified

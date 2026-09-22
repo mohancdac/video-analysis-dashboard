@@ -1,6 +1,8 @@
+import { formatTimeWindowMinSec } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import ReactECharts from "echarts-for-react";
 import { PlayCircle, Wallet, Bitcoin, AlertTriangle, QrCode, CheckCircle2, ShieldAlert } from "lucide-react";
+import { formatTime } from "@/lib/utils";
 
 export function TimelineTab({ metrics, summaryData }: { metrics: any, summaryData: any }) {
   if (!metrics || !summaryData) return null;
@@ -71,7 +73,7 @@ export function TimelineTab({ metrics, summaryData }: { metrics: any, summaryDat
       // Determine if there is a significant event here
       let isSignificant = false;
       let title = "Normal Activity";
-      let description = "No major forensic signals detected.";
+      let description = "No major signals detected.";
       let color = "bg-slate-200";
       let textColor = "text-slate-500";
       let Icon = PlayCircle;
@@ -144,7 +146,7 @@ export function TimelineTab({ metrics, summaryData }: { metrics: any, summaryDat
         }
 
         events.push({
-          time: `${seg.start_time.toFixed(1)}s - ${seg.end_time.toFixed(1)}s`,
+          time: formatTimeWindowMinSec(seg.start_time, seg.end_time),
           title,
           description,
           color,
@@ -174,7 +176,7 @@ export function TimelineTab({ metrics, summaryData }: { metrics: any, summaryDat
       <Card>
         <CardHeader>
           <CardTitle className="text-sm">Chronological Event Feed</CardTitle>
-          <p className="text-xs text-slate-500">A forensic step-by-step reconstruction of the video's activity timeline.</p>
+          <p className="text-xs text-slate-500">A step-by-step reconstruction of the video's activity timeline.</p>
         </CardHeader>
         <CardContent>
           <div className="relative pl-6 border-l-2 border-slate-200 space-y-8 ml-4 mt-4 font-['Inter']">

@@ -27,6 +27,7 @@ class VideoTask(Base):
     complaint_id = Column(String, index=True, nullable=True)
     job_id = Column(String, index=True, nullable=True)
     target_id = Column(String, index=True, nullable=True)
+    complaint_date = Column(String, nullable=True)
     
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     completed_at = Column(DateTime(timezone=True), nullable=True)

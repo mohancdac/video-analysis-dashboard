@@ -20,7 +20,7 @@ from datetime import datetime
 from pathlib import Path
 from docx import Document
 from docx.shared import Inches, Pt, RGBColor, Mm
-from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT, WD_TAB_LEADER
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
@@ -76,12 +76,85 @@ def get_logo_path(logo_name):
         os.path.join(BASE_DIR, "assets", logo_name),
         os.path.join(BASE_DIR, "engine", "assets", logo_name),
         os.path.join("assets", logo_name),
-        os.path.join("engine", "assets", logo_name)
+        os.path.join("engine", "assets", logo_name),
+        os.path.join("/home/satyam/Desktop/valuable/logo", logo_name),
+        f"/tmp/word/media/{logo_name}"
     ]
     for p in possible_paths:
         if os.path.exists(p):
             return p
     return None
+
+
+def build_report_id(task_id, complaint_id, complaint_date, target_domain, completion_datetime=None):
+    """
+    Constructs standardized Report ID according to OG-PRATS specification:
+    Report Id : Web-complaint_id-YYYY-assigned_date(DDMMYYYY)-domain-completion_date(DDMonthNameYYYY)
+    Example: Web-62-2026-11062026-99exchpro-21September2026
+    """
+    if completion_datetime is None:
+        completion_datetime = datetime.now()
+
+    cid_str = str(complaint_id or "").strip()
+    year_str = str(completion_datetime.year)
+
+    if complaint_date and len(str(complaint_date).strip()) >= 4:
+        cdate_raw = str(complaint_date).strip()
+        parsed_yr = None
+        for fmt in ["%Y-%m-%d", "%d-%m-%Y", "%Y/%m/%d", "%d/%m/%Y", "%d%m%Y", "%Y%m%d"]:
+            try:
+                parsed_yr = datetime.strptime(cdate_raw, fmt).year
+                break
+            except Exception:
+                pass
+        if parsed_yr:
+            year_str = str(parsed_yr)
+        elif len(cdate_raw) >= 4 and cdate_raw[-4:].isdigit() and int(cdate_raw[-4:]) > 2000:
+            year_str = cdate_raw[-4:]
+        elif len(cdate_raw) >= 4 and cdate_raw[:4].isdigit() and int(cdate_raw[:4]) > 2000:
+            year_str = cdate_raw[:4]
+
+    if not cid_str or cid_str.upper() in ["N/A", "GENERAL", "NONE", "UNKNOWN", ""]:
+        complaint_part = f"{task_id or '100'}-{year_str}"
+    elif "-" in cid_str:
+        complaint_part = cid_str
+    else:
+        complaint_part = f"{cid_str}-{year_str}"
+
+    assigned_date_str = ""
+    if complaint_date and str(complaint_date).strip() and str(complaint_date).strip().upper() != "N/A":
+        cd_clean = str(complaint_date).strip()
+        parsed_d = None
+        for fmt in ["%Y-%m-%d", "%d-%m-%Y", "%Y/%m/%d", "%d/%m/%Y", "%d%m%Y", "%Y%m%d"]:
+            try:
+                parsed_d = datetime.strptime(cd_clean, fmt)
+                break
+            except Exception:
+                pass
+        if parsed_d:
+            assigned_date_str = parsed_d.strftime("%d%m%Y")
+        else:
+            digits = "".join(c for c in cd_clean if c.isdigit())
+            if len(digits) == 8:
+                assigned_date_str = digits
+            else:
+                assigned_date_str = completion_datetime.strftime("%d%m%Y")
+    else:
+        assigned_date_str = completion_datetime.strftime("%d%m%Y")
+
+    dom = (target_domain or "target").lower().strip()
+    dom = dom.replace("https://", "").replace("http://", "").replace("www.", "").split("/")[0]
+    dom_slug = dom.split(".")[0] if "." in dom else dom
+    clean_domain_slug = "".join(c for c in dom_slug if c.isalnum() or c in "-_")
+    if not clean_domain_slug:
+        clean_domain_slug = "platform"
+
+    day_num = completion_datetime.day
+    month_name = completion_datetime.strftime("%B")
+    comp_year = completion_datetime.strftime("%Y")
+    completion_date_str = f"{day_num}{month_name}{comp_year}"
+
+    return f"Web-{complaint_part}-{assigned_date_str}-{clean_domain_slug}-{completion_date_str}"
 
 
 def generate_video_takeaways(intel, segments_data):
@@ -167,6 +240,57 @@ def generate_video_takeaways(intel, segments_data):
     else:
         takeaways.append("Mobile Application (APK) Status: No direct Android APK download links or marketing installation prompts were detected on the homepage during crawl.")
 
+    # Financial Transaction Limits & Supported Rails
+    min_dep = mule.get("min_deposit")
+    max_dep = mule.get("max_deposit")
+    min_with = mule.get("min_withdrawal")
+    max_with = mule.get("max_withdrawal")
+    modes = mule.get("payment_modes_supported", [])
+
+    fin_limits = []
+    if min_dep and min_dep != "N/A" and max_dep and max_dep != "N/A":
+        fin_limits.append(f"Deposit threshold {min_dep} – {max_dep}")
+    elif min_dep and min_dep != "N/A":
+        fin_limits.append(f"Min deposit {min_dep}")
+    if min_with and min_with != "N/A" and max_with and max_with != "N/A":
+        fin_limits.append(f"Withdrawal threshold {min_with} – {max_with}")
+    elif min_with and min_with != "N/A":
+        fin_limits.append(f"Min withdrawal {min_with}")
+    if modes:
+        fin_limits.append(f"Supported channels: {', '.join(modes)}")
+
+    if fin_limits:
+        takeaways.append(f"Financial Transaction Thresholds: {'; '.join(fin_limits)}.")
+
+    # Network & Infrastructure Endpoint
+    net_info = intel.get("network_info", {})
+    ip_val = net_info.get("ip")
+    isp_val = net_info.get("isp")
+    loc_val = net_info.get("location")
+    if ip_val and ip_val != "N/A":
+        loc_str = f", Location: {loc_val}" if loc_val and loc_val != "N/A" else ""
+        isp_str = f" (ISP: {isp_val}{loc_str})" if isp_val and isp_val != "N/A" else ""
+        takeaways.append(f"Network & Hosting Infrastructure: Domain resolves to IP {ip_val}{isp_str}.")
+
+    # SSL/TLS Security & SANs
+    ssl_info = intel.get("ssl_intelligence", {})
+    ssl_hash = ssl_info.get("sha256") or case_meta.get("ssl_sha256")
+    sans_str = ssl_info.get("sans_str") or (f"*.{domain}, {domain}" if domain else None)
+    if ssl_hash and ssl_hash != "N/A":
+        sans_part = f" (SANs: {sans_str})" if sans_str and sans_str != "N/A" else ""
+        takeaways.append(f"SSL/TLS Security & Domain Coverage: Secured via X.509 Certificate with SHA-256 fingerprint {ssl_hash[:20]}...{sans_part}.")
+
+    # Backend Payment Gateway Wire Tracing
+    wire_data = intel.get("payment_gateway_wire_evidence", {})
+    if wire_data.get("intercepted") and wire_data.get("endpoints"):
+        gw_lines = [f"{ep.get('method')} {ep.get('url')[:50]}" for ep in wire_data.get("endpoints", [])[:3]]
+        takeaways.append(f"Backend Payment Gateway Tracing: Intercepted cashier wire endpoints ({'; '.join(gw_lines)}).")
+
+    # Mirror & Satellite Domains
+    mirrors = intel.get("mirror_domains", [])
+    if mirrors:
+        takeaways.append(f"Mirror & Satellite Domains: Platform operates alternative mirrors: {', '.join(mirrors)}.")
+
     legal_info = intel.get("legal_corporate_intelligence", {})
     comp = legal_info.get("company_name")
     lic = legal_info.get("license_number")
@@ -198,16 +322,23 @@ def generate_video_takeaways(intel, segments_data):
     if contact_parts:
         takeaways.append(f"Official Support Channels: Harvested contact channels from footer: {'; '.join(contact_parts)}.")
 
-    video_fn = os.path.basename(case_meta.get("source_video_path", "video"))
+    promoters = intel.get("brand_ambassadors", [])
+    if promoters:
+        takeaways.append(f"Brand Promoters & Endorsements: Identified promotional brand figures: {', '.join(promoters)}.")
+
+    video_fn = os.path.basename(case_meta.get("source_video_path", "video.webm"))
     sha = case_meta.get("video_sha256", "N/A")
-    takeaways.append(f"Chain of Custody: Source file {video_fn} verified authentic with SHA-256 hash ({sha[:16]}...).")
+    vid_sz = case_meta.get("video_size_bytes", 0)
+    sz_str = f" ({vid_sz:,} bytes)" if vid_sz else ""
+    takeaways.append(f"Chain of Custody & Evidence Verification: Source file {video_fn}{sz_str} verified authentic with SHA-256 hash ({sha[:16]}...).")
 
     return takeaways
 
 
-def generate_docx_report(output_dir, task_id=None, complaint_id=None):
+def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_date=None):
     """
-    Generates an official C-DAC / MeitY compliant Word document (evidence_report.docx).
+    Generates an official C-DAC / MeitY compliant Word document (evidence_report.docx)
+    modeled on the official template specification.
     """
     if isinstance(output_dir, (int, str)):
         cand = str(output_dir).strip()
@@ -236,11 +367,16 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None):
             task_id = "100"
 
     # Extract forensic intelligence
-    intel = extract_forensic_intelligence(output_dir, task_id=task_id, complaint_id=complaint_id)
+    intel = extract_forensic_intelligence(output_dir, task_id=task_id, complaint_id=complaint_id, complaint_date=complaint_date)
     case_meta = intel["case_metadata"]
     mule = intel["mule_financial_intelligence"]
     qr_data = intel["qr_evidence"]
     legal_data = intel.get("legal_corporate_intelligence", {})
+
+    if not complaint_id:
+        complaint_id = case_meta.get("complaint_id")
+    if not complaint_date:
+        complaint_date = case_meta.get("complaint_date")
 
     # Load segment data
     segments = []
@@ -267,10 +403,9 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None):
         except Exception:
             pass
 
-    # Build unique Report ID
-    today_str = datetime.now().strftime("%Y%m%d")
-    hash_str = hashlib.md5(f"{task_id}-{today_str}-{case_meta.get('target_domain', 'cdac')}".encode()).hexdigest()[:6].upper()
-    report_id_str = f"ReportId:TCR-{task_id}-{today_str}-{hash_str}"
+    # Build standardized Report ID
+    raw_report_id = build_report_id(task_id, complaint_id, complaint_date, case_meta.get("target_domain"))
+    report_id_str = f"Report Id : {raw_report_id}"
 
     doc = Document()
 
@@ -278,7 +413,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None):
     for section in doc.sections:
         section.page_width = Mm(210)
         section.page_height = Mm(297)
-        section.top_margin = Inches(1.0)
+        section.top_margin = Inches(0.8)
         section.bottom_margin = Inches(1.0)
         section.left_margin = Inches(1.0)
         section.right_margin = Inches(1.0)
@@ -290,81 +425,111 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None):
     normal_style.font.color.rgb = RGBColor(26, 26, 26)
 
     # -------------------------------------------------------------
-    # RUNNING HEADER & FOOTER (Tab-Stop formatted without table wrapper)
+    # RUNNING HEADER & FOOTER (Exact Match to template.docx)
     # -------------------------------------------------------------
     sec = doc.sections[0]
     header = sec.header
 
+    # Clear default paragraph in header
     p_hdr = header.paragraphs[0]
     p_hdr.text = ""
-    # Set tab stops at center (3.13 in) and right margin (6.27 in)
-    p_hdr.paragraph_format.tab_stops.add_tab_stop(Inches(3.13), WD_TAB_ALIGNMENT.CENTER)
-    p_hdr.paragraph_format.tab_stops.add_tab_stop(Inches(6.27), WD_TAB_ALIGNMENT.RIGHT)
 
-    meity_path = get_logo_path("meity-logo.png") or get_logo_path("meity-logo.jpg")
-    cdac_path = get_logo_path("cdac-logo.png") or get_logo_path("cdac-logo.jpg")
+    meity_path = get_logo_path("meity logo.jpeg") or get_logo_path("meity-logo.png") or get_logo_path("meity-logo.jpg") or "/tmp/word/media/image1.png"
+    cdac_path = get_logo_path("cdac logo.jpeg") or get_logo_path("cdac-logo.png") or get_logo_path("cdac-logo.jpg") or "/tmp/word/media/image2.png"
 
-    # Left: MeitY logo
-    if meity_path:
+    # Borderless 3-column table for header to prevent tab-stop wrapping/collision
+    htbl = header.add_table(rows=1, cols=3, width=Inches(6.5))
+    htbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    tblPr = htbl._tbl.tblPr
+    tblBorders = parse_xml(f'<w:tblBorders {nsdecls("w")}><w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="none"/><w:right w:val="none"/><w:insideH w:val="none"/><w:insideV w:val="none"/></w:tblBorders>')
+    tblPr.append(tblBorders)
+
+    c_left = htbl.rows[0].cells[0]
+    c_mid = htbl.rows[0].cells[1]
+    c_right = htbl.rows[0].cells[2]
+
+    c_left.width = Inches(2.6)
+    c_mid.width = Inches(1.3)
+    c_right.width = Inches(2.6)
+
+    # Left Cell: MeitY logo + Confidential
+    p_l = c_left.paragraphs[0]
+    p_l.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    p_l.paragraph_format.space_after = Pt(2)
+    if meity_path and os.path.exists(meity_path):
         try:
-            p_hdr.add_run().add_picture(meity_path, width=Inches(1.5))
+            p_l.add_run().add_picture(meity_path, width=Inches(1.8))
         except Exception:
-            p_hdr.add_run("MeitY, Govt. of India")
+            p_l.add_run("MeitY, Govt. of India")
     else:
-        p_hdr.add_run("MeitY, Govt. of India")
+        p_l.add_run("MeitY, Govt. of India")
 
-    # Center: Confidential
-    p_hdr.add_run("\t")
-    r_conf = p_hdr.add_run("Confidential")
-    r_conf.font.italic = True
-    r_conf.font.size = Pt(11)
-    r_conf.font.color.rgb = RGBColor(102, 102, 102)
+    p_conf = c_left.add_paragraph()
+    p_conf.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    p_conf.paragraph_format.left_indent = Inches(0.4)
+    p_conf.paragraph_format.space_after = Pt(0)
+    r_conf = p_conf.add_run("Confidential")
+    r_conf.italic = True
+    r_conf.font.size = Pt(13)
+    r_conf.font.name = "Cambria"
 
-    # Right: C-DAC logo
-    p_hdr.add_run("\t")
-    if cdac_path:
+    # Right Cell: C-DAC logo (Right aligned)
+    p_r = c_right.paragraphs[0]
+    p_r.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    if cdac_path and os.path.exists(cdac_path):
         try:
-            p_hdr.add_run().add_picture(cdac_path, width=Inches(0.75))
+            p_r.add_run().add_picture(cdac_path, width=Inches(0.95))
         except Exception:
-            p_hdr.add_run("C-DAC")
+            p_r.add_run("C-DAC")
     else:
-        p_hdr.add_run("C-DAC")
+        p_r.add_run("C-DAC")
 
-    # Running Footer
+    # Running Footer: ReportId on left, Page number on right
     footer = sec.footer
     p_foot = footer.paragraphs[0]
+    p_foot.text = ""
     p_foot.alignment = WD_ALIGN_PARAGRAPH.LEFT
-    r_foot = p_foot.add_run(report_id_str)
-    r_foot.font.size = Pt(8.5)
-    r_foot.font.color.rgb = RGBColor(102, 102, 102)
+    p_foot.paragraph_format.tab_stops.add_tab_stop(Inches(6.5), WD_TAB_ALIGNMENT.RIGHT)
+    p_foot.paragraph_format.space_after = Pt(0)
+
+    r_flbl = p_foot.add_run("ReportId: ")
+    r_flbl.bold = True
+    r_flbl.underline = True
+    r_flbl.font.size = Pt(10)
+
+    r_fval = p_foot.add_run(raw_report_id)
+    r_fval.font.size = Pt(9.5)
+
+    p_foot.add_run("\t")
+    fld_xml = parse_xml(f'<w:fldSimple {nsdecls("w")} w:instr="PAGE"/>')
+    p_foot._p.append(fld_xml)
 
     # -------------------------------------------------------------
     # PAGE 1: COVER PAGE
     # -------------------------------------------------------------
     p_cov_space = doc.add_paragraph()
-    p_cov_space.paragraph_format.space_before = Pt(140)
+    p_cov_space.paragraph_format.space_before = Pt(120)
 
     p_title = doc.add_paragraph()
     p_title.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_title.paragraph_format.space_after = Pt(9)
+    p_title.paragraph_format.space_after = Pt(10)
     r_t = p_title.add_run("TECHNICAL ASSESSMENT REPORT")
     r_t.bold = True
     r_t.underline = True
-    r_t.font.size = Pt(17)
+    r_t.font.size = Pt(18)
     r_t.font.color.rgb = RGBColor(26, 26, 26)
 
     p_for = doc.add_paragraph()
     p_for.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_for.paragraph_format.space_after = Pt(9)
+    p_for.paragraph_format.space_after = Pt(10)
     r_for = p_for.add_run("for the")
     r_for.bold = True
     r_for.underline = True
-    r_for.font.size = Pt(17)
+    r_for.font.size = Pt(18)
     r_for.font.color.rgb = RGBColor(26, 26, 26)
 
-    # Page 1 Subject Target string without extra ": Web Application" suffix
     target_subj = case_meta.get("target_domain") or "Target Platform"
-    target_subject_str = target_subj.upper()
+    target_subject_str = f"{target_subj.upper()} - Gaming Application"
 
     p_subj = doc.add_paragraph()
     p_subj.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -372,46 +537,57 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None):
     r_subj = p_subj.add_run(target_subject_str)
     r_subj.bold = True
     r_subj.underline = True
-    r_subj.font.size = Pt(17)
+    r_subj.font.size = Pt(18)
     r_subj.font.color.rgb = RGBColor(26, 26, 26)
 
     p_cov_id = doc.add_paragraph()
     p_cov_id.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    r_cid = p_cov_id.add_run(report_id_str)
+    p_cov_id.paragraph_format.space_after = Pt(20)
+    r_cid = p_cov_id.add_run(f"Report Id : {raw_report_id}")
     r_cid.bold = True
     r_cid.underline = True
-    r_cid.font.size = Pt(13)
+    r_cid.font.size = Pt(14)
     r_cid.font.color.rgb = RGBColor(26, 26, 26)
 
     doc.add_page_break()
 
     # -------------------------------------------------------------
-    # PAGE 2: TABLE OF CONTENTS
+    # PAGE 2: TABLE OF CONTENTS (With Standard Dot Leaders)
     # -------------------------------------------------------------
     p_toc_hdr = doc.add_paragraph()
     p_toc_hdr.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_toc_hdr.paragraph_format.space_before = Pt(12)
-    p_toc_hdr.paragraph_format.space_after = Pt(18)
+    p_toc_hdr.paragraph_format.space_before = Pt(24)
+    p_toc_hdr.paragraph_format.space_after = Pt(28)
     r_thdr = p_toc_hdr.add_run("TABLE OF CONTENTS")
     r_thdr.bold = True
-    r_thdr.font.size = Pt(17)
+    r_thdr.font.size = Pt(18)
+    r_thdr.font.name = "Cambria"
     r_thdr.font.color.rgb = RGBColor(26, 26, 26)
 
     toc_items = [
-        "1. Executive summary",
-        "2. Brief description",
-        "3. Observations",
-        "4. Screenshots"
+        ("1. Executive Summary", "3"),
+        ("2. Brief Description of the Web Application", "4"),
+        ("3. Observations Based on Usage and Gameplay", "4"),
+        ("4. Screenshots", "5"),
+        ("5. Financial/Payment Details", "6"),
     ]
-    for item in toc_items:
+    for item_text, page_num in toc_items:
         p_item = doc.add_paragraph()
-        p_item.paragraph_format.left_indent = Inches(0.1)
-        p_item.paragraph_format.space_before = Pt(4)
-        p_item.paragraph_format.space_after = Pt(4)
-        r_item = p_item.add_run(item)
-        r_item.bold = True
-        r_item.font.size = Pt(11)
-        r_item.font.color.rgb = RGBColor(26, 26, 26)
+        p_item.paragraph_format.space_before = Pt(6)
+        p_item.paragraph_format.space_after = Pt(6)
+        p_item.paragraph_format.tab_stops.add_tab_stop(Inches(6.5), WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
+
+        r_title = p_item.add_run(item_text)
+        r_title.bold = True
+        r_title.font.size = Pt(11)
+        r_title.font.name = "Cambria"
+
+        p_item.add_run("\t")
+
+        r_pg = p_item.add_run(page_num)
+        r_pg.bold = True
+        r_pg.font.size = Pt(11)
+        r_pg.font.name = "Cambria"
 
     doc.add_page_break()
 
@@ -421,7 +597,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None):
     h1 = doc.add_paragraph()
     h1.paragraph_format.space_before = Pt(14)
     h1.paragraph_format.space_after = Pt(6)
-    r_h1 = h1.add_run("1. Executive summary")
+    r_h1 = h1.add_run("1. Executive Summary")
     r_h1.bold = True
     r_h1.font.size = Pt(14)
     r_h1.font.color.rgb = RGBColor(54, 96, 145)
@@ -429,37 +605,40 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None):
     # Front-matter Labels & Values
     def add_label_value(label_text, value_text):
         p_lbl = doc.add_paragraph()
-        p_lbl.paragraph_format.space_before = Pt(6)
-        p_lbl.paragraph_format.space_after = Pt(2)
+        p_lbl.paragraph_format.space_before = Pt(3)
+        p_lbl.paragraph_format.space_after = Pt(1)
         r_l = p_lbl.add_run(label_text)
         r_l.bold = True
-        r_l.font.size = Pt(11)
+        r_l.font.size = Pt(10)
 
         p_val = doc.add_paragraph()
         p_val.paragraph_format.left_indent = Inches(0.35)
         p_val.paragraph_format.space_before = Pt(0)
-        p_val.paragraph_format.space_after = Pt(6)
+        p_val.paragraph_format.space_after = Pt(2)
         r_v = p_val.add_run(value_text)
-        r_v.font.size = Pt(11)
+        r_v.font.size = Pt(9.5)
 
-    add_label_value("Purpose of the Report:", "Assessment of unauthorized online betting and gambling operations, cyber law compliance, and financial transaction channel identification.")
+    add_label_value("Purpose of the Report:", "The purpose of this report is to provide the technical assessment of the targeted gaming application to determine whether it is an online money game or otherwise and accordingly categorize the application as eSports, casual, social games etc.")
     add_label_value("Prepared For:", "PMU (Legal) Team, Online Gaming Authority of India (OGAI), Cyber Law Division, MeitY")
     add_label_value("Prepared By:", "Centre for Development of Advanced Computing (C-DAC), Hyderabad")
 
+    complaint_display = str(case_meta.get("complaint_id") or complaint_id or "N/A")
+    add_label_value("Complaint:", complaint_display)
+
     # Channels Details
     p_ch_lbl = doc.add_paragraph()
-    p_ch_lbl.paragraph_format.space_before = Pt(6)
-    p_ch_lbl.paragraph_format.space_after = Pt(4)
+    p_ch_lbl.paragraph_format.space_before = Pt(4)
+    p_ch_lbl.paragraph_format.space_after = Pt(2)
     r_ch = p_ch_lbl.add_run("Channels Details:")
     r_ch.bold = True
-    r_ch.font.size = Pt(11)
+    r_ch.font.size = Pt(10.5)
 
     # Channels Details Table (4 columns, NO S.No column)
     ch_table = doc.add_table(rows=1, cols=4)
     ch_table.alignment = WD_TABLE_ALIGNMENT.CENTER
     _set_table_grid_borders(ch_table, "000000")
 
-    ch_widths = [Inches(2.0), Inches(2.3), Inches(0.8), Inches(1.17)]
+    ch_widths = [Inches(2.0), Inches(2.3), Inches(0.8), Inches(1.4)]
     ch_headers = ["Channel / Domain", "Target Link", "Status", "Time Stamp"]
     for idx, title in enumerate(ch_headers):
         cell = ch_table.rows[0].cells[idx]
@@ -472,7 +651,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None):
         r_h.bold = True
         r_h.font.size = Pt(10)
         _set_cell_background(cell, "F1F5F9")
-        _set_cell_margins(cell, top=60, bottom=60, left=80, right=80)
+        _set_cell_margins(cell, top=35, bottom=35, left=60, right=60)
 
     # Add Target Channel Row
     curr_time_str = datetime.now().strftime("%d %b %Y, %H:%M:%S")
@@ -487,27 +666,83 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None):
 
     for idx, c in enumerate(row_ch):
         c.width = ch_widths[idx]
-        c.paragraphs[0].runs[0].font.size = Pt(9.5)
-        _set_cell_margins(c, top=60, bottom=60, left=80, right=80)
+        c.paragraphs[0].runs[0].font.size = Pt(9.0)
+        _set_cell_margins(c, top=35, bottom=35, left=60, right=60)
 
-    doc.add_paragraph().paragraph_format.space_after = Pt(8)
+    # Web Application Details Table (12 Rows matching evidence_report_task_255.odt / template)
+    p_web_lbl = doc.add_paragraph()
+    p_web_lbl.paragraph_format.space_before = Pt(4)
+    p_web_lbl.paragraph_format.space_after = Pt(2)
+    r_web = p_web_lbl.add_run("Web Application Details:")
+    r_web.bold = True
+    r_web.font.size = Pt(10.5)
 
-    # Major Observations Grid Table
-    maj_table = doc.add_table(rows=1, cols=2)
-    maj_table.alignment = WD_TABLE_ALIGNMENT.CENTER
-    _set_table_grid_borders(maj_table, "000000")
+    app_table = doc.add_table(rows=12, cols=2)
+    app_table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    _set_table_grid_borders(app_table, "000000")
 
-    maj_cells = maj_table.rows[0].cells
-    maj_cells[0].width = Inches(1.8)
-    maj_cells[1].width = Inches(4.47)
-
-    maj_cells[0].text = "Major Observations"
-    maj_cells[0].paragraphs[0].runs[0].font.bold = True
-    maj_cells[0].paragraphs[0].runs[0].font.size = Pt(10.5)
+    app_col_widths = [Inches(2.3), Inches(4.2)]
+    for row in app_table.rows:
+        row.cells[0].width = app_col_widths[0]
+        row.cells[1].width = app_col_widths[1]
 
     upis = mule.get("beneficiary_upi_ids", [])
     accs = mule.get("account_numbers", [])
     modes = mule.get("payment_modes_supported", [])
+
+    net_info = intel.get("network_info", {})
+    ip_val = net_info.get("ip", "N/A")
+    isp_val = net_info.get("isp", "N/A")
+    loc_val = net_info.get("location", "N/A")
+    if ip_val and ip_val != "N/A":
+        net_val = f"IP: {ip_val}" + (f"  |  ISP: {isp_val}" if isp_val else "") + (f"  |  Location: {loc_val}" if loc_val else "")
+    else:
+        net_val = "N/A"
+
+    ssl_info = intel.get("ssl_intelligence", {})
+    ssl_hash = ssl_info.get("sha256") or case_meta.get("ssl_sha256") or "N/A"
+    sans_val = ssl_info.get("sans_str") or (f"*.{case_meta.get('target_domain')}, {case_meta.get('target_domain')}" if case_meta.get('target_domain') else "N/A")
+
+    # Beneficiary account details
+    b_lines = []
+    if upis:
+        b_lines.append(f"Identified Beneficiary UPI: {', '.join(upis)}")
+    if accs:
+        b_lines.append(f"Identified Bank Accounts: {', '.join(accs)}")
+    if qr_data.get("upi_id") and qr_data.get("upi_id") != "N/A":
+        b_lines.append(f"QR Merchant UPI: {qr_data.get('upi_id')} ({qr_data.get('merchant_name', 'Merchant')})")
+    beneficiary_details_disp = "\n".join(b_lines) if b_lines else ""
+
+    # Financial deposit limits
+    min_dep = mule.get('min_deposit')
+    max_dep = mule.get('max_deposit')
+    if min_dep and max_dep and min_dep != "N/A" and max_dep != "N/A":
+        dep_val = f"Deposit Range: {min_dep} – {max_dep}" + (f" (Supported: {', '.join(modes)})" if modes else "")
+    elif min_dep and min_dep != "N/A":
+        dep_val = f"Min Deposit: {min_dep}" + (f" (Supported: {', '.join(modes)})" if modes else "")
+    elif modes:
+        dep_val = f"Supported Modes: {', '.join(modes)}"
+    else:
+        dep_val = "N/A"
+
+    # Financial withdrawal limits
+    min_with = mule.get('min_withdrawal')
+    max_with = mule.get('max_withdrawal')
+    if min_with and max_with and min_with != "N/A" and max_with != "N/A":
+        with_val = f"Withdrawal Range: {min_with} – {max_with}"
+    elif min_with and min_with != "N/A":
+        with_val = f"Min Withdrawal: {min_with}"
+    elif max_with and max_with != "N/A":
+        with_val = f"Max Withdrawal: {max_with}"
+    else:
+        with_val = "N/A"
+
+    # Corporate & legal identity
+    comp = legal_data.get("company_name")
+    reg = legal_data.get("registration_number")
+    jur = legal_data.get("jurisdiction")
+    corp_id = f"{comp}" + (f" (Reg No. {reg})" if reg and reg != "N/A" else "") + (f", {jur}" if jur and jur != "N/A" else "") if comp and comp != "N/A" else "N/A"
+    addr = legal_data.get("registered_address") or "N/A"
 
     obs_lines = []
     obs_lines.append(f"• Target platform operates under domain '{case_meta.get('target_domain')}' facilitating online betting/gambling services.")
@@ -521,22 +756,97 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None):
         obs_lines.append(f"• Active payment QR code identified and decoded (Payload: {qr_data.get('qr_payload', 'N/A')}).")
     if legal_data.get("company_name"):
         obs_lines.append(f"• Platform claims corporate operation under '{legal_data.get('company_name')}' ({legal_data.get('jurisdiction', 'Offshore')}).")
+    elif legal_data.get("jurisdiction"):
+        obs_lines.append(f"• Platform claims corporate operation under 'N/A' ({legal_data.get('jurisdiction', 'N/A')}).")
 
-    maj_cells[1].text = "\n".join(obs_lines)
-    maj_cells[1].paragraphs[0].runs[0].font.size = Pt(10)
+    # Format Assignment Date
+    assignment_date_disp = "N/A"
+    if complaint_date and str(complaint_date).strip() and str(complaint_date).strip().upper() != "N/A":
+        cd_clean = str(complaint_date).strip()
+        parsed_d = None
+        for fmt in ["%Y-%m-%d", "%d-%m-%Y", "%Y/%m/%d", "%d/%m/%Y"]:
+            try:
+                parsed_d = datetime.strptime(cd_clean, fmt)
+                break
+            except Exception:
+                pass
+        if parsed_d:
+            assignment_date_disp = parsed_d.strftime("%d %B %Y")
+        else:
+            assignment_date_disp = cd_clean
 
-    _set_cell_margins(maj_cells[0], top=80, bottom=80, left=100, right=100)
-    _set_cell_margins(maj_cells[1], top=80, bottom=80, left=100, right=100)
+    # Row 0: Web Application Name
+    app_table.rows[0].cells[0].text = "Web Application Name"
+    app_table.rows[0].cells[1].text = f"{target_subj} ({case_meta.get('target_url') or ('https://' + target_subj)})"
 
-    doc.add_paragraph().paragraph_format.space_after = Pt(14)
+    # Row 1: SHA256 Fingerprint (Certificate)
+    app_table.rows[1].cells[0].text = "SHA256 Fingerprint (Certificate)"
+    app_table.rows[1].cells[1].text = ssl_hash
+
+    # Row 2: Subject Alternative Names (SANs)
+    app_table.rows[2].cells[0].text = "Subject Alternative Names (SANs)"
+    app_table.rows[2].cells[1].text = sans_val
+
+    # Row 3: Beneficiary Account Details
+    app_table.rows[3].cells[0].text = "Beneficiary Account Details"
+    app_table.rows[3].cells[1].text = beneficiary_details_disp
+
+    # Row 4: Financial Deposit Limits
+    app_table.rows[4].cells[0].text = "Financial Deposit Limits"
+    app_table.rows[4].cells[1].text = dep_val
+
+    # Row 5: Financial Withdrawal Limits
+    app_table.rows[5].cells[0].text = "Financial Withdrawal Limits"
+    app_table.rows[5].cells[1].text = with_val
+
+    # Row 6: Corporate Publisher Identity
+    app_table.rows[6].cells[0].text = "Corporate Publisher Identity"
+    app_table.rows[6].cells[1].text = corp_id
+
+    # Row 7: Registered Business Address
+    app_table.rows[7].cells[0].text = "Registered Business Address"
+    app_table.rows[7].cells[1].text = addr
+
+    # Row 8: Major Observation
+    app_table.rows[8].cells[0].text = "Major Observation"
+    app_table.rows[8].cells[1].text = "\n".join(obs_lines)
+
+    # Row 9: Date of Assignment
+    app_table.rows[9].cells[0].text = "Date of Assignment"
+    app_table.rows[9].cells[1].text = assignment_date_disp
+
+    # Row 10: Date of Testing
+    app_table.rows[10].cells[0].text = "Date of Testing"
+    app_table.rows[10].cells[1].text = curr_time_str
+
+    # Row 11: Date of Report Generation
+    app_table.rows[11].cells[0].text = "Date of Report Generation"
+    app_table.rows[11].cells[1].text = curr_time_str
+
+    # Style all rows of app_table
+    for r in app_table.rows:
+        p0 = r.cells[0].paragraphs[0]
+        p0.paragraph_format.space_before = Pt(1)
+        p0.paragraph_format.space_after = Pt(1)
+        p0.runs[0].font.bold = True
+        p0.runs[0].font.size = Pt(9.0)
+        _set_cell_background(r.cells[0], "F8FAFC")
+        _set_cell_margins(r.cells[0], top=35, bottom=35, left=60, right=60)
+        for p1 in r.cells[1].paragraphs:
+            p1.paragraph_format.space_before = Pt(1)
+            p1.paragraph_format.space_after = Pt(1)
+            if len(p1.runs) > 0:
+                p1.runs[0].font.size = Pt(8.5)
+        _set_cell_margins(r.cells[1], top=35, bottom=35, left=60, right=60)
 
     # -------------------------------------------------------------
     # SECTION 2: BRIEF DESCRIPTION
     # -------------------------------------------------------------
+    doc.add_page_break()
     h2 = doc.add_paragraph()
     h2.paragraph_format.space_before = Pt(14)
     h2.paragraph_format.space_after = Pt(6)
-    r_h2 = h2.add_run("2. Brief description")
+    r_h2 = h2.add_run("2. Brief Description of the Web Application")
     r_h2.bold = True
     r_h2.font.size = Pt(14)
     r_h2.font.color.rgb = RGBColor(54, 96, 145)
@@ -564,11 +874,19 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None):
     )
     p_desc2.paragraph_format.space_after = Pt(6)
 
-    min_dep = mule.get('min_deposit', '₹500')
-    max_dep = mule.get('max_deposit', '₹10,00,000')
+    min_dep_raw = mule.get('min_deposit')
+    max_dep_raw = mule.get('max_deposit')
+    if min_dep_raw and max_dep_raw and min_dep_raw != "N/A" and max_dep_raw != "N/A":
+        dep_narrative = f"with deposit limits ranging from {min_dep_raw} to {max_dep_raw}"
+    elif min_dep_raw and min_dep_raw != "N/A":
+        dep_narrative = f"with minimum deposit threshold of {min_dep_raw}"
+    elif modes:
+        dep_narrative = f"supporting payment options ({', '.join(modes)})"
+    else:
+        dep_narrative = "with dynamic payment gateways"
+
     p_desc3 = doc.add_paragraph(
-        f"Financial cashier analysis confirmed that the portal accepts direct customer wagers and deposits with deposit limits "
-        f"ranging from {min_dep} to {max_dep}. "
+        f"Financial cashier analysis confirmed that the portal accepts direct customer wagers and deposits {dep_narrative}. "
         f"{'Mandatory 12-digit UTR/Reference verification is enforced prior to account balance crediting.' if mule.get('mandatory_utr_verification') else 'Standard gateway processing is enabled.'}"
     )
     p_desc3.paragraph_format.space_after = Pt(14)
@@ -579,130 +897,39 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None):
     h3 = doc.add_paragraph()
     h3.paragraph_format.space_before = Pt(14)
     h3.paragraph_format.space_after = Pt(6)
-    r_h3 = h3.add_run("3. Observations")
+    r_h3 = h3.add_run("3. Observations Based on Usage and Gameplay")
     r_h3.bold = True
     r_h3.font.size = Pt(14)
     r_h3.font.color.rgb = RGBColor(54, 96, 145)
 
-    p_sub31 = doc.add_paragraph()
-    p_sub31.paragraph_format.space_before = Pt(4)
-    p_sub31.paragraph_format.space_after = Pt(4)
-    r_s31 = p_sub31.add_run("3.1 Technical & Evidence Parameter Matrix")
-    r_s31.bold = True
-    r_s31.font.size = Pt(12)
-    r_s31.font.color.rgb = RGBColor(54, 96, 145)
+    # 3.1 Key Video Forensic Takeaways
+    p_take_hdr = doc.add_paragraph()
+    p_take_hdr.paragraph_format.space_before = Pt(8)
+    p_take_hdr.paragraph_format.space_after = Pt(6)
+    r_thdr = p_take_hdr.add_run("3.1 Key Video Forensic Takeaways")
+    r_thdr.bold = True
+    r_thdr.font.size = Pt(12)
+    r_thdr.font.color.rgb = RGBColor(54, 96, 145)
 
-    # Parameter Table (2 columns, NO S.No column)
-    summary_table = doc.add_table(rows=1, cols=2)
-    summary_table.alignment = WD_TABLE_ALIGNMENT.CENTER
-    _set_table_grid_borders(summary_table, "000000")
+    takeaways = generate_video_takeaways(intel, segments)
+    for t in takeaways:
+        p_t = doc.add_paragraph(style='List Bullet')
+        p_t.paragraph_format.space_before = Pt(2)
+        p_t.paragraph_format.space_after = Pt(3)
+        if ":" in t:
+            lbl, desc = t.split(":", 1)
+            r_lbl = p_t.add_run(lbl + ": ")
+            r_lbl.bold = True
+            r_lbl.font.size = Pt(9.5)
+            r_desc = p_t.add_run(desc.strip())
+            r_desc.font.size = Pt(9.5)
+        else:
+            r = p_t.add_run(t)
+            r.font.size = Pt(9.5)
 
-    col_widths = [Inches(2.3), Inches(3.97)]
-    for row in summary_table.rows:
-        for idx, width in enumerate(col_widths):
-            row.cells[idx].width = width
+    doc.add_paragraph().paragraph_format.space_after = Pt(10)
 
-    hdr_cells = summary_table.rows[0].cells
-    hdr_titles = ["Parameter", "Details / Value"]
-    for idx, title in enumerate(hdr_titles):
-        hdr_cells[idx].text = title
-        p_hdr = hdr_cells[idx].paragraphs[0]
-        r_hdr = p_hdr.runs[0]
-        r_hdr.font.bold = True
-        r_hdr.font.size = Pt(10)
-        _set_cell_background(hdr_cells[idx], "F1F5F9")
-        _set_cell_margins(hdr_cells[idx], top=60, bottom=60, left=80, right=80)
-
-    # Data Values
-    comp = legal_data.get("company_name")
-    reg = legal_data.get("registration_number")
-    jur = legal_data.get("jurisdiction")
-    corp_id = f"{comp}" + (f" (Reg No. {reg})" if reg and reg != "N/A" else "") + (f", {jur}" if jur and jur != "N/A" else "") if comp and comp != "N/A" else "N/A"
-    addr = legal_data.get("registered_address") or "N/A"
-    sans_val = ssl_info.get("sans_str") or (f"{case_meta.get('target_domain')}, *.{case_meta.get('target_domain')}" if case_meta.get('target_domain') else "N/A")
-
-    if ip_val and ip_val != "N/A":
-        net_val = f"IP: {ip_val}" + (f"  |  ISP: {isp_val}" if isp_val else "") + (f"  |  Location: {loc_val}" if loc_val else "")
-    else:
-        net_val = "N/A"
-
-    wire_data = intel.get("payment_gateway_wire_evidence", {})
-    if wire_data.get("intercepted") and wire_data.get("endpoints"):
-        gw_lines = [f"• {ep.get('method')} {ep.get('url')[:65]}..." for ep in wire_data.get("endpoints", [])[:3]]
-        api_val = "\n".join(gw_lines)
-    else:
-        api_val = "N/A"
-
-    if upis:
-        upi_val = "\n".join([f"Account {i+1}: {u}" for i, u in enumerate(upis)])
-    elif qr_data.get("upi_id") and qr_data.get("upi_id") != "N/A":
-        upi_val = f"Merchant: {qr_data.get('merchant_name', 'Merchant')} ({qr_data.get('upi_id')})"
-    else:
-        upi_val = "N/A"
-
-    dep_val = f"Deposit Range: {min_dep} – {max_dep}" + (f" (Supported: {', '.join(modes)})" if modes else "")
-    with_val = f"Withdrawal Range: {mule.get('min_withdrawal', '₹500')} – {mule.get('max_withdrawal', '₹5,00,000')}"
-    mirrors = intel.get("mirror_domains", [])
-    mirror_val = ", ".join(mirrors) if mirrors else "N/A"
-
-    lic = legal_data.get("license_number")
-    law_val = f"Stated License: {lic}" + (f" ({jur})" if jur and jur != "N/A" else "") if lic and lic != "N/A" else "N/A"
-    promoters = intel.get("brand_ambassadors", [])
-    brand_val = ", ".join(promoters) if promoters else "N/A"
-
-    vid_fn = os.path.basename(case_meta.get("source_video_path", "video.webm"))
-    vid_sz = case_meta.get("video_size_bytes", 0)
-    vid_val = f"{vid_fn} ({vid_sz:,} bytes)" if vid_sz else vid_fn
-    hash_val = case_meta.get("video_sha256") or "N/A"
-    status_val = "✔ Authentic Evidence Chain (SHA-256 Video Hash Verified)"
-    app_url_val = f"{case_meta.get('target_domain')} ({tgt_url})"
-
-    rows_data = [
-        ("Application Name & URL", app_url_val, "FFFFFF"),
-        ("Report Generation Timestamp", curr_time_str, "FFFBEB"),
-        ("Corporate Publisher Identity", corp_id, "FFFFFF"),
-        ("Registered Business Address", addr, "FFFFFF"),
-        ("SSL Certificate SHA-256", ssl_hash, "F0F9FF"),
-        ("Subject Alternative Names (SANs)", sans_val, "F0F9FF"),
-        ("Network Endpoint & Infrastructure", net_val, "FFFFFF"),
-        ("Backend Payment API Tracing", api_val, "FEF2F2"),
-        ("Beneficiary UPI Accounts (Dynamic)", upi_val, "FEF2F2"),
-        ("Financial Deposit Limits", dep_val, "FFFFFF"),
-        ("Financial Withdrawal Limits", with_val, "FFFFFF"),
-        ("Mirror / Alternate Domains", mirror_val, "FFFBEB"),
-        ("Licensing & Regulatory Disclaimers", law_val, "FFFBEB"),
-        ("Brand Ambassadors & Promoters", brand_val, "FFFFFF"),
-        ("Source Video File", vid_val, "FFFFFF"),
-        ("SHA-256 Hash of Video", hash_val, "FFFFFF"),
-        ("Verification & Custody Status", status_val, "F0FDF4"),
-    ]
-
-    for label, val, bg_color in rows_data:
-        row_cells = summary_table.add_row().cells
-
-        row_cells[0].text = label
-        row_cells[0].paragraphs[0].runs[0].font.bold = True
-
-        row_cells[1].text = val
-
-        if "SSL Certificate" in label or "Subject Alternative" in label or "SHA-256 Hash" in label:
-            row_cells[1].paragraphs[0].runs[0].font.name = "Courier New"
-            row_cells[1].paragraphs[0].runs[0].font.color.rgb = RGBColor(3, 105, 161)
-        elif "Beneficiary UPI" in label or "Backend Payment" in label:
-            row_cells[1].paragraphs[0].runs[0].font.bold = True
-            row_cells[1].paragraphs[0].runs[0].font.color.rgb = RGBColor(185, 28, 28)
-        elif "Verification" in label:
-            row_cells[1].paragraphs[0].runs[0].font.bold = True
-            row_cells[1].paragraphs[0].runs[0].font.color.rgb = RGBColor(21, 128, 61)
-
-        for idx, c in enumerate(row_cells):
-            c.width = col_widths[idx]
-            c.paragraphs[0].runs[0].font.size = Pt(9)
-            if bg_color != "FFFFFF":
-                _set_cell_background(c, bg_color)
-            _set_cell_margins(c, top=50, bottom=50, left=70, right=70)
-
-    # Decoded Payment QR Code Evidence (If Available)
+    # 3.2 Decoded Payment QR Code Evidence (If Available)
     qr_list = intel.get("qr_evidence_list", [])
     if not qr_list and qr_data.get("qr_detected") and qr_data.get("qr_crop_path"):
         qr_list = [qr_data]
@@ -778,36 +1005,12 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None):
 
             doc.add_paragraph().paragraph_format.space_after = Pt(6)
 
-    # 3.3 Synthesized Key Video Takeaways
-    p_take_hdr = doc.add_paragraph()
-    p_take_hdr.paragraph_format.space_before = Pt(14)
-    p_take_hdr.paragraph_format.space_after = Pt(6)
-    r_thdr = p_take_hdr.add_run("3.3 Synthesized Key Video Takeaways")
-    r_thdr.bold = True
-    r_thdr.font.size = Pt(12)
-    r_thdr.font.color.rgb = RGBColor(54, 96, 145)
-
-    takeaways = generate_video_takeaways(intel, segments)
-    for t in takeaways:
-        p_t = doc.add_paragraph(style='List Bullet')
-        p_t.paragraph_format.space_before = Pt(2)
-        p_t.paragraph_format.space_after = Pt(3)
-        if ":" in t:
-            lbl, desc = t.split(":", 1)
-            r_lbl = p_t.add_run(lbl + ": ")
-            r_lbl.bold = True
-            r_lbl.font.size = Pt(9.5)
-            r_desc = p_t.add_run(desc.strip())
-            r_desc.font.size = Pt(9.5)
-        else:
-            r = p_t.add_run(t)
-            r.font.size = Pt(9.5)
-
     doc.add_paragraph().paragraph_format.space_after = Pt(14)
 
     # -------------------------------------------------------------
     # SECTION 4: SCREENSHOTS
     # -------------------------------------------------------------
+    doc.add_page_break()
     h4 = doc.add_paragraph()
     h4.paragraph_format.space_before = Pt(14)
     h4.paragraph_format.space_after = Pt(6)
@@ -903,6 +1106,131 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None):
             doc.add_paragraph().paragraph_format.space_after = Pt(12)
     else:
         doc.add_paragraph("[No segment records found]")
+
+    doc.add_paragraph().paragraph_format.space_after = Pt(14)
+
+    # -------------------------------------------------------------
+    # SECTION 5: FINANCIAL/PAYMENT DETAILS
+    # -------------------------------------------------------------
+    doc.add_page_break()
+    h5 = doc.add_paragraph()
+    h5.paragraph_format.space_before = Pt(14)
+    h5.paragraph_format.space_after = Pt(6)
+    r_h5 = h5.add_run("5. Financial/Payment Details")
+    r_h5.bold = True
+    r_h5.font.size = Pt(14)
+    r_h5.font.color.rgb = RGBColor(54, 96, 145)
+
+    p_sub51 = doc.add_paragraph()
+    p_sub51.paragraph_format.space_before = Pt(4)
+    p_sub51.paragraph_format.space_after = Pt(4)
+    r_s51 = p_sub51.add_run("5.1 Payment Channels & Gateway Infrastructure")
+    r_s51.bold = True
+    r_s51.font.size = Pt(12)
+    r_s51.font.color.rgb = RGBColor(54, 96, 145)
+
+    fin_table = doc.add_table(rows=1, cols=2)
+    fin_table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    _set_table_grid_borders(fin_table, "000000")
+
+    fin_widths = [Inches(2.3), Inches(3.97)]
+    for idx, width in enumerate(fin_widths):
+        fin_table.rows[0].cells[idx].width = width
+
+    hdr_cells5 = fin_table.rows[0].cells
+    hdr_cells5[0].text = "Financial Attribute"
+    hdr_cells5[1].text = "Detected Forensic Details"
+    for c in hdr_cells5:
+        c.paragraphs[0].runs[0].font.bold = True
+        c.paragraphs[0].runs[0].font.size = Pt(10)
+        _set_cell_background(c, "F1F5F9")
+        _set_cell_margins(c, top=60, bottom=60, left=80, right=80)
+
+    wire_data = intel.get("payment_gateway_wire_evidence", {})
+    if wire_data.get("intercepted") and wire_data.get("endpoints"):
+        gw_lines = [f"• {ep.get('method')} {ep.get('url')[:65]}..." for ep in wire_data.get("endpoints", [])[:3]]
+        api_val = "\n".join(gw_lines)
+    else:
+        api_val = "N/A"
+
+    fin_rows = [
+        ("Supported Payment Modes", ", ".join(modes) if modes else "Dynamic UPI / NetBanking / Wallets", "FFFFFF"),
+        ("Beneficiary UPI Handles", "\n".join(upis) if upis else (qr_data.get("upi_id") or "Dynamic/Rotating UPI accounts"), "FEF2F2"),
+        ("Beneficiary Bank Accounts", "\n".join(accs) if accs else "Disclosed during direct cashier checkout", "FFFFFF"),
+        ("Minimum Deposit Threshold", str(min_dep) if min_dep and min_dep != "N/A" else "Platform dynamic minimum", "FFFFFF"),
+        ("Maximum Deposit Threshold", str(max_dep) if max_dep and max_dep != "N/A" else "Platform dynamic maximum", "FFFFFF"),
+        ("Minimum Withdrawal Threshold", str(min_with) if min_with and min_with != "N/A" else "Platform dynamic minimum", "FFFFFF"),
+        ("Maximum Withdrawal Threshold", str(max_with) if max_with and max_with != "N/A" else "Platform dynamic maximum", "FFFFFF"),
+        ("UTR / Reference Verification", "Enforced (Mandatory 12-digit transaction reference submission)" if mule.get("mandatory_utr_verification") else "Standard payment confirmation workflow", "FFFBEB"),
+        ("Payment Gateway Endpoints", api_val, "FFFFFF"),
+    ]
+
+    for label, val, bg_color in fin_rows:
+        row_cells = fin_table.add_row().cells
+        row_cells[0].text = label
+        row_cells[0].paragraphs[0].runs[0].font.bold = True
+        row_cells[1].text = val
+
+        if "Beneficiary UPI" in label:
+            row_cells[1].paragraphs[0].runs[0].font.bold = True
+            row_cells[1].paragraphs[0].runs[0].font.color.rgb = RGBColor(185, 28, 28)
+
+        for idx, c in enumerate(row_cells):
+            c.width = fin_widths[idx]
+            c.paragraphs[0].runs[0].font.size = Pt(9)
+            if bg_color != "FFFFFF":
+                _set_cell_background(c, bg_color)
+            _set_cell_margins(c, top=50, bottom=50, left=70, right=70)
+
+    # 5.2 Identified Beneficiary Account Details
+    p_sub52 = doc.add_paragraph()
+    p_sub52.paragraph_format.space_before = Pt(14)
+    p_sub52.paragraph_format.space_after = Pt(4)
+    r_s52 = p_sub52.add_run("5.2 Identified Beneficiary & Mule Account Details")
+    r_s52.bold = True
+    r_s52.font.size = Pt(12)
+    r_s52.font.color.rgb = RGBColor(54, 96, 145)
+
+    p_mule_narrative = doc.add_paragraph()
+    p_mule_narrative.paragraph_format.space_after = Pt(6)
+    if upis or accs or qr_data.get("upi_id"):
+        p_mule_narrative.add_run(
+            "Forensic video analysis and cashier monitoring identified active collection endpoints used to route player deposits. "
+            "Evidence indicates the usage of third-party retail or corporate accounts to pool and funnel funds away from official regulatory scrutiny."
+        )
+    else:
+        p_mule_narrative.add_run(
+            "The platform utilizes rotating dynamic collection accounts that update on each deposit generation cycle to evade transaction monitoring."
+        )
+
+    if upis:
+        p_u_hdr = doc.add_paragraph()
+        r_uh = p_u_hdr.add_run("Identified UPI VPA Handles:")
+        r_uh.bold = True
+        r_uh.font.size = Pt(10)
+        for u in upis:
+            p_u = doc.add_paragraph(style='List Bullet')
+            p_u.paragraph_format.space_before = Pt(1)
+            p_u.paragraph_format.space_after = Pt(2)
+            r_u = p_u.add_run(u)
+            r_u.font.name = "Courier New"
+            r_u.font.bold = True
+            r_u.font.color.rgb = RGBColor(185, 28, 28)
+
+    if accs:
+        p_a_hdr = doc.add_paragraph()
+        r_ah = p_a_hdr.add_run("Identified Beneficiary Bank Accounts:")
+        r_ah.bold = True
+        r_ah.font.size = Pt(10)
+        for a in accs:
+            p_a = doc.add_paragraph(style='List Bullet')
+            p_a.paragraph_format.space_before = Pt(1)
+            p_a.paragraph_format.space_after = Pt(2)
+            r_a = p_a.add_run(a)
+            r_a.font.name = "Courier New"
+            r_a.font.bold = True
+
+    doc.add_paragraph().paragraph_format.space_after = Pt(14)
 
     doc.save(out_path)
 

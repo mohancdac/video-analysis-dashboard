@@ -1,4 +1,5 @@
 import os
+import csv
 import tempfile
 import json
 import time
@@ -237,7 +238,7 @@ def process_video_background(task_id: int, file_path: str):
         
         # Pre-generate DOCX, PDF, and HTML evidence reports by default
         try:
-            generate_docx_report(str(output_dir), task_id=str(task_id), complaint_id=task.complaint_id)
+            generate_docx_report(str(output_dir), task_id=str(task_id), complaint_id=task.complaint_id, complaint_date=getattr(task, "complaint_date", None))
             generate_evidence_report(output_dir=str(output_dir), task_id=str(task_id), complaint_id=task.complaint_id)
             generate_html_report(str(output_dir), task_id=str(task_id), complaint_id=task.complaint_id)
         except Exception as report_err:
@@ -323,10 +324,27 @@ def sync_seeds_endpoint(req: SyncSheetRequest):
     res = sync_seed_accounts_from_sheet(req.sheet_url)
     return res
 
+@app.get("/seeds/status")
+def get_seeds_status():
+    """Returns the count and domain list of currently configured seed accounts."""
+    csv_path = os.path.join(os.path.dirname(__file__), "rules", "seed_accounts.csv")
+    if not os.path.exists(csv_path):
+        return {"exists": False, "count": 0, "domains": []}
+    try:
+        with open(csv_path, mode="r", encoding="utf-8-sig") as f:
+            reader = csv.DictReader(f)
+            domains = []
+            for row in reader:
+                url_val = row.get("Url", "").strip()
+                if url_val and url_val not in domains:
+                    domains.append(url_val)
+            return {"exists": True, "count": len(domains), "domains": domains}
+    except Exception as e:
+        return {"exists": False, "count": 0, "domains": [], "error": str(e)}
+
 @app.get("/seeds")
 def get_seed_accounts_endpoint():
     """Returns list of seed account configurations and credentials."""
-    import csv
     from pathlib import Path
     
     csv_file = Path("rules/seed_accounts.csv")
@@ -362,6 +380,7 @@ def get_seed_accounts_endpoint():
             logging.error(f"Error reading seed accounts CSV: {e}")
             
     return {"total": len(seeds), "seeds": seeds}
+
 
 @app.post("/crawl")
 async def start_crawl_analysis(
@@ -467,6 +486,8 @@ class InvestigateRequest(BaseModel):
     complaint_number: Optional[str] = None
     complaint_id: Optional[str] = None
     job_id: Optional[str] = None
+    complaint_date: Optional[str] = None
+    assigned_date: Optional[str] = None
     
     # Single target support
     channel: Optional[str] = None
@@ -486,7 +507,8 @@ async def run_sequential_investigations(
     target_items: list[dict],
     job_id: Optional[str] = None,
     duration: int = 60,
-    callback_url: Optional[str] = None
+    callback_url: Optional[str] = None,
+    complaint_date: Optional[str] = None
 ):
     """
     Executes investigations sequentially (one-by-one).
@@ -517,7 +539,8 @@ async def run_sequential_investigations(
             progress=0.0,
             complaint_id=complaint_number,
             job_id=job_id,
-            target_id=target_id
+            target_id=target_id,
+            complaint_date=complaint_date
         )
         db_session.add(new_task)
         db_session.commit()
@@ -583,7 +606,7 @@ async def run_sequential_investigations(
             # Ensure DOCX report is generated
             if not report_docx.exists():
                 try:
-                    generate_docx_report(str(output_dir), task_id=str(task_id), complaint_id=complaint_number)
+                    generate_docx_report(str(output_dir), task_id=str(task_id), complaint_id=complaint_number, complaint_date=complaint_date)
                 except Exception as docx_err:
                     logger.warning(f"Could not generate docx report: {docx_err}")
 
@@ -660,6 +683,7 @@ async def start_investigation(
         return JSONResponse(status_code=400, content={"error": "No valid targets/URLs provided in request."})
         
     duration = req.duration or 60
+    complaint_date = req.complaint_date or req.assigned_date
     
     background_tasks.add_task(
         run_sequential_investigations,
@@ -667,7 +691,8 @@ async def start_investigation(
         target_items,
         req.job_id,
         duration,
-        req.callback_url
+        req.callback_url,
+        complaint_date
     )
     
     return {
@@ -792,6 +817,7 @@ def list_analyses_detailed(db: Session = Depends(get_db)):
             "status": task.status,
             "progress": task.progress or 0.0,
             "complaint_id": task.complaint_id,
+            "complaint_date": getattr(task, "complaint_date", None),
             "job_id": getattr(task, "job_id", None),
             "target_id": getattr(task, "target_id", None),
             "created_at": task.created_at.isoformat() if task.created_at else None,
@@ -822,7 +848,7 @@ def retry_callback_for_task(task_id: int, db: Session = Depends(get_db)):
     
     if not report_docx.exists():
         try:
-            generate_docx_report(str(output_dir), task_id=str(task_id), complaint_id=task.complaint_id or "")
+            generate_docx_report(str(output_dir), task_id=str(task_id), complaint_id=task.complaint_id or "", complaint_date=getattr(task, "complaint_date", None))
         except Exception as e:
             logger.warning(f"Could not generate docx report during retry: {e}")
             
@@ -839,10 +865,14 @@ def retry_callback_for_task(task_id: int, db: Session = Depends(get_db)):
                 channel = cb.get("channel")
                 break
     if channel == "unknown_target":
-        fn = task.original_filename.replace(".webm", "").replace(".mp4", "")
-        if fn.startswith(f"{task_id}_"):
-            fn = fn[len(f"{task_id}_"):]
-        channel = fn
+        summary = db.query(AnalysisSummary).filter(AnalysisSummary.task_id == task_id).first()
+        if summary and summary.metadata_json and (summary.metadata_json.get("target_url") or summary.metadata_json.get("url")):
+            channel = summary.metadata_json.get("target_url") or summary.metadata_json.get("url")
+        else:
+            fn = task.original_filename.replace(".webm", "").replace(".mp4", "")
+            if fn.startswith(f"{task_id}_"):
+                fn = fn[len(f"{task_id}_"):]
+            channel = fn
 
     result = send_web_investigator_callback(
         complaint_number=task.complaint_id or "GENERAL",
@@ -902,8 +932,13 @@ def get_analysis_summary(task_id: str, db: Session = Depends(get_db)):
 
 
 @app.get("/analyses/{task_id}/export/{export_format}")
-def export_analysis_report(task_id: str, export_format: str, force: bool = False, db: Session = Depends(get_db)):
-    """Exports evidence report in PDF, HTML, DOCX, or JSON format (instant cached delivery)."""
+def export_analysis_report(
+    task_id: str, 
+    export_format: str, 
+    regenerate: bool = False, 
+    db: Session = Depends(get_db)
+):
+    """Exports evidence report in PDF, HTML, DOCX, or JSON format. Fast-paths existing files."""
     try:
         task_id_int = int(task_id)
     except ValueError:
@@ -921,27 +956,30 @@ def export_analysis_report(task_id: str, export_format: str, force: bool = False
     complaint_id = task.complaint_id or "N/A"
 
     if fmt == "pdf":
-        pdf_file = output_dir / "evidence_report.pdf"
-        if pdf_file.exists() and not force:
-            return FileResponse(str(pdf_file), media_type="application/pdf", filename=f"evidence_report_task_{task_id}.pdf")
+        target_file = output_dir / "evidence_report.pdf"
+        if not regenerate and target_file.exists() and target_file.stat().st_size > 1000:
+            return FileResponse(str(target_file), media_type="application/pdf", filename=f"evidence_report_task_{task_id}.pdf")
         pdf_path = generate_evidence_report(output_dir=str(output_dir), task_id=str(task_id), complaint_id=complaint_id)
         return FileResponse(pdf_path, media_type="application/pdf", filename=f"evidence_report_task_{task_id}.pdf")
 
     elif fmt == "html":
-        html_file = output_dir / "evidence_report.html"
-        if html_file.exists() and not force:
-            return FileResponse(str(html_file), media_type="text/html", filename=f"evidence_report_task_{task_id}.html")
+        target_file = output_dir / "evidence_report.html"
+        if not regenerate and target_file.exists() and target_file.stat().st_size > 1000:
+            return FileResponse(str(target_file), media_type="text/html", filename=f"evidence_report_task_{task_id}.html")
         html_path = generate_html_report(str(output_dir), task_id=str(task_id), complaint_id=complaint_id)
         return FileResponse(html_path, media_type="text/html", filename=f"evidence_report_task_{task_id}.html")
 
     elif fmt in ["docx", "doc"]:
-        docx_file = output_dir / "evidence_report.docx"
-        if docx_file.exists() and not force:
-            return FileResponse(str(docx_file), media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document", filename=f"evidence_report_task_{task_id}.docx")
-        docx_path = generate_docx_report(str(output_dir), task_id=str(task_id), complaint_id=complaint_id)
+        target_file = output_dir / "evidence_report.docx"
+        if not regenerate and target_file.exists() and target_file.stat().st_size > 1000:
+            return FileResponse(str(target_file), media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document", filename=f"evidence_report_task_{task_id}.docx")
+        docx_path = generate_docx_report(str(output_dir), task_id=str(task_id), complaint_id=complaint_id, complaint_date=getattr(task, "complaint_date", None))
         return FileResponse(docx_path, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document", filename=f"evidence_report_task_{task_id}.docx")
 
     elif fmt == "json":
+        target_file = output_dir / "evidence_report.json"
+        if not regenerate and target_file.exists() and target_file.stat().st_size > 50:
+            return FileResponse(str(target_file), media_type="application/json", filename=f"evidence_report_task_{task_id}.json")
         summary_data = get_analysis_summary(task_id, db)
         json_path = output_dir / "evidence_report.json"
         with open(json_path, "w", encoding="utf-8") as f:

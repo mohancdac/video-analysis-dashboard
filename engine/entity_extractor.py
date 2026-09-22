@@ -107,11 +107,25 @@ def get_seed_credentials(base_dir="."):
     return seeds
 
 
-def extract_forensic_intelligence(output_dir, video_path=None, task_id=None, complaint_id=None):
+def extract_forensic_intelligence(output_dir, video_path=None, task_id=None, complaint_id=None, complaint_date=None):
     """
     Extracts structured, verified financial and platform intelligence from OCR text,
     segment data, and video frames for a given analysis task.
     """
+    if (not complaint_id or not complaint_date) and task_id:
+        try:
+            from database import SessionLocal
+            from models import VideoTask
+            db = SessionLocal()
+            task_obj = db.query(VideoTask).filter(VideoTask.id == int(task_id)).first()
+            if task_obj:
+                if not complaint_id and task_obj.complaint_id:
+                    complaint_id = task_obj.complaint_id
+                if not complaint_date and getattr(task_obj, "complaint_date", None):
+                    complaint_date = task_obj.complaint_date
+            db.close()
+        except Exception:
+            pass
     out_dir = Path(output_dir)
     ocr_text = ""
     ocr_file = out_dir / "ocr_output.txt"
@@ -447,6 +461,7 @@ def extract_forensic_intelligence(output_dir, video_path=None, task_id=None, com
         "case_metadata": {
             "task_id": str(task_id or "N/A"),
             "complaint_id": str(complaint_id or "N/A"),
+            "complaint_date": str(complaint_date or "N/A"),
             "target_domain": target_domain,
             "source_video_path": video_path or "N/A",
             "video_sha256": video_hashes["sha256"],

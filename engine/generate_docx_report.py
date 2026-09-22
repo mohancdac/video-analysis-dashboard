@@ -485,14 +485,16 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     r_conf.font.name = "Cambria"
     r_conf.font.color.rgb = RGBColor(0x33, 0x33, 0x33)
 
-    # Running Footer: ReportId on left, Page number on right
+    # Running Footer: ReportId in the middle, Page number on right
     footer = sec.footer
     p_foot = footer.paragraphs[0]
     p_foot.text = ""
     p_foot.alignment = WD_ALIGN_PARAGRAPH.LEFT
-    p_foot.paragraph_format.tab_stops.add_tab_stop(Inches(6.5), WD_TAB_ALIGNMENT.RIGHT)
+    p_foot.paragraph_format.tab_stops.add_tab_stop(Inches(3.5), WD_TAB_ALIGNMENT.CENTER)
+    p_foot.paragraph_format.tab_stops.add_tab_stop(Inches(7.0), WD_TAB_ALIGNMENT.RIGHT)
     p_foot.paragraph_format.space_after = Pt(0)
 
+    p_foot.add_run("\t")
     r_flbl = p_foot.add_run("ReportId: ")
     r_flbl.bold = True
     r_flbl.underline = True

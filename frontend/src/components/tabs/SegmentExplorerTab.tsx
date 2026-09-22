@@ -3,7 +3,20 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { ArrowLeft, ArrowRight, Download, AlertTriangle, FileText, ChevronDown, ChevronUp } from "lucide-react";
+import { 
+  ArrowLeft, 
+  ArrowRight, 
+  Download, 
+  AlertTriangle, 
+  FileText, 
+  ChevronDown, 
+  ChevronUp,
+  Sparkles,
+  Target,
+  CreditCard,
+  Clock,
+  ShieldAlert
+} from "lucide-react";
 
 // Categorization Logic Ported from Python
 const CATEGORIZED_KEYWORDS: Record<string, string[]> = {
@@ -57,18 +70,62 @@ function getSegmentCategories(seg: any): Record<string, string[]> {
   return result;
 }
 
-const CATEGORY_COLORS: Record<string, string> = {
-  "Financial": "border-cyan-200 dark:border-cyan-800 bg-cyan-50 dark:bg-cyan-950/40 text-cyan-800 dark:text-cyan-300",
-  "Financial / Banking": "border-cyan-200 dark:border-cyan-800 bg-cyan-50 dark:bg-cyan-950/40 text-cyan-800 dark:text-cyan-300",
-  "Gaming": "border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300",
-  "Gaming / Betting": "border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300",
-  "Authentication": "border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300",
-  "Authentication / PII": "border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300",
-  "Crypto": "border-purple-200 dark:border-purple-800 bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300",
-  "Rewards": "border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300",
-  "Incentives / Promos": "border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300",
-  "Legal": "border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300",
-  "Social": "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200",
+const CATEGORY_STYLES: Record<string, { badge: string; icon: string; title: string }> = {
+  "Financial": {
+    badge: "border-cyan-200 dark:border-cyan-800 bg-cyan-50 dark:bg-cyan-950/40 text-cyan-800 dark:text-cyan-300",
+    icon: "🏦",
+    title: "Financial / Banking"
+  },
+  "Financial / Banking": {
+    badge: "border-cyan-200 dark:border-cyan-800 bg-cyan-50 dark:bg-cyan-950/40 text-cyan-800 dark:text-cyan-300",
+    icon: "🏦",
+    title: "Financial / Banking"
+  },
+  "Gaming": {
+    badge: "border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300",
+    icon: "🎰",
+    title: "Gaming / Betting"
+  },
+  "Gaming / Betting": {
+    badge: "border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300",
+    icon: "🎰",
+    title: "Gaming / Betting"
+  },
+  "Authentication": {
+    badge: "border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300",
+    icon: "🔐",
+    title: "Authentication / PII"
+  },
+  "Authentication / PII": {
+    badge: "border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300",
+    icon: "🔐",
+    title: "Authentication / PII"
+  },
+  "Crypto": {
+    badge: "border-purple-200 dark:border-purple-800 bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300",
+    icon: "🪙",
+    title: "Crypto Assets"
+  },
+  "Rewards": {
+    badge: "border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300",
+    icon: "🎁",
+    title: "Incentives / Promos"
+  },
+  "Incentives / Promos": {
+    badge: "border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300",
+    icon: "🎁",
+    title: "Incentives / Promos"
+  },
+  "Legal": {
+    badge: "border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300",
+    icon: "⚖️",
+    title: "Legal & Regulatory"
+  },
+  "Social": {
+    badge: "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200",
+    icon: "💬",
+    title: "Support & Social"
+  },
 };
 
 const METRIC_CONFIG: Record<string, { color: string; badge: string; icon: string }> = {
@@ -99,9 +156,62 @@ const METRIC_CONFIG: Record<string, { color: string; badge: string; icon: string
   }
 };
 
+function parseAiSummary(text: string) {
+  if (!text) {
+    return {
+      bettingSignals: [],
+      transactionSignals: [],
+      summaryText: ""
+    };
+  }
+
+  const bettingSignals: string[] = [];
+  const transactionSignals: string[] = [];
+  const summaryLines: string[] = [];
+  let inSummary = false;
+
+  for (const rawLine of text.split("\n")) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+
+    if (/screenshot summary/i.test(trimmed) || /forensic summary/i.test(trimmed)) {
+      inSummary = true;
+      continue;
+    }
+
+    if (inSummary) {
+      summaryLines.push(trimmed.replace(/^[\*\-\•\#]+\s*/, ""));
+      continue;
+    }
+
+    const betMatch = trimmed.match(/betting signals?:\*?\*?\s*(.*)$/i);
+    if (betMatch) {
+      const items = betMatch[1].split(",").map(s => s.replace(/[\*\_\`]/g, "").trim()).filter(Boolean);
+      bettingSignals.push(...items);
+      continue;
+    }
+
+    const txMatch = trimmed.match(/transaction signals?:\*?\*?\s*(.*)$/i);
+    if (txMatch) {
+      const items = txMatch[1].split(",").map(s => s.replace(/[\*\_\`]/g, "").trim()).filter(Boolean);
+      transactionSignals.push(...items);
+      continue;
+    }
+
+    if (!trimmed.toLowerCase().includes("extracted keywords") && !trimmed.startsWith("*") && !trimmed.startsWith("#")) {
+      summaryLines.push(trimmed);
+    }
+  }
+
+  return {
+    bettingSignals: Array.from(new Set(bettingSignals)),
+    transactionSignals: Array.from(new Set(transactionSignals)),
+    summaryText: summaryLines.join(" ").replace(/[\*\_]/g, "").trim()
+  };
+}
+
 export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: any, summaryData: any, taskId?: string }) {
   const [segIdx, setSegIdx] = useState(0);
-  const [showSummary, setShowSummary] = useState(false);
 
   if (!metrics || !summaryData) return null;
   const verdicts = metrics.verdicts || [];
@@ -116,6 +226,9 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
 
   const detectedCategories = getSegmentCategories(seg);
   const totalKeywords = Object.values(detectedCategories).flat().length;
+  const aiParsed = parseAiSummary(seg.ai_summary || "");
+
+  const durationSec = (typeof seg.end_time === "number" const durationSec = seg.end_time && seg.start_time ? (seg.end_time - seg.start_time).toFixed(1) : "0.0";const durationSec = seg.end_time && seg.start_time ? (seg.end_time - seg.start_time).toFixed(1) : "0.0"; typeof seg.start_time === "number") ? Math.max(0, seg.end_time - seg.start_time).toFixed(1) : "11.0";
 
   return (
     <div className="space-y-6 font-['Inter']">
@@ -207,16 +320,21 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
           {/* Proof Frame Card & Detected Categories */}
           <Card className="shadow-xs border-slate-200 dark:border-slate-800 overflow-hidden">
             <CardHeader className="bg-slate-50/80 dark:bg-slate-900/80 border-b border-slate-100 dark:border-slate-800 py-3 px-5 flex flex-row items-center justify-between">
-              <CardTitle className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider font-mono">
-                Forensic Proof Frame
-              </CardTitle>
+              <div className="flex items-center gap-2">
+                <CardTitle className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider font-mono">
+                  Forensic Proof Frame
+                </CardTitle>
+                <span className="text-[11px] font-mono text-slate-400 bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
+                  Frame @ {((seg.start_time || 0) + 5.0).toFixed(1)}s (Window: {(seg.start_time || 0).toFixed(1)}s – {(seg.end_time || 0).toFixed(1)}s)
+                </span>
+              </div>
               {seg.proof_frame && (
                 <a 
                   href={`/${seg.proof_frame}`} 
                   download={`segment_${seg.segment_index || segIdx + 1}_proof.jpg`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 px-2 py-1 rounded shadow-2xs"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 px-2.5 py-1 rounded shadow-2xs transition-colors"
                 >
                   <Download className="w-3 h-3" /> Save Proof Frame
                 </a>
@@ -238,58 +356,146 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
                 <span className="text-xs text-slate-500 italic">No proof frame available</span>
               )}
             </div>
-            <CardContent className="p-5 space-y-4">
-              {/* Detected Categories in OCR & Signal Intelligence */}
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <h4 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5 font-mono">
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-500" /> Detected Categories & Keywords
-                  </h4>
-                  <span className="text-[11px] font-mono font-semibold text-slate-500 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
-                    {totalKeywords} keywords identified
-                  </span>
+            
+            <CardContent className="p-5 space-y-6">
+              {/* Category Badges Group */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between pb-1 border-b border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-500" />
+                    <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider font-mono">
+                      Detected Categories & Keywords
+                    </h4>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-mono text-slate-400">
+                      Aggregated across {durationSec}s segment window
+                    </span>
+                    <span className="text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+                      {totalKeywords} keywords identified
+                    </span>
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap gap-2.5">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                   {Object.entries(detectedCategories).map(([cat, words]) => {
-                    const colorCls = CATEGORY_COLORS[cat] || "border-slate-200 bg-slate-50 text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200";
+                    const st = CATEGORY_STYLES[cat] || {
+                      badge: "border-slate-200 bg-slate-50 text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200",
+                      icon: "📌",
+                      title: cat
+                    };
                     return (
                       <div 
                         key={cat} 
-                        className={cn("text-xs py-1 px-3 rounded-lg border font-medium flex items-center gap-1.5 shadow-2xs", colorCls)}
+                        className={cn("p-3 rounded-xl border flex flex-col justify-between shadow-2xs gap-2", st.badge)}
                       >
-                        <span className="font-bold tracking-tight">{cat}:</span>
-                        <span className="font-mono text-[11px]">{words.join(", ")}</span>
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold flex items-center gap-1.5">
+                            <span>{st.icon}</span>
+                            <span>{st.title}</span>
+                          </span>
+                          <span className="text-[10px] font-mono font-semibold px-1.5 py-0.2 rounded-full bg-white/70 dark:bg-black/30 border border-current">
+                            {words.length} hits
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {words.map((w, wi) => (
+                            <span 
+                              key={wi} 
+                              className="text-[11px] font-mono px-2 py-0.5 bg-white/90 dark:bg-black/40 rounded-md font-semibold border border-current/20 shadow-2xs"
+                            >
+                              {w}
+                            </span>
+                          ))}
+                        </div>
                       </div>
                     );
                   })}
-                  {totalKeywords === 0 && (
-                    <span className="text-xs text-slate-400 italic">No categorized keywords identified in this segment.</span>
-                  )}
                 </div>
               </div>
 
-              {/* AI Vision Intelligence & Summary Collapsible */}
+              {/* Vision Intelligence Summary Card */}
               {seg.ai_summary && (
-                <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden mt-3">
-                  <button
-                    onClick={() => setShowSummary(!showSummary)}
-                    className="w-full flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-900/60 hover:bg-slate-100 transition-colors text-left text-xs font-bold text-slate-700 dark:text-slate-300"
-                  >
+                <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden bg-slate-50/40 dark:bg-slate-900/40 shadow-xs">
+                  <div className="px-4 py-3 bg-gradient-to-r from-sky-50 via-indigo-50/50 to-transparent dark:from-sky-950/40 dark:via-indigo-950/20 dark:to-transparent border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <FileText className="w-3.5 h-3.5 text-slate-500" />
-                      <span>Vision Model Evidence Summary & Extracted Signals</span>
+                      <Sparkles className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                      <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider font-mono">
+                        Vision Model Intelligence & Forensic Assessment
+                      </h4>
                     </div>
-                    <div className="flex items-center gap-2 text-slate-500">
-                      {showSummary ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                    </div>
-                  </button>
+                    <span className="text-[10px] font-mono font-bold text-sky-700 bg-sky-100 dark:bg-sky-900/60 px-2 py-0.5 rounded-full border border-sky-200 dark:border-sky-800">
+                      Segment #{seg.segment_index || segIdx + 1}
+                    </span>
+                  </div>
 
-                  {showSummary && (
-                    <div className="p-4 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 text-xs font-['Inter'] leading-relaxed whitespace-pre-wrap border-t border-slate-100 dark:border-slate-800">
-                      {seg.ai_summary}
-                    </div>
-                  )}
+                  <div className="p-4 space-y-4">
+                    {/* Extracted Signals Grid */}
+                    {(aiParsed.bettingSignals.length > 0 || aiParsed.transactionSignals.length > 0) && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {aiParsed.bettingSignals.length > 0 && (
+                          <div className="bg-amber-50/60 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60 rounded-xl p-3 space-y-2">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-bold text-amber-900 dark:text-amber-300 flex items-center gap-1.5">
+                                <Target className="w-3.5 h-3.5 text-amber-600" />
+                                Betting Signals
+                              </span>
+                              <span className="text-[10px] font-mono font-bold text-amber-800 bg-amber-100/90 dark:bg-amber-900/60 px-2 py-0.5 rounded-full">
+                                {aiParsed.bettingSignals.length} tags
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {aiParsed.bettingSignals.map((sig, i) => (
+                                <span 
+                                  key={i} 
+                                  className="text-[11px] font-mono font-semibold px-2 py-0.5 bg-white dark:bg-slate-900 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-800 rounded-md shadow-2xs"
+                                >
+                                  {sig}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {aiParsed.transactionSignals.length > 0 && (
+                          <div className="bg-rose-50/60 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-800/60 rounded-xl p-3 space-y-2">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-bold text-rose-900 dark:text-rose-300 flex items-center gap-1.5">
+                                <CreditCard className="w-3.5 h-3.5 text-rose-600" />
+                                Transaction Signals
+                              </span>
+                              <span className="text-[10px] font-mono font-bold text-rose-800 bg-rose-100/90 dark:bg-rose-900/60 px-2 py-0.5 rounded-full">
+                                {aiParsed.transactionSignals.length} tags
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {aiParsed.transactionSignals.map((sig, i) => (
+                                <span 
+                                  key={i} 
+                                  className="text-[11px] font-mono font-semibold px-2 py-0.5 bg-white dark:bg-slate-900 text-rose-900 dark:text-rose-200 border border-rose-200 dark:border-rose-800 rounded-md shadow-2xs"
+                                >
+                                  {sig}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Screenshot Narrative / Legal Implications */}
+                    {aiParsed.summaryText && (
+                      <div className="bg-white dark:bg-slate-900 border-l-4 border-l-indigo-600 border border-slate-200/80 dark:border-slate-800 rounded-r-xl p-3.5 space-y-1.5 shadow-2xs">
+                        <div className="text-[11px] font-bold text-indigo-950 dark:text-indigo-300 uppercase tracking-wider flex items-center gap-1.5 font-mono">
+                          <FileText className="w-3.5 h-3.5 text-indigo-600" />
+                          <span>Forensic Narrative Assessment</span>
+                        </div>
+                        <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed font-normal">
+                          {aiParsed.summaryText}
+                        </p>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
             </CardContent>

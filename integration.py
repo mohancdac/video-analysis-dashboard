@@ -1,0 +1,168 @@
+import os
+import time
+import logging
+import requests
+
+import json
+from datetime import datetime, timezone
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+# Auto-load .env if present
+if os.path.exists(".env"):
+    try:
+        with open(".env", "r", encoding="utf-8") as _env_f:
+            for _line in _env_f:
+                _line = _line.strip()
+                if _line and not _line.startswith("#") and "=" in _line:
+                    _k, _v = _line.split("=", 1)
+                    os.environ.setdefault(_k.strip(), _v.strip().strip("'\""))
+    except Exception:
+        pass
+
+# Default OG-PRATS Callback Endpoint
+OG_PRATS_CALLBACK_URL = os.environ.get(
+    "OG_PRATS_CALLBACK_URL", 
+    "http://10.244.0.148:8000/api/v1/ingestion/web-investigator/callback"
+)
+
+CALLBACK_HISTORY_FILE = "outputs/callback_history.json"
+
+def _append_callback_log(entry: dict):
+    try:
+        history = []
+        if os.path.exists(CALLBACK_HISTORY_FILE):
+            try:
+                with open(CALLBACK_HISTORY_FILE, "r", encoding="utf-8") as f:
+                    history = json.load(f)
+            except Exception:
+                history = []
+        history.insert(0, entry)
+        history = history[:100]  # retain last 100 entries
+        with open(CALLBACK_HISTORY_FILE, "w", encoding="utf-8") as f:
+            json.dump(history, f, indent=2)
+    except Exception as log_err:
+        logger.warning(f"Could not persist callback log: {log_err}")
+
+def get_callback_history(limit: int = 50) -> list:
+    if os.path.exists(CALLBACK_HISTORY_FILE):
+        try:
+            with open(CALLBACK_HISTORY_FILE, "r", encoding="utf-8") as f:
+                logs = json.load(f)
+                return logs[:limit]
+        except Exception:
+            return []
+    return []
+
+def send_web_investigator_callback(
+    complaint_number: str,
+    channel: str,
+    status: str,
+    report_file_path: str = None,
+    error: str = None,
+    job_id: str = None,
+    target_id: str = None,
+    max_retries: int = 3,
+    callback_url: str = None
+) -> bool:
+    """
+    Sends forensic evidence callback to OG-PRATS web-investigator endpoint via multipart/form-data.
+    
+    Fields supported:
+      - complaint_number (str, required): e.g. '194' or '194-2026'
+      - channel (str, required): The target URL analyzed
+      - status (str, required): 'completed' | 'failed'
+      - error (str, optional): Reason for failure (required if status='failed')
+      - job_id (str, optional): Echoed back from original job
+      - target_id (str, optional): Echoed back from original target
+      - file (binary, required if status='completed'): PDF or DOCX evidence report
+    """
+    url = callback_url or OG_PRATS_CALLBACK_URL
+    status_clean = status.strip().lower()
+    
+    data = {
+        "complaint_number": str(complaint_number),
+        "channel": str(channel),
+        "status": status_clean,
+        "complaint_id": str(complaint_number),
+        "url": str(channel)
+    }
+    
+    if job_id:
+        data["job_id"] = str(job_id)
+    if target_id:
+        data["target_id"] = str(target_id)
+    if error and status_clean == "failed":
+        data["error"] = str(error)
+
+    logger.info(f"Preparing OG-PRATS callback for Complaint #{complaint_number}, Target: {channel}, Status: {status_clean}")
+
+    last_status = "Connection Error / Timeout"
+    last_preview = f"Failed after {max_retries} attempts"
+
+    for attempt in range(1, max_retries + 1):
+        try:
+            if status_clean == "completed" and report_file_path and os.path.exists(report_file_path):
+                file_ext = os.path.splitext(report_file_path)[1].lower()
+                mime_type = "application/pdf" if file_ext == ".pdf" else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                
+                with open(report_file_path, "rb") as report_file:
+                    files = {
+                        "file": (os.path.basename(report_file_path), report_file, mime_type)
+                    }
+                    resp = requests.post(url, data=data, files=files, timeout=60)
+            else:
+                if status_clean == "completed" and not report_file_path:
+                    logger.warning(f"Status is 'completed' but no report_file_path provided or found at {report_file_path}")
+                resp = requests.post(url, data=data, timeout=30)
+                
+            if resp.status_code in [200, 201, 202, 204]:
+                logger.info(f"✅ Callback successfully sent to OG-PRATS (Status: {resp.status_code}): {resp.text[:200]}")
+                _append_callback_log({
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "complaint_number": str(complaint_number),
+                    "channel": str(channel),
+                    "status": status_clean,
+                    "job_id": job_id,
+                    "target_id": target_id,
+                    "report_file": os.path.basename(report_file_path) if report_file_path else None,
+                    "http_status": f"HTTP {resp.status_code} OK",
+                    "success": True,
+                    "response_preview": resp.text[:250]
+                })
+                return {"success": True, "http_status": resp.status_code, "response_preview": resp.text[:250]}
+            else:
+                last_status = f"HTTP {resp.status_code} Server Error"
+                last_preview = resp.text[:250]
+                logger.warning(f"⚠️ OG-PRATS callback attempt {attempt}/{max_retries} returned HTTP {resp.status_code}: {resp.text[:300]}")
+                
+        except requests.exceptions.RequestException as e:
+            last_status = "Connection Error / Timeout"
+            last_preview = str(e)[:250]
+            logger.error(f"❌ OG-PRATS callback attempt {attempt}/{max_retries} connection failed: {e}")
+            
+        if attempt < max_retries:
+            backoff_sleep = 2 ** attempt
+            logger.info(f"Retrying callback in {backoff_sleep} seconds...")
+            time.sleep(backoff_sleep)
+            
+    logger.error(f"🚨 Failed to send OG-PRATS callback for {channel} after {max_retries} attempts.")
+    _append_callback_log({
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "complaint_number": str(complaint_number),
+        "channel": str(channel),
+        "status": status_clean,
+        "job_id": job_id,
+        "target_id": target_id,
+        "report_file": os.path.basename(report_file_path) if report_file_path else None,
+        "http_status": last_status,
+        "success": False,
+        "response_preview": last_preview
+    })
+    return {"success": False, "http_status": last_status, "response_preview": last_preview}
+
+# Backward compatibility alias
+def push_evidence_to_cms(complaint_id: str, report_data: dict):
+    """Legacy helper preserved for backward compatibility."""
+    logger.info(f"push_evidence_to_cms called for complaint {complaint_id}.")

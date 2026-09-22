@@ -1,9 +1,0 @@
-[
-  {
-    "call": "CrawlHistoryRepository.sha_for_file_id",
-    "args": [
-      9001
-    ],
-    "kwargs": {}
-  }
-]

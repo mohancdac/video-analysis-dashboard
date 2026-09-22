@@ -1,1 +1,0 @@
-"""Local operator setup commands."""

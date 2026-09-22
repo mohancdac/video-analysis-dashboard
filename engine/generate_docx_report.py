@@ -437,25 +437,23 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     meity_path = get_logo_path("meity logo.jpeg") or get_logo_path("meity-logo.png") or get_logo_path("meity-logo.jpg") or "/tmp/word/media/image1.png"
     cdac_path = get_logo_path("cdac logo.jpeg") or get_logo_path("cdac-logo.png") or get_logo_path("cdac-logo.jpg") or "/tmp/word/media/image2.png"
 
-    # Borderless 3-column table for header to prevent tab-stop wrapping/collision
-    htbl = header.add_table(rows=1, cols=3, width=Inches(6.5))
+    # Borderless 2-column table for header logos (MeitY left, C-DAC right)
+    htbl = header.add_table(rows=1, cols=2, width=Inches(7.0))
     htbl.alignment = WD_TABLE_ALIGNMENT.CENTER
     tblPr = htbl._tbl.tblPr
     tblBorders = parse_xml(f'<w:tblBorders {nsdecls("w")}><w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="none"/><w:right w:val="none"/><w:insideH w:val="none"/><w:insideV w:val="none"/></w:tblBorders>')
     tblPr.append(tblBorders)
 
     c_left = htbl.rows[0].cells[0]
-    c_mid = htbl.rows[0].cells[1]
-    c_right = htbl.rows[0].cells[2]
+    c_right = htbl.rows[0].cells[1]
 
-    c_left.width = Inches(2.6)
-    c_mid.width = Inches(1.3)
-    c_right.width = Inches(2.6)
+    c_left.width = Inches(3.5)
+    c_right.width = Inches(3.5)
 
-    # Left Cell: MeitY logo + Confidential
+    # Left Cell: MeitY logo
     p_l = c_left.paragraphs[0]
     p_l.alignment = WD_ALIGN_PARAGRAPH.LEFT
-    p_l.paragraph_format.space_after = Pt(2)
+    p_l.paragraph_format.space_after = Pt(0)
     if meity_path and os.path.exists(meity_path):
         try:
             p_l.add_run().add_picture(meity_path, width=Inches(1.8))
@@ -464,18 +462,10 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     else:
         p_l.add_run("MeitY, Govt. of India")
 
-    p_conf = c_left.add_paragraph()
-    p_conf.alignment = WD_ALIGN_PARAGRAPH.LEFT
-    p_conf.paragraph_format.left_indent = Inches(0.4)
-    p_conf.paragraph_format.space_after = Pt(0)
-    r_conf = p_conf.add_run("Confidential")
-    r_conf.italic = True
-    r_conf.font.size = Pt(13)
-    r_conf.font.name = "Cambria"
-
     # Right Cell: C-DAC logo (Right aligned)
     p_r = c_right.paragraphs[0]
     p_r.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    p_r.paragraph_format.space_after = Pt(0)
     if cdac_path and os.path.exists(cdac_path):
         try:
             p_r.add_run().add_picture(cdac_path, width=Inches(0.95))
@@ -483,6 +473,17 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
             p_r.add_run("C-DAC")
     else:
         p_r.add_run("C-DAC")
+
+    # Centered 'Confidential' in the middle of header (visible on every page)
+    p_conf = header.add_paragraph()
+    p_conf.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p_conf.paragraph_format.space_before = Pt(4)
+    p_conf.paragraph_format.space_after = Pt(6)
+    r_conf = p_conf.add_run("Confidential")
+    r_conf.italic = True
+    r_conf.font.size = Pt(13)
+    r_conf.font.name = "Cambria"
+    r_conf.font.color.rgb = RGBColor(0x33, 0x33, 0x33)
 
     # Running Footer: ReportId on left, Page number on right
     footer = sec.footer

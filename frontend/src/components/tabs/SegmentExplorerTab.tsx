@@ -228,7 +228,9 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
   const totalKeywords = Object.values(detectedCategories).flat().length;
   const aiParsed = parseAiSummary(seg.ai_summary || "");
 
-  const durationSec = (typeof seg.end_time === "number" const durationSec = seg.end_time && seg.start_time ? (seg.end_time - seg.start_time).toFixed(1) : "0.0";const durationSec = seg.end_time && seg.start_time ? (seg.end_time - seg.start_time).toFixed(1) : "0.0"; typeof seg.start_time === "number") ? Math.max(0, seg.end_time - seg.start_time).toFixed(1) : "11.0";
+  const durationSec = (typeof seg.end_time === "number" && typeof seg.start_time === "number")
+    ? Math.max(0, seg.end_time - seg.start_time).toFixed(1)
+    : "11.0";
 
   return (
     <div className="space-y-6 font-['Inter']">

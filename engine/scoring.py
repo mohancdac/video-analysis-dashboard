@@ -377,7 +377,8 @@ def write_segment_verdicts(segments, segment_scores, output_dir="outputs", progr
             "transaction_failed": score.get("transactionFailed", False),
             "proof_frame": proof_path,
             "ai_summary": ai_sum,
-            "categorized_hits": score.get("categorized_hits") or seg.get("categorized_hits", {})
+            "categorized_hits": score.get("categorized_hits") or seg.get("categorized_hits", {}),
+            "ocr_text": ocr_txt
         })
 
     # Execute segment AI summary tasks sequentially (max_workers=1) to prevent crashing local LM Studio

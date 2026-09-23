@@ -42,6 +42,103 @@ async def switch_login_tab(page: Page, tab_type: str = "account", search_scope=N
     return False
 
 
+async def ensure_terms_and_agreements_checked(page: Page, search_scope=None) -> int:
+    """
+    Finds and checks all terms of service, legal age (18+), privacy policy,
+    and agreement checkboxes/toggles in login and registration forms.
+    Handles native inputs (including CSS-hidden opacity:0 inputs), custom UI widgets, and label elements.
+    """
+    scope = search_scope if search_scope is not None else page
+    checked_count = 0
+    
+    # 1. Direct JavaScript DOM pass (handles native & CSS-hidden checkboxes with event dispatch)
+    try:
+        js_checked = await scope.evaluate("""
+            container => {
+                let count = 0;
+                const root = container || document;
+                const checkboxes = root.querySelectorAll('input[type="checkbox"]');
+                checkboxes.forEach(cb => {
+                    if (!cb.checked) {
+                        cb.checked = true;
+                        cb.dispatchEvent(new Event('input', { bubbles: true }));
+                        cb.dispatchEvent(new Event('change', { bubbles: true }));
+                        if (cb.id) {
+                            const label = root.querySelector(`label[for="${cb.id}"]`);
+                            if (label) {
+                                label.click();
+                            }
+                        }
+                        const parentLabel = cb.closest('label');
+                        if (parentLabel) {
+                            parentLabel.click();
+                        }
+                        count++;
+                    }
+                });
+                return count;
+            }
+        """)
+        if js_checked > 0:
+            logging.info(f"✔ [Checkbox Engine] Checked {js_checked} checkbox(es) via DOM dispatch.")
+            checked_count += js_checked
+    except Exception as e:
+        logging.debug(f"DOM checkbox evaluation notice: {e}")
+
+    # 2. Custom UI Checkbox Elements (Vant, Ant Design, Element, custom CSS divs/spans)
+    custom_selectors = [
+        '[role="checkbox"]:not([aria-checked="true"])',
+        '.van-checkbox:not(.van-checkbox--checked)',
+        '.ant-checkbox:not(.ant-checkbox-checked)',
+        '.el-checkbox:not(.is-checked)',
+        '.custom-checkbox:not(.checked)',
+        '.checkbox:not(.checked)',
+        '.check-box:not(.checked)',
+        'span.checkmark',
+        '.van-checkbox__icon',
+        '.custom-control-label'
+    ]
+    for c_sel in custom_selectors:
+        try:
+            locs = scope.locator(c_sel)
+            c_count = await locs.count()
+            for i in range(c_count):
+                el = locs.nth(i)
+                if await el.is_visible():
+                    logging.info(f"✔ [Checkbox Engine] Clicking custom checkbox widget: '{c_sel}'...")
+                    await el.click(force=True)
+                    checked_count += 1
+                    await page.wait_for_timeout(150)
+        except Exception:
+            pass
+
+    # 3. Label & Text-Based Agreement Checkboxes (Terms, Policy, Legal Age, Rules)
+    agreement_keywords = re.compile(
+        r"(terms|rules|policy|privacy|agree|legal\s*age|18\+|confirm|proceed|read\s*and|conditions|read)",
+        re.IGNORECASE
+    )
+    try:
+        labels = scope.locator("label, div, span, p").filter(has_text=agreement_keywords)
+        l_count = await labels.count()
+        for i in range(min(l_count, 6)):
+            lbl = labels.nth(i)
+            if await lbl.is_visible():
+                txt = (await lbl.inner_text()).strip()
+                if 4 < len(txt) < 180:
+                    has_unchecked = await lbl.locator("input[type='checkbox']:not(:checked)").count() > 0
+                    has_cb_role = await lbl.locator("[role='checkbox']").count() > 0
+                    classes = (await lbl.get_attribute("class") or "").lower()
+                    if has_unchecked or has_cb_role or "checkbox" in classes or "check" in classes:
+                        logging.info(f"✔ [Checkbox Engine] Clicking agreement label: '{txt[:45]}...'")
+                        await lbl.click(force=True)
+                        checked_count += 1
+                        await page.wait_for_timeout(150)
+    except Exception:
+        pass
+
+    return checked_count
+
+
 async def switch_from_register_to_login(page: Page) -> bool:
     """
     Detects if the page landed on a registration form and clicks the link to switch to login.
@@ -339,16 +436,8 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                             await page.wait_for_timeout(random.randint(400, 700))
                             break
 
-                checkboxes = search_scope.locator("input[type='checkbox']")
-                chk_count = await checkboxes.count()
-                for c_idx in range(chk_count):
-                    chk = checkboxes.nth(c_idx)
-                    try:
-                        if await chk.is_visible() and not await chk.is_checked():
-                            logging.info(f"Checking required terms/age checkbox {c_idx}...")
-                            await chk.check(force=True)
-                    except Exception:
-                        pass
+                # Ensure all terms, legal age (18+), and privacy agreement checkboxes are checked
+                await ensure_terms_and_agreements_checked(page, search_scope)
 
                 await page.wait_for_timeout(random.randint(300, 600))
 
@@ -401,6 +490,19 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                         await pass_input.press("Enter")
                     else:
                         await page.keyboard.press("Enter")
+
+                # Post-submit validation interception: if a tooltip like "Please check this box" appears, retry immediately
+                await page.wait_for_timeout(600)
+                validation_tooltips = page.locator("[role='tooltip'], .tooltip, .van-toast, [class*='tooltip'], [class*='popover']").filter(
+                    has_text=re.compile(r"(check\s*this\s*box|agree|terms|rules|legal\s*age|proceed)", re.IGNORECASE)
+                )
+                if await validation_tooltips.count() > 0 and await validation_tooltips.first.is_visible():
+                    logging.info("⚠️ Detected agreement validation tooltip. Re-clicking checkboxes and retrying submit...")
+                    await ensure_terms_and_agreements_checked(page, search_scope)
+                    if submit_btn and await submit_btn.is_visible():
+                        await submit_btn.click(force=True)
+                    elif pass_input and await pass_input.count() > 0:
+                        await pass_input.press("Enter")
 
                 slider_res = await solve_slider_puzzle(page, search_scope)
                 if slider_res and forensic_store is not None:

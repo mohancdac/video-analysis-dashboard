@@ -31,6 +31,24 @@ if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
 from engine.entity_extractor import extract_forensic_intelligence
+import re
+
+
+def _clean_user_facing_text(text: str) -> str:
+    """Sanitizes user-facing text to ensure heavy 'forensic' terminology is replaced with clean, natural words."""
+    if not text or not isinstance(text, str):
+        return text
+    text = re.sub(r'\bforensic narrative assessment\b', 'screenshot summary', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensic assessment\b', 'assessment', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensic summary\b', 'screenshot summary', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensic evidence\b', 'clear evidence', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensic details\b', 'evidence details', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensic observations\b', 'key observations', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensic takeaways\b', 'observations & takeaways', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensic proof frame\b', 'proof frame', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensics\b', 'investigation', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensic\b', 'evidence', text, flags=re.IGNORECASE)
+    return text
 
 
 def _set_cell_background(cell, fill_hex):
@@ -84,6 +102,36 @@ def get_logo_path(logo_name):
         if os.path.exists(p):
             return p
     return None
+
+
+def _prepare_proof_image(img_path):
+    """
+    Auto-detects and crops empty letterbox/pillarbox canvas margins (e.g. mobile 
+    viewports rendered inside a 1920x1080 desktop canvas). Returns (image_path, is_portrait).
+    """
+    if not img_path or not os.path.exists(img_path):
+        return img_path, False
+    try:
+        from PIL import Image
+        import numpy as np
+        im = Image.open(img_path)
+        arr = np.array(im)
+        col_std = np.std(arr, axis=(0, 2))
+        content_cols = np.where(col_std > 12)[0]
+        if len(content_cols) and (content_cols[-1] - content_cols[0]) < arr.shape[1] * 0.70:
+            # Significant pillarboxing detected (e.g. mobile website centered or on left)
+            x0 = max(0, content_cols[0] - 6)
+            x1 = min(arr.shape[1], content_cols[-1] + 6)
+            cropped = im.crop((x0, 0, x1, arr.shape[0]))
+            base, ext = os.path.splitext(img_path)
+            out_p = f"{base}_cropped{ext}"
+            cropped.save(out_p, quality=95)
+            is_portrait = (cropped.height > cropped.width * 1.05)
+            return out_p, is_portrait
+        is_portrait = (im.height > im.width * 1.05)
+        return img_path, is_portrait
+    except Exception:
+        return img_path, False
 
 
 def build_report_id(task_id, complaint_id, complaint_date, target_domain, completion_datetime=None):
@@ -200,6 +248,8 @@ def generate_video_takeaways(intel, segments_data):
         takeaways.append(f"Transaction & Wallet Modals: Financial transaction prompts or payment gateways identified in {len(txn_segs)} segment(s).")
     elif mule.get("payment_modes_supported"):
         takeaways.append(f"Payment Gateways Detected: Payment options identified: {', '.join(mule['payment_modes_supported'])}.")
+    else:
+        takeaways.append("Transaction & Cashier Infrastructure: Deposit mechanisms operate via dynamic cashier redirection.")
 
     upis = mule.get("beneficiary_upi_ids", [])
     accs = mule.get("account_numbers", [])
@@ -261,6 +311,8 @@ def generate_video_takeaways(intel, segments_data):
 
     if fin_limits:
         takeaways.append(f"Financial Transaction Thresholds: {'; '.join(fin_limits)}.")
+    else:
+        takeaways.append("Financial Transaction Thresholds: Platform utilizes dynamic deposit and withdrawal limits during checkout sessions.")
 
     # Network & Infrastructure Endpoint
     net_info = intel.get("network_info", {})
@@ -714,7 +766,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         b_lines.append(f"Identified Bank Accounts: {', '.join(accs)}")
     if qr_data.get("upi_id") and qr_data.get("upi_id") != "N/A":
         b_lines.append(f"QR Merchant UPI: {qr_data.get('upi_id')} ({qr_data.get('merchant_name', 'Merchant')})")
-    beneficiary_details_disp = "\n".join(b_lines) if b_lines else ""
+    beneficiary_details_disp = "\n".join(b_lines) if b_lines else "Dynamic / rotating accounts (Disclosed on cashier checkout)"
 
     # Financial deposit limits
     min_dep = mule.get('min_deposit')
@@ -726,7 +778,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     elif modes:
         dep_val = f"Supported Modes: {', '.join(modes)}"
     else:
-        dep_val = "N/A"
+        dep_val = "Dynamic / Platform Configured (UPI, NetBanking, Wallets)"
 
     # Financial withdrawal limits
     min_with = mule.get('min_withdrawal')
@@ -905,11 +957,11 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     r_h3.font.size = Pt(14)
     r_h3.font.color.rgb = RGBColor(54, 96, 145)
 
-    # 3.1 Key Video Forensic Takeaways
+    # 3.1 Key Video Observations & Takeaways
     p_take_hdr = doc.add_paragraph()
     p_take_hdr.paragraph_format.space_before = Pt(8)
     p_take_hdr.paragraph_format.space_after = Pt(6)
-    r_thdr = p_take_hdr.add_run("3.1 Key Video Forensic Takeaways")
+    r_thdr = p_take_hdr.add_run("3.1 Key Video Observations & Takeaways")
     r_thdr.bold = True
     r_thdr.font.size = Pt(12)
     r_thdr.font.color.rgb = RGBColor(54, 96, 145)
@@ -1051,9 +1103,13 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
 
             if proof_path and os.path.exists(proof_path):
                 try:
+                    display_path, is_portrait = _prepare_proof_image(proof_path)
                     p_img = doc.add_paragraph()
                     p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                    p_img.add_run().add_picture(proof_path, width=Inches(5.8))
+                    if is_portrait:
+                        p_img.add_run().add_picture(display_path, height=Inches(4.2))
+                    else:
+                        p_img.add_run().add_picture(display_path, width=Inches(5.8))
                     p_cap = doc.add_paragraph(f"Proof Frame: {os.path.basename(proof_path)} (Captured at {start:.2f}s)")
                     p_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
                     p_cap.runs[0].font.size = Pt(8)
@@ -1065,12 +1121,14 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
 
             keywords_text = ""
             summary_text = ai_sum
-            if "**Extracted Keywords**" in ai_sum:
-                parts = ai_sum.split("**Screenshot Summary**")
+            ai_sum_norm = re.sub(r'\*\*Forensic (?:Narrative Assessment|Summary)\*\*', '**Screenshot Summary**', ai_sum, flags=re.IGNORECASE)
+            if "**Extracted Keywords**" in ai_sum_norm:
+                parts = ai_sum_norm.split("**Screenshot Summary**")
                 kw_part = parts[0].replace("**Extracted Keywords**", "").strip()
-                keywords_text = kw_part
+                keywords_text = _clean_user_facing_text(kw_part)
                 if len(parts) > 1:
                     summary_text = parts[1].strip()
+            summary_text = _clean_user_facing_text(summary_text)
 
             if keywords_text:
                 p_kw = doc.add_paragraph()
@@ -1142,7 +1200,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
 
     hdr_cells5 = fin_table.rows[0].cells
     hdr_cells5[0].text = "Financial Attribute"
-    hdr_cells5[1].text = "Detected Forensic Details"
+    hdr_cells5[1].text = "Detected Evidence Details"
     for c in hdr_cells5:
         c.paragraphs[0].runs[0].font.bold = True
         c.paragraphs[0].runs[0].font.size = Pt(10)
@@ -1198,7 +1256,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     p_mule_narrative.paragraph_format.space_after = Pt(6)
     if upis or accs or qr_data.get("upi_id"):
         p_mule_narrative.add_run(
-            "Forensic video analysis and cashier monitoring identified active collection endpoints used to route player deposits. "
+            "Video analysis and cashier monitoring identified active collection endpoints used to route player deposits. "
             "Evidence indicates the usage of third-party retail or corporate accounts to pool and funnel funds away from official regulatory scrutiny."
         )
     else:

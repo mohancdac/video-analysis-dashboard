@@ -232,7 +232,7 @@ export function ReportsTab({ summaryData, taskId }: { summaryData: any; taskId?:
               <ShieldAlert className="w-3.5 h-3.5 text-amber-500" /> Key Evidence Findings
             </div>
             <span className="text-[11px] font-mono text-slate-400">
-              Top forensic signals ({keyEvidence.length})
+              Top key signals ({keyEvidence.length})
             </span>
           </div>
 
@@ -245,7 +245,7 @@ export function ReportsTab({ summaryData, taskId }: { summaryData: any; taskId?:
                       <th className="p-3 whitespace-nowrap">Time Window</th>
                       <th className="p-3">Signal</th>
                       <th className="p-3 text-center">Score</th>
-                      <th className="p-3">Extracted Forensic Context</th>
+                      <th className="p-3">Extracted Evidence Context</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-['Inter']">
@@ -396,7 +396,7 @@ export function ReportsTab({ summaryData, taskId }: { summaryData: any; taskId?:
       {/* 3. Raw Data Audit Logs */}
       <div className="space-y-3 print:hidden">
         <div className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider font-mono flex items-center gap-1.5">
-          <Table className="w-4 h-4 text-slate-500" /> Raw Forensic Audit Logs & Evidence Ledger
+          <Table className="w-4 h-4 text-slate-500" /> Raw Audit Logs & Evidence Ledger
         </div>
 
         <Tabs defaultValue="ledger" className="w-full">
@@ -414,7 +414,7 @@ export function ReportsTab({ summaryData, taskId }: { summaryData: any; taskId?:
                 <thead className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold sticky top-0 z-10 shadow-2xs font-mono text-[11px]">
                   <tr>
                     <th className="p-3 whitespace-nowrap">Seg # (Time)</th>
-                    <th className="p-3">Extracted Forensic Evidence</th>
+                    <th className="p-3">Extracted Evidence</th>
                     <th className="p-3 text-center">Bank %</th>
                     <th className="p-3 text-center">Crypto %</th>
                     <th className="p-3 text-center">Tx Likely %</th>

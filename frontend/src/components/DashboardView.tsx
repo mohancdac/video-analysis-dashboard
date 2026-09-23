@@ -20,12 +20,20 @@ import { ReportsTab } from "./tabs/ReportsTab";
 import { WebInvestigatorView } from "./operations/WebInvestigatorView";
 import { ManualUploadView } from "./operations/ManualUploadView";
 import { OgPratsMonitorView } from "./operations/OgPratsMonitorView";
+import { PastReportsArchiveView } from "./operations/PastReportsArchiveView";
 
 export default function DashboardView() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const taskId = searchParams.get("task");
   const activeView = searchParams.get("view") || "crawler";
+  const currentTab = searchParams.get("tab") || "overview";
+
+  const handleTabChange = (val: string) => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("tab", val);
+    router.push(`/?${params.toString()}`, { scroll: false });
+  };
   
   const [taskData, setTaskData] = useState<any>(null);
   const [summaryData, setSummaryData] = useState<any>(null);
@@ -122,6 +130,16 @@ export default function DashboardView() {
         >
           📡 OG-PRATS Web Monitor
         </button>
+        <button
+          onClick={() => router.push("/?view=reports")}
+          className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
+            !taskId && activeView === "reports"
+              ? "bg-white text-slate-900 shadow-sm"
+              : "text-slate-600 hover:text-slate-900"
+          }`}
+        >
+          📋 Past Reports Library
+        </button>
       </div>
 
       <button
@@ -142,6 +160,7 @@ export default function DashboardView() {
         {activeView === "crawler" && <WebInvestigatorView />}
         {activeView === "upload" && <ManualUploadView />}
         {activeView === "og_prats" && <OgPratsMonitorView />}
+        {activeView === "reports" && <PastReportsArchiveView />}
       </div>
     );
   }
@@ -178,6 +197,16 @@ export default function DashboardView() {
               </span>
             )}
           </div>
+          {!isProcessing && (
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => handleTabChange("reports")}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs"
+              >
+                <FileText className="w-3.5 h-3.5" /> Jump to Forensic Report
+              </button>
+            </div>
+          )}
         </div>
 
         {!isProcessing && metrics && (
@@ -294,7 +323,7 @@ export default function DashboardView() {
       </div>
 
       {!isProcessing && metrics && (
-        <Tabs defaultValue="overview" className="w-full">
+        <Tabs value={currentTab} onValueChange={handleTabChange} className="w-full">
           <TabsList className="w-full flex justify-start bg-transparent border-b border-slate-200 p-0 h-10 mb-6 overflow-x-auto gap-4">
             <TabsTrigger value="overview" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 data-[state=active]:text-slate-900 data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-2 font-medium text-slate-500 hover:text-slate-700">
               Overview

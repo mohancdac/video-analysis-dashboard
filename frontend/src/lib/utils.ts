@@ -34,3 +34,11 @@ export function formatTime(seconds?: number | null): string {
   if (seconds === null || seconds === undefined || isNaN(seconds)) return "0 min 00 sec";
   return formatTimePoint(seconds);
 }
+
+export function parseCaseName(videoName?: string | null, id?: string | number | null): string {
+  if (!videoName && !id) return "Case Analysis";
+  if (!videoName) return `Case #${id}`;
+  let clean = videoName.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ").trim();
+  return clean || `Case #${id || ""}`;
+}
+

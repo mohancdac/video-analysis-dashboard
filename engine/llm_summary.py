@@ -204,8 +204,8 @@ def generate_segment_summary(
     Priority 2: Rule-based OCR fallback.
     """
     prompt_text = (
-        "You are a digital forensics expert analyzing screenshots from a video recording of a suspected illegal betting or financial site. "
-        "Provide a concise 1-2 sentence forensic summary of what this screenshot displays (e.g. login interface, UPI QR code deposit gateway, "
+        "You are an expert investigator analyzing screenshots from a video recording of a suspected illegal betting or financial site. "
+        "Provide a concise 1-2 sentence summary of what this screenshot displays (e.g. login interface, UPI QR code deposit gateway, "
         f"betting odds slip, wallet balance, or error popup). Extracted OCR text context: '{ocr_text[:300]}'. Be objective and direct."
     )
 
@@ -259,11 +259,11 @@ def generate_segment_summary(
             f"[BETTING SIGNALS]: {bet_str}\n"
             f"[TRANSACTION SIGNALS]: {tx_str}\n"
             f"[QR CODE DETECTED]: {'Yes' if qr_detected else 'No'}\n\n"
-            f"[INSTRUCTION]: You are a senior forensic investigator building a legal evidence report on an illegal online betting and financial crime case. "
+            f"[INSTRUCTION]: You are a senior investigator building a legal evidence report on an illegal online betting and financial crime case. "
             f"Write exactly 3-4 sentences. "
             f"You MUST start your response with: '{screen_type}' "
             f"Then identify the platform name if visible, describe the specific financial or betting activity shown, "
-            f"and state why this screenshot constitutes forensic evidence of illegal activity. "
+            f"and state why this screenshot constitutes clear evidence of illegal activity. "
             f"Focus ONLY on: account numbers, UPI IDs, bank names, UTR numbers, QR codes, deposit/withdrawal amounts, betting markets, and brand names. "
             f"Do NOT describe colors, layouts, or button designs. Do NOT use generic phrases like 'easy navigation'."
         )

@@ -1,6 +1,15 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Allow LAN access for team development
+  allowedDevOrigins: [
+    "localhost:3000",
+    "127.0.0.1:3000",
+    "192.168.0.14:3000",
+    "192.168.0.14",
+    "localhost",
+    "127.0.0.1",
+  ],
   async rewrites() {
     return [
       {

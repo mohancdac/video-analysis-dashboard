@@ -1,15 +1,15 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn, formatDurationMinSec, formatTimePoint, formatTimeWindowMinSec } from "@/lib/utils";
-import { 
-  ArrowLeft, 
-  ArrowRight, 
-  Download, 
-  AlertTriangle, 
-  FileText, 
-  ChevronDown, 
+import {
+  ArrowLeft,
+  ArrowRight,
+  Download,
+  AlertTriangle,
+  FileText,
+  ChevronDown,
   ChevronUp,
   Sparkles,
   Target,
@@ -174,7 +174,7 @@ function parseAiSummary(text: string) {
     const trimmed = rawLine.trim();
     if (!trimmed) continue;
 
-    if (/screenshot summary/i.test(trimmed) || /forensic summary/i.test(trimmed)) {
+    if (/screenshot summary/i.test(trimmed) || /summary/i.test(trimmed)) {
       inSummary = true;
       continue;
     }
@@ -213,12 +213,18 @@ function parseAiSummary(text: string) {
 export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: any, summaryData: any, taskId?: string }) {
   const [segIdx, setSegIdx] = useState(0);
 
-  if (!metrics || !summaryData) return null;
-  const verdicts = metrics.verdicts || [];
-
-  if (verdicts.length === 0) return null;
-  const seg = verdicts[segIdx];
   const activeTaskId = taskId || summaryData?.task_id || summaryData?.id || summaryData?.metadata?.task_id || "227";
+  const verdicts = metrics?.verdicts || [];
+
+  useEffect(() => {
+    setSegIdx(0);
+  }, [activeTaskId, verdicts.length]);
+
+  if (!metrics || !summaryData || verdicts.length === 0) return null;
+
+  const safeSegIdx = (segIdx >= 0 && segIdx < verdicts.length) ? segIdx : 0;
+  const seg = verdicts[safeSegIdx];
+  if (!seg) return null;
 
   const downloadPdf = () => {
     window.open(`/api/analyses/${activeTaskId}/export/pdf`, '_blank');
@@ -226,9 +232,9 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
 
   const detectedCategories = getSegmentCategories(seg);
   const totalKeywords = Object.values(detectedCategories).flat().length;
-  const aiParsed = parseAiSummary(seg.ai_summary || "");
+  const aiParsed = parseAiSummary(seg?.ai_summary || "");
 
-  const durationSec = (typeof seg.end_time === "number" && typeof seg.start_time === "number")
+  const durationSec = (typeof seg?.end_time === "number" && typeof seg?.start_time === "number")
     ? Math.max(0, seg.end_time - seg.start_time).toFixed(1)
     : "11.0";
 
@@ -237,8 +243,8 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
       {/* Segment Controls */}
       <div className="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
         <div className="flex items-center gap-3">
-          <Button 
-            variant="outline" 
+          <Button
+            variant="outline"
             size="sm"
             onClick={() => setSegIdx(Math.max(0, segIdx - 1))}
             disabled={segIdx === 0}
@@ -246,10 +252,10 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
           >
             <ArrowLeft className="w-3.5 h-3.5 mr-1.5" /> Previous
           </Button>
-          
-          <select 
+
+          <select
             className="h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900 font-mono font-bold text-slate-800 dark:text-slate-100"
-            value={segIdx}
+            value={safeSegIdx}
             onChange={(e) => setSegIdx(Number(e.target.value))}
           >
             {verdicts.map((v: any, i: number) => (
@@ -259,17 +265,27 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
             ))}
           </select>
 
-          <Button 
+          <Button
             variant="outline"
             size="sm"
-            onClick={() => setSegIdx(Math.min(verdicts.length - 1, segIdx + 1))}
-            disabled={segIdx === verdicts.length - 1}
+            onClick={() => setSegIdx(Math.max(0, safeSegIdx - 1))}
+            disabled={safeSegIdx === 0}
+            className="font-semibold text-xs border-slate-200"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 mr-1.5" /> Previous
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setSegIdx(Math.min(verdicts.length - 1, safeSegIdx + 1))}
+            disabled={safeSegIdx >= verdicts.length - 1}
             className="font-semibold text-xs border-slate-200"
           >
             Next <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
           </Button>
         </div>
-        
+
         <Button variant="default" size="sm" className="bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-xs gap-1.5" onClick={downloadPdf}>
           <Download className="w-3.5 h-3.5" /> Master PDF (All Segments)
         </Button>
@@ -287,7 +303,7 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
                     Classification Engine
                   </CardTitle>
                   <span className="text-[11px] font-mono font-semibold text-slate-400">
-                    Segment #{seg.segment_index || segIdx + 1}
+                    Segment #{seg.segment_index || safeSegIdx + 1}
                   </span>
                 </div>
               </CardHeader>
@@ -296,7 +312,7 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
                 <MetricBar label="Crypto Context" score={seg.crypto_context} />
                 <MetricBar label="Transaction Likely" score={seg.transaction_likely} />
                 <MetricBar label="Tx Executed" score={seg.transaction_executed || 0} />
-                <MetricBar label="Betting Score" score={metrics.betScores?.[segIdx] || 0} />
+                <MetricBar label="Betting Score" score={metrics.betScores?.[safeSegIdx] || 0} />
               </CardContent>
             </Card>
 
@@ -308,12 +324,12 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
               </CardHeader>
               <CardContent className="p-4">
                 <div className="bg-slate-950 rounded-lg aspect-video flex items-center justify-center relative overflow-hidden shadow-inner">
-                    <video 
-                      className="w-full h-full object-contain" 
-                      controls 
-                      key={summaryData.original_filename}
-                      src={`/uploads/${summaryData.original_filename}#t=${seg.start_time}`}
-                    />
+                  <video
+                    className="w-full h-full object-contain"
+                    controls
+                    key={summaryData.original_filename}
+                    src={`/uploads/${summaryData.original_filename}#t=${seg.start_time}`}
+                  />
                 </div>
               </CardContent>
             </Card>
@@ -324,16 +340,16 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
             <CardHeader className="bg-slate-50/80 dark:bg-slate-900/80 border-b border-slate-100 dark:border-slate-800 py-3 px-5 flex flex-row items-center justify-between">
               <div className="flex items-center gap-2">
                 <CardTitle className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider font-mono">
-                  Forensic Proof Frame
+                  Proof Frame
                 </CardTitle>
                 <span className="text-[11px] font-mono text-slate-400 bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
                   Frame @ {formatTimePoint((seg.start_time || 0) + 5.0)} (Window: {formatTimeWindowMinSec(seg.start_time, seg.end_time)})
                 </span>
               </div>
               {seg.proof_frame && (
-                <a 
-                  href={`/${seg.proof_frame}`} 
-                  download={`segment_${seg.segment_index || segIdx + 1}_proof.jpg`}
+                <a
+                  href={`/${seg.proof_frame}`}
+                  download={`segment_${seg.segment_index || safeSegIdx + 1}_proof.jpg`}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 px-2.5 py-1 rounded shadow-2xs transition-colors"
@@ -344,13 +360,13 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
             </CardHeader>
             <div className="bg-slate-950 p-2 flex justify-center min-h-[320px] items-center">
               {seg.proof_frame ? (
-                <img 
-                  src={`/${seg.proof_frame}`} 
-                  alt="Proof Frame" 
+                <img
+                  src={`/${seg.proof_frame}`}
+                  alt="Proof Frame"
                   className="max-h-[580px] w-auto object-contain shadow-2xl rounded-sm"
                   onError={(e: any) => {
                     if (!e.target.src.includes('/outputs/')) {
-                      e.target.src = `/outputs/${activeTaskId}/frames/frame${seg.segment_index || segIdx + 1}_annotated.jpg`;
+                      e.target.src = `/outputs/${activeTaskId}/frames/frame${seg.segment_index || safeSegIdx + 1}_annotated.jpg`;
                     }
                   }}
                 />
@@ -358,7 +374,7 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
                 <span className="text-xs text-slate-500 italic">No proof frame available</span>
               )}
             </div>
-            
+
             <CardContent className="p-5 space-y-6">
               {/* Category Badges Group */}
               <div className="space-y-3">
@@ -387,8 +403,8 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
                       title: cat
                     };
                     return (
-                      <div 
-                        key={cat} 
+                      <div
+                        key={cat}
                         className={cn("p-3 rounded-xl border flex flex-col justify-between shadow-2xs gap-2", st.badge)}
                       >
                         <div className="flex items-center justify-between">
@@ -402,8 +418,8 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
                         </div>
                         <div className="flex flex-wrap gap-1">
                           {words.map((w, wi) => (
-                            <span 
-                              key={wi} 
+                            <span
+                              key={wi}
                               className="text-[11px] font-mono px-2 py-0.5 bg-white/90 dark:bg-black/40 rounded-md font-semibold border border-current/20 shadow-2xs"
                             >
                               {w}
@@ -423,11 +439,11 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
                     <div className="flex items-center gap-2">
                       <Sparkles className="w-4 h-4 text-sky-600 dark:text-sky-400" />
                       <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider font-mono">
-                        Vision Model Intelligence & Forensic Assessment
+                        Vision Model Intelligence & Assessment
                       </h4>
                     </div>
                     <span className="text-[10px] font-mono font-bold text-sky-700 bg-sky-100 dark:bg-sky-900/60 px-2 py-0.5 rounded-full border border-sky-200 dark:border-sky-800">
-                      Segment #{seg.segment_index || segIdx + 1}
+                      Segment #{seg.segment_index || safeSegIdx + 1}
                     </span>
                   </div>
 
@@ -448,8 +464,8 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
                             </div>
                             <div className="flex flex-wrap gap-1.5">
                               {aiParsed.bettingSignals.map((sig, i) => (
-                                <span 
-                                  key={i} 
+                                <span
+                                  key={i}
                                   className="text-[11px] font-mono font-semibold px-2 py-0.5 bg-white dark:bg-slate-900 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-800 rounded-md shadow-2xs"
                                 >
                                   {sig}
@@ -472,8 +488,8 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
                             </div>
                             <div className="flex flex-wrap gap-1.5">
                               {aiParsed.transactionSignals.map((sig, i) => (
-                                <span 
-                                  key={i} 
+                                <span
+                                  key={i}
                                   className="text-[11px] font-mono font-semibold px-2 py-0.5 bg-white dark:bg-slate-900 text-rose-900 dark:text-rose-200 border border-rose-200 dark:border-rose-800 rounded-md shadow-2xs"
                                 >
                                   {sig}
@@ -490,7 +506,7 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
                       <div className="bg-white dark:bg-slate-900 border-l-4 border-l-indigo-600 border border-slate-200/80 dark:border-slate-800 rounded-r-xl p-3.5 space-y-1.5 shadow-2xs">
                         <div className="text-[11px] font-bold text-indigo-950 dark:text-indigo-300 uppercase tracking-wider flex items-center gap-1.5 font-mono">
                           <FileText className="w-3.5 h-3.5 text-indigo-600" />
-                          <span>Forensic Narrative Assessment</span>
+                          <span>Screenshot Summary</span>
                         </div>
                         <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed font-normal">
                           {aiParsed.summaryText}
@@ -528,9 +544,9 @@ function MetricBar({ label, score }: { label: string, score: number }) {
         </span>
       </div>
       <div className="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden shadow-inner p-[1px]">
-        <div 
-          className="h-full rounded-full transition-all duration-500 ease-out shadow-xs" 
-          style={{ width: `${safeScore}%`, backgroundColor: cfg.color }} 
+        <div
+          className="h-full rounded-full transition-all duration-500 ease-out shadow-xs"
+          style={{ width: `${safeScore}%`, backgroundColor: cfg.color }}
         />
       </div>
     </div>

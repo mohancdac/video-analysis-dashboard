@@ -32,6 +32,25 @@ from reportlab.platypus import (
 )
 
 from engine.entity_extractor import extract_forensic_intelligence
+import re
+
+
+def _clean_user_facing_text(text: str) -> str:
+    """Sanitizes user-facing text to ensure heavy 'forensic' terminology is replaced with clean, natural words."""
+    if not text or not isinstance(text, str):
+        return text
+    text = re.sub(r'\bforensic narrative assessment\b', 'screenshot summary', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensic assessment\b', 'assessment', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensic summary\b', 'screenshot summary', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensic evidence\b', 'clear evidence', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensic details\b', 'evidence details', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensic observations\b', 'key observations', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensic takeaways\b', 'observations & takeaways', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensic proof frame\b', 'proof frame', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensics\b', 'investigation', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensic\b', 'evidence', text, flags=re.IGNORECASE)
+    return text
+
 
 # Clean, professional palette
 C_PRIMARY = colors.HexColor("#0f172a")    # Slate 900
@@ -79,6 +98,19 @@ def _scale_image_for_report(img_path, max_w=6.5*inch, max_h=3.5*inch):
         return None
 
 
+def format_time_val(s):
+    try:
+        s = float(s)
+        m = int(s // 60)
+        sec = int(round(s % 60))
+        if sec == 60:
+            m += 1
+            sec = 0
+        return f"{m} min {sec:02d} sec"
+    except Exception:
+        return f"{s}"
+
+
 def generate_video_takeaways(intel, segments_data):
     """Generates concise, high-signal bullet-point takeaways synthesizing the whole video."""
     takeaways = []
@@ -95,7 +127,7 @@ def generate_video_takeaways(intel, segments_data):
     total_dur = segments_data[-1].get("end_time", 0.0) if segments_data else 0.0
 
     # 1. Target Platform & Scope
-    takeaways.append(f"<b>Target Platform & Scope:</b> Automated analysis of {num_segs} video segment(s) ({total_dur:.1f}s total duration) recorded on <b>{brand_str}</b>.")
+    takeaways.append(f"<b>Target Platform & Scope:</b> Automated analysis of {num_segs} video segment(s) ({format_time_val(total_dur)} total duration) recorded on <b>{brand_str}</b>.")
 
     # 2. Key Activity & Betting Indicators
     betting_keywords = set()
@@ -350,8 +382,10 @@ def generate_evidence_report(
     else:
         qr_str = qr_data.get("qr_payload") or "N/A"
     crypto_str = ", ".join(mule["crypto_wallets"]) if mule["crypto_wallets"] else "None Detected"
-    min_dep_str = str(mule.get('min_deposit', 'Rs. 500')).replace('₹', 'Rs. ')
-    max_dep_str = str(mule.get('max_deposit', 'Rs. 10,00,000')).replace('₹', 'Rs. ')
+    min_d_raw = mule.get('min_deposit')
+    max_d_raw = mule.get('max_deposit')
+    min_dep_str = str(min_d_raw).replace('₹', 'Rs. ') if min_d_raw and min_d_raw != "N/A" else "N/A"
+    max_dep_str = str(max_d_raw).replace('₹', 'Rs. ') if max_d_raw and max_d_raw != "N/A" else "N/A"
 
     summary_table_data = [
         [
@@ -515,7 +549,7 @@ def generate_evidence_report(
     if qr_list:
         from reportlab.platypus import Image as RLImage
         story.append(Spacer(1, 8))
-        story.append(Paragraph("<b>Decoded Forensic QR Code Evidence & Technical Attribution:</b>", styles["BodyTextBold"]))
+        story.append(Paragraph("<b>Decoded QR Code Evidence & Technical Attribution:</b>", styles["BodyTextBold"]))
         story.append(Spacer(1, 4))
 
         for q_idx, q_item in enumerate(qr_list, start=1):
@@ -549,7 +583,7 @@ def generate_evidence_report(
             desc_html = (
                 f"<font size=10 color='#0f172a'><b>QR Code #{q_idx}: {q_purpose}</b></font><br/>"
                 f"<font size=8 color='#64748b'><b>Classification:</b> {q_cat}  |  <b>Source Frame:</b> {q_frame}</font><br/>"
-                f"<font size=8.5 color='#334155'><b>Forensic Assessment:</b> <i>{q_brief}</i></font><br/>"
+                f"<font size=8.5 color='#334155'><b>Assessment:</b> <i>{q_brief}</i></font><br/>"
                 f"<font size=8 color='#475569'><b>Decoded Payload / Target:</b></font><br/>"
                 f"<font size=7.5 color='#0891b2'><code>{q_payload}</code></font>"
                 f"{upi_line}"
@@ -605,12 +639,14 @@ def generate_evidence_report(
         # Separate Extracted Keywords from Screenshot Summary
         keywords_section = ""
         summary_section = ai_summary
-        if "**Extracted Keywords**" in ai_summary:
-            parts = ai_summary.split("**Screenshot Summary**")
+        ai_summary_norm = re.sub(r'\*\*Forensic (?:Narrative Assessment|Summary)\*\*', '**Screenshot Summary**', ai_summary, flags=re.IGNORECASE)
+        if "**Extracted Keywords**" in ai_summary_norm:
+            parts = ai_summary_norm.split("**Screenshot Summary**")
             kw_part = parts[0].replace("**Extracted Keywords**", "").strip()
-            keywords_section = kw_part
+            keywords_section = _clean_user_facing_text(kw_part)
             if len(parts) > 1:
                 summary_section = parts[1].strip()
+        summary_section = _clean_user_facing_text(summary_section)
 
         # Segment Header
         badges = []
@@ -618,14 +654,14 @@ def generate_evidence_report(
         if likely > 70 or banking > 70: badges.append("<font color='#b45309'><b>[⚡ TRANSACTION DETECTED]</b></font>")
         badge_str = "  " + " ".join(badges) if badges else ""
 
-        seg_elements.append(Paragraph(f"<b>Segment #{idx}</b>: {start:.2f}s – {end:.2f}s (Duration: {end-start:.1f}s){badge_str}", styles["SubSectionHeading"]))
+        seg_elements.append(Paragraph(f"<b>Segment #{idx}</b>: {format_time_val(start)} – {format_time_val(end)} (Duration: {format_time_val(end-start)}){badge_str}", styles["SubSectionHeading"]))
 
         # Scaled Proof Frame Image with Bounding Boxes
         img_flowable = _scale_image_for_report(proof, max_w=6.5*inch, max_h=3.4*inch)
         if img_flowable:
             seg_elements.append(Spacer(1, 2))
             seg_elements.append(img_flowable)
-            seg_elements.append(Paragraph(f"📸 <b>Proof Frame:</b> {os.path.basename(proof)} (Timestamp: {start:.2f}s)", styles["CaptionStyle"]))
+            seg_elements.append(Paragraph(f"📸 <b>Proof Frame:</b> {os.path.basename(proof)} (Timestamp: {format_time_val(start)})", styles["CaptionStyle"]))
         else:
             seg_elements.append(Paragraph("[Proof Frame Image Unavailable]", styles["CaptionStyle"]))
 

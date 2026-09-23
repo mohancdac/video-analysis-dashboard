@@ -1,0 +1,2025 @@
+{
+  "meta": {
+    "version": "2.0",
+    "description": "Massively expanded high-precision betting and fantasy-gaming signal rules covering global sportsbooks, Indian exchanges, casinos, and fantasy apps."
+  },
+  "brand_rules": [
+    {
+      "term": "dream11",
+      "weight": 35
+    },
+    {
+      "term": "my11circle",
+      "weight": 35
+    },
+    {
+      "term": "mpl",
+      "weight": 30
+    },
+    {
+      "term": "mobile premier league",
+      "weight": 30
+    },
+    {
+      "term": "myteam11",
+      "weight": 30
+    },
+    {
+      "term": "playerzpot",
+      "weight": 30
+    },
+    {
+      "term": "ballebaazi",
+      "weight": 30
+    },
+    {
+      "term": "11wickets",
+      "weight": 30
+    },
+    {
+      "term": "gamezy",
+      "weight": 28
+    },
+    {
+      "term": "real11",
+      "weight": 28
+    },
+    {
+      "term": "winzo",
+      "weight": 28
+    },
+    {
+      "term": "vision11",
+      "weight": 28
+    },
+    {
+      "term": "bet365",
+      "weight": 40
+    },
+    {
+      "term": "stake",
+      "weight": 40
+    },
+    {
+      "term": "1xbet",
+      "weight": 40
+    },
+    {
+      "term": "parimatch",
+      "weight": 40
+    },
+    {
+      "term": "betway",
+      "weight": 40
+    },
+    {
+      "term": "betfair",
+      "weight": 40
+    },
+    {
+      "term": "draftkings",
+      "weight": 38
+    },
+    {
+      "term": "fanduel",
+      "weight": 38
+    },
+    {
+      "term": "betmgm",
+      "weight": 38
+    },
+    {
+      "term": "bc.game",
+      "weight": 35
+    },
+    {
+      "term": "cloudbet",
+      "weight": 35
+    },
+    {
+      "term": "roobet",
+      "weight": 35
+    },
+    {
+      "term": "duelbits",
+      "weight": 35
+    },
+    {
+      "term": "gamdom",
+      "weight": 35
+    },
+    {
+      "term": "dafabet",
+      "weight": 40
+    },
+    {
+      "term": "10cric",
+      "weight": 40
+    },
+    {
+      "term": "melbet",
+      "weight": 40
+    },
+    {
+      "term": "mostbet",
+      "weight": 40
+    },
+    {
+      "term": "1win",
+      "weight": 40
+    },
+    {
+      "term": "betwinner",
+      "weight": 40
+    },
+    {
+      "term": "megaparimatch",
+      "weight": 40
+    },
+    {
+      "term": "rajabets",
+      "weight": 38
+    },
+    {
+      "term": "linebet",
+      "weight": 38
+    },
+    {
+      "term": "pin-up",
+      "weight": 38
+    },
+    {
+      "term": "pinup casino",
+      "weight": 38
+    },
+    {
+      "term": "pinup Lottery",
+      "weight": 38
+    },
+    {
+      "term": "fairplay",
+      "weight": 40
+    },
+    {
+      "term": "lotus365",
+      "weight": 40
+    },
+    {
+      "term": "skyexchange",
+      "weight": 40
+    },
+    {
+      "term": "diamondexch",
+      "weight": 40
+    },
+    {
+      "term": "reddyanna",
+      "weight": 40
+    },
+    {
+      "term": "mahadev book",
+      "weight": 40
+    },
+    {
+      "term": "lasers247",
+      "weight": 38
+    },
+    {
+      "term": "22bet",
+      "weight": 38
+    },
+    {
+      "term": "888sport",
+      "weight": 38
+    },
+    {
+      "term": "unibet",
+      "weight": 38
+    },
+    {
+      "term": "bwin",
+      "weight": 38
+    },
+    {
+      "term": "pinnacle",
+      "weight": 38
+    },
+    {
+      "term": "sbobet",
+      "weight": 38
+    },
+    {
+      "term": "betvictor",
+      "weight": 38
+    },
+    {
+      "term": "betvictor.com",
+      "weight": 38
+    },
+    {
+      "term": "pinnacle",
+      "weight": 38
+    },
+    {
+      "term": "pinnacle.com",
+      "weight": 38
+    },
+    {
+      "term": "fun88",
+      "weight": 38
+    },
+    {
+      "term": "fun88.com",
+      "weight": 38
+    },
+    {
+      "term": "10bet",
+      "weight": 38
+    },
+    {
+      "term": "10bet.com",
+      "weight": 38
+    },
+    {
+      "term": "betplay.com",
+      "weight": 38
+    },
+    {
+      "term": "aviator",
+      "weight": 35
+    },
+    {
+      "term": "bcgame",
+      "weight": 35
+    },
+    {
+      "term": "rollbit",
+      "weight": 35
+    },
+    {
+      "term": "betfury",
+      "weight": 35
+    },
+    {
+      "term": "jetx",
+      "weight": 35
+    },
+    {
+      "term": "spribe",
+      "weight": 35
+    },
+    {
+      "term": "wingo",
+      "weight": 35
+    },
+    {
+      "term": "tiranga",
+      "weight": 35
+    },
+    {
+      "term": "daman game",
+      "weight": 35
+    },
+    {
+      "term": "jalwa",
+      "weight": 35
+    },
+    {
+      "term": "plinko",
+      "weight": 35
+    },
+    {
+      "term": "lucky jet",
+      "weight": 35
+    },
+    {
+      "term": "mines game",
+      "weight": 35
+    },
+    {
+      "term": "1 win",
+      "weight": 35
+    },
+    {
+      "term": "total stake",
+      "weight": 35
+    }
+  ],
+  "betting_phrases": [
+    {
+      "phrase": "place bet",
+      "weight": 14
+    },
+    {
+      "phrase": "place a bet",
+      "weight": 14
+    },
+    {
+      "phrase": "bet slip",
+      "weight": 14
+    },
+    {
+      "phrase": "my bets",
+      "weight": 14
+    },
+    {
+      "phrase": "total stake",
+      "weight": 14
+    },
+    {
+      "phrase": "potential return",
+      "weight": 14
+    },
+    {
+      "phrase": "cashout",
+      "weight": 12
+    },
+    {
+      "phrase": "cash out",
+      "weight": 12
+    },
+    {
+      "phrase": "join contest",
+      "weight": 14
+    },
+    {
+      "phrase": "enter contest",
+      "weight": 14
+    },
+    {
+      "phrase": "create team",
+      "weight": 12
+    },
+    {
+      "phrase": "select captain",
+      "weight": 12
+    },
+    {
+      "phrase": "vice captain",
+      "weight": 12
+    },
+    {
+      "phrase": "prize pool",
+      "weight": 12
+    },
+    {
+      "phrase": "potential winnings",
+      "weight": 12
+    },
+    {
+      "phrase": "withdraw winnings",
+      "weight": 12
+    },
+    {
+      "phrase": "wager",
+      "weight": 12
+    },
+    {
+      "phrase": "wagering requirement",
+      "weight": 12
+    },
+    {
+      "phrase": "rollover requirement",
+      "weight": 10
+    },
+    {
+      "phrase": "my bet history",
+      "weight": 15
+    },
+    {
+      "phrase": "all bets",
+      "weight": 15
+    },
+    {
+      "phrase": "real money",
+      "weight": 14
+    },
+    {
+      "phrase": "cash betting",
+      "weight": 14
+    },
+    {
+      "phrase": "sports betting",
+      "weight": 14
+    },
+    {
+      "phrase": "in-play betting",
+      "weight": 14
+    },
+    {
+      "phrase": "online casino",
+      "weight": 14
+    },
+    {
+      "phrase": "ipl betting",
+      "weight": 14
+    },
+    {
+      "phrase": "cricket betting",
+      "weight": 14
+    },
+    {
+      "phrase": "sure shot",
+      "weight": 14
+    },
+    {
+      "phrase": "fixed match",
+      "weight": 14
+    },
+    {
+      "phrase": "match fixing",
+      "weight": 14
+    },
+    {
+      "phrase": "free spins",
+      "weight": 14
+    },
+    {
+      "phrase": "freebet",
+      "weight": 14
+    },
+    {
+      "phrase": "free bet",
+      "weight": 14
+    },
+    {
+      "phrase": "single bet",
+      "weight": 14
+    },
+    {
+      "phrase": "betting",
+      "weight": 14
+    },
+    {
+      "phrase": "parlay",
+      "weight": 14
+    },
+    {
+      "phrase": "tipster",
+      "weight": 14
+    },
+    {
+      "phrase": "bookie",
+      "weight": 14
+    },
+    {
+      "phrase": "punter",
+      "weight": 14
+    },
+    {
+      "phrase": "guaranteed win",
+      "weight": 14
+    },
+    {
+      "phrase": "100% win",
+      "weight": 14
+    },
+    {
+      "phrase": "odds",
+      "weight": 14
+    },
+    {
+      "phrase": "stake",
+      "weight": 14
+    },
+    {
+      "phrase": "bet",
+      "weight": 14
+    },
+    {
+      "phrase": "multiplier",
+      "weight": 14
+    },
+    {
+      "phrase": "winnings",
+      "weight": 14
+    },
+    {
+      "phrase": "spins",
+      "weight": 14
+    },
+    {
+      "phrase": "sportsbook",
+      "weight": 14
+    },
+    {
+      "phrase": "gambling",
+      "weight": 14
+    },
+    {
+      "phrase": "lottery",
+      "weight": 14
+    }
+  ],
+  "wallet_phrases": [
+    {
+      "phrase": "add funds",
+      "weight": 10
+    },
+    {
+      "phrase": "wallet balance",
+      "weight": 10
+    },
+    {
+      "phrase": "available balance",
+      "weight": 8
+    },
+    {
+      "phrase": "bonus balance",
+      "weight": 8
+    },
+    {
+      "phrase": "deposit amount",
+      "weight": 8
+    },
+    {
+      "phrase": "deposit now",
+      "weight": 10
+    },
+    {
+      "phrase": "withdraw funds",
+      "weight": 10
+    },
+    {
+      "phrase": "real money balance",
+      "weight": 8
+    },
+    {
+      "phrase": "bonus money",
+      "weight": 8
+    },
+    {
+      "phrase": "cashed out",
+      "weight": 15
+    },
+    {
+      "phrase": "deposit money",
+      "weight": 10
+    },
+    {
+      "phrase": "make a deposit",
+      "weight": 10
+    },
+    {
+      "phrase": "minimum deposit",
+      "weight": 10
+    },
+    {
+      "phrase": "add money",
+      "weight": 10
+    },
+    {
+      "phrase": "add cash",
+      "weight": 10
+    },
+    {
+      "phrase": "withdraw money",
+      "weight": 10
+    },
+    {
+      "phrase": "make a withdrawal",
+      "weight": 10
+    },
+    {
+      "phrase": "withdrawal amount",
+      "weight": 10
+    },
+    {
+      "phrase": "minimum withdrawal",
+      "weight": 10
+    },
+    {
+      "phrase": "withdrawal time",
+      "weight": 10
+    },
+    {
+      "phrase": "withdrawal limit",
+      "weight": 10
+    },
+    {
+      "phrase": "pending",
+      "weight": 10
+    },
+    {
+      "phrase": "failed",
+      "weight": 10
+    },
+    {
+      "phrase": "rejected",
+      "weight": 10
+    },
+    {
+      "phrase": "main wallet",
+      "weight": 10
+    },
+    {
+      "phrase": "bonus wallet",
+      "weight": 10
+    },
+    {
+      "phrase": "account balance",
+      "weight": 10
+    },
+    {
+      "phrase": "transaction history",
+      "weight": 10
+    },
+    {
+      "phrase": "deposit history",
+      "weight": 10
+    },
+    {
+      "phrase": "withdrawal history",
+      "weight": 10
+    },
+    {
+      "phrase": "bet history",
+      "weight": 10
+    },
+    {
+      "phrase": "payout",
+      "weight": 10
+    },
+    {
+      "phrase": "cashout",
+      "weight": 10
+    },
+    {
+      "phrase": "cash out",
+      "weight": 10
+    },
+    {
+      "phrase": "winning balance",
+      "weight": 10
+    },
+    {
+      "phrase": "paisa",
+      "weight": 10
+    },
+    {
+      "phrase": "वॉलेट",
+      "weight": 10
+    },
+    {
+      "phrase": "बैलेंस",
+      "weight": 10
+    },
+    {
+      "phrase": "कॉइन",
+      "weight": 10
+    },
+    {
+      "phrase": "चिप्स",
+      "weight": 10
+    },
+    {
+      "phrase": "टोकन",
+      "weight": 10
+    },
+    {
+      "phrase": "कैशबैक",
+      "weight": 10
+    },
+    {
+      "phrase": "रेकबैक",
+      "weight": 10
+    },
+    {
+      "phrase": "पेआउट",
+      "weight": 10
+    },
+    {
+      "phrase": "भुगतान",
+      "weight": 10
+    },
+    {
+      "phrase": "रिफंड",
+      "weight": 10
+    },
+    {
+      "phrase": "छूट",
+      "weight": 10
+    },
+    {
+      "phrase": "राशि",
+      "weight": 10
+    },
+    {
+      "phrase": "पैसा",
+      "weight": 10
+    },
+    {
+      "phrase": "मुद्रा",
+      "weight": 10
+    },
+    {
+      "phrase": "लेनदेन",
+      "weight": 10
+    },
+    {
+      "phrase": "ক্রিপ্টো",
+      "weight": 10
+    },
+    {
+      "phrase": "ওয়ালেট",
+      "weight": 10
+    },
+    {
+      "phrase": "ব্যালেন্স",
+      "weight": 10
+    },
+    {
+      "phrase": "ক্রেডিট",
+      "weight": 10
+    },
+    {
+      "phrase": "money",
+      "weight": 10
+    },
+    {
+      "phrase": "wallet",
+      "weight": 10
+    },
+    {
+      "phrase": "withdrawal",
+      "weight": 10
+    }
+  ],
+  "fantasy_ui_phrases": [
+    {
+      "phrase": "fantasy points",
+      "weight": 10
+    },
+    {
+      "phrase": "points earned",
+      "weight": 8
+    },
+    {
+      "phrase": "team preview",
+      "weight": 8
+    },
+    {
+      "phrase": "match contest",
+      "weight": 8
+    },
+    {
+      "phrase": "leaderboard",
+      "weight": 8
+    },
+    {
+      "phrase": "mega contest",
+      "weight": 10
+    },
+    {
+      "phrase": "head to head",
+      "weight": 8
+    }
+  ],
+  "casino_phrases": [
+    {
+      "phrase": "jackpot",
+      "weight": 12
+    },
+    {
+      "phrase": "slot game",
+      "weight": 12
+    },
+    {
+      "phrase": "spin wheel",
+      "weight": 12
+    },
+    {
+      "phrase": "live dealer",
+      "weight": 12
+    },
+    {
+      "phrase": "roulette",
+      "weight": 12
+    },
+    {
+      "phrase": "blackjack",
+      "weight": 12
+    },
+    {
+      "phrase": "baccarat",
+      "weight": 12
+    },
+    {
+      "phrase": "poker",
+      "weight": 10
+    },
+    {
+      "phrase": "teen patti",
+      "weight": 14
+    },
+    {
+      "phrase": "andar bahar",
+      "weight": 14
+    },
+    {
+      "phrase": "aviator",
+      "weight": 15
+    },
+    {
+      "phrase": "crash game",
+      "weight": 14
+    },
+    {
+      "phrase": "crazy time",
+      "weight": 12
+    },
+    {
+      "phrase": "megaways",
+      "weight": 10
+    },
+    {
+      "phrase": "free spins",
+      "weight": 10
+    },
+    {
+      "phrase": "bonus buy",
+      "weight": 10
+    },
+    {
+      "phrase": "scatter",
+      "weight": 8
+    },
+    {
+      "phrase": "wild symbol",
+      "weight": 8
+    },
+    {
+      "phrase": "live casino",
+      "weight": 12
+    },
+    {
+      "phrase": "spribe",
+      "weight": 20
+    },
+    {
+      "phrase": "flew away",
+      "weight": 20
+    },
+    {
+      "phrase": "provably fair",
+      "weight": 20
+    },
+    {
+      "phrase": "matka",
+      "weight": 14
+    },
+    {
+      "phrase": "satta",
+      "weight": 14
+    },
+    {
+      "phrase": "jua",
+      "weight": 14
+    },
+    {
+      "phrase": "daav",
+      "weight": 14
+    },
+    {
+      "phrase": "shart",
+      "weight": 14
+    },
+    {
+      "phrase": "jetx",
+      "weight": 14
+    },
+    {
+      "phrase": "color prediction",
+      "weight": 14
+    },
+    {
+      "phrase": "colour prediction",
+      "weight": 14
+    },
+    {
+      "phrase": "big small",
+      "weight": 14
+    },
+    {
+      "phrase": "dragon tiger",
+      "weight": 14
+    },
+    {
+      "phrase": "lucky jet",
+      "weight": 14
+    },
+    {
+      "phrase": "plinko",
+      "weight": 14
+    },
+    {
+      "phrase": "mines game",
+      "weight": 14
+    },
+    {
+      "phrase": "slots",
+      "weight": 14
+    },
+    {
+      "phrase": "slot machine",
+      "weight": 14
+    },
+    {
+      "phrase": "rummy",
+      "weight": 14
+    },
+    {
+      "phrase": "सट्टा",
+      "weight": 14
+    },
+    {
+      "phrase": "जुआ",
+      "weight": 14
+    },
+    {
+      "phrase": "दांव",
+      "weight": 14
+    },
+    {
+      "phrase": "शर्त",
+      "weight": 14
+    },
+    {
+      "phrase": "बेट",
+      "weight": 14
+    },
+    {
+      "phrase": "ऑड्स",
+      "weight": 14
+    },
+    {
+      "phrase": "जैकपॉट",
+      "weight": 14
+    },
+    {
+      "phrase": "इनाम",
+      "weight": 14
+    },
+    {
+      "phrase": "जीत",
+      "weight": 14
+    },
+    {
+      "phrase": "फ्री बेट",
+      "weight": 14
+    },
+    {
+      "phrase": "चिप्स",
+      "weight": 14
+    },
+    {
+      "phrase": "বাজি",
+      "weight": 14
+    },
+    {
+      "phrase": "জুয়া",
+      "weight": 14
+    },
+    {
+      "phrase": "ক্যাসিনো",
+      "weight": 14
+    },
+    {
+      "phrase": "জ্যাকপট",
+      "weight": 14
+    },
+    {
+      "phrase": "பந்தயம்",
+      "weight": 14
+    },
+    {
+      "phrase": "சூதாட்டம்",
+      "weight": 14
+    },
+    {
+      "phrase": "ரவுலட்",
+      "weight": 14
+    },
+    {
+      "phrase": "போக்கர்",
+      "weight": 14
+    },
+    {
+      "phrase": "ஜாக்பாட்",
+      "weight": 14
+    },
+    {
+      "phrase": "పందెం",
+      "weight": 14
+    },
+    {
+      "phrase": "జూదం",
+      "weight": 14
+    },
+    {
+      "phrase": "జాక్‌పాట్",
+      "weight": 14
+    },
+    {
+      "phrase": "ಬೆಟ್ಟಿಂಗ್",
+      "weight": 14
+    },
+    {
+      "phrase": "ಜೂಜು",
+      "weight": 14
+    },
+    {
+      "phrase": "ಜಾಕ್‌ಪಾಟ್",
+      "weight": 14
+    },
+    {
+      "phrase": "સટ્ટો",
+      "weight": 14
+    },
+    {
+      "phrase": "જુગાર",
+      "weight": 14
+    },
+    {
+      "phrase": "જેકપોટ",
+      "weight": 14
+    },
+    {
+      "phrase": "jet x",
+      "weight": 14
+    },
+    {
+      "phrase": "chips",
+      "weight": 14
+    },
+    {
+      "phrase": "promo",
+      "weight": 14
+    },
+    {
+      "phrase": "बोनस",
+      "weight": 14
+    },
+    {
+      "phrase": "प्रोमो",
+      "weight": 14
+    },
+    {
+      "phrase": "क्रिप्टो",
+      "weight": 14
+    },
+    {
+      "phrase": "কয়েন",
+      "weight": 14
+    },
+    {
+      "phrase": "চিপস",
+      "weight": 14
+    },
+    {
+      "phrase": "টোকেন",
+      "weight": 14
+    },
+    {
+      "phrase": "ক্যাশব্যাক",
+      "weight": 14
+    },
+    {
+      "phrase": "রেকব্যাক",
+      "weight": 14
+    },
+    {
+      "phrase": "পেআউট",
+      "weight": 14
+    },
+    {
+      "phrase": "পেমেন্ট",
+      "weight": 14
+    },
+    {
+      "phrase": "জয়",
+      "weight": 14
+    },
+    {
+      "phrase": "পুরস্কার",
+      "weight": 14
+    },
+    {
+      "phrase": "বোনাস",
+      "weight": 14
+    },
+    {
+      "phrase": "প্রোমো",
+      "weight": 14
+    },
+    {
+      "phrase": "রিফান্ড",
+      "weight": 14
+    },
+    {
+      "phrase": "ছাড়",
+      "weight": 14
+    },
+    {
+      "phrase": "ফ্রি বেট",
+      "weight": 14
+    },
+    {
+      "phrase": "টাকা",
+      "weight": 14
+    },
+    {
+      "phrase": "মুদ্রা",
+      "weight": 14
+    },
+    {
+      "phrase": "লেনদেন",
+      "weight": 14
+    },
+    {
+      "phrase": "వాలెట్",
+      "weight": 14
+    },
+    {
+      "phrase": "బ్యాలెన్స్",
+      "weight": 14
+    },
+    {
+      "phrase": "క్రెడిట్",
+      "weight": 14
+    },
+    {
+      "phrase": "కాయిన్లు",
+      "weight": 14
+    },
+    {
+      "phrase": "చిప్స్",
+      "weight": 14
+    },
+    {
+      "phrase": "టోకెన్",
+      "weight": 14
+    },
+    {
+      "phrase": "క్యాష్‌బ్యాక్",
+      "weight": 14
+    },
+    {
+      "phrase": "రేక్‌బ్యాక్",
+      "weight": 14
+    },
+    {
+      "phrase": "పేఅవుట్",
+      "weight": 14
+    },
+    {
+      "phrase": "చెల్లింపు",
+      "weight": 14
+    },
+    {
+      "phrase": "గెలుపు",
+      "weight": 14
+    },
+    {
+      "phrase": "రివార్డ్",
+      "weight": 14
+    },
+    {
+      "phrase": "బోనస్",
+      "weight": 14
+    },
+    {
+      "phrase": "ప్రోమో",
+      "weight": 14
+    },
+    {
+      "phrase": "రిఫండ్",
+      "weight": 14
+    },
+    {
+      "phrase": "ఉచిత బెట్టు",
+      "weight": 14
+    },
+    {
+      "phrase": "మొత్తం",
+      "weight": 14
+    },
+    {
+      "phrase": "డబ్బు",
+      "weight": 14
+    },
+    {
+      "phrase": "కరెన్సీ",
+      "weight": 14
+    },
+    {
+      "phrase": "లావాదేవీ",
+      "weight": 14
+    },
+    {
+      "phrase": "క్రిప్టో",
+      "weight": 14
+    },
+    {
+      "phrase": "வாலட்",
+      "weight": 14
+    },
+    {
+      "phrase": "இருப்பு",
+      "weight": 14
+    },
+    {
+      "phrase": "கிரெடிட்",
+      "weight": 14
+    },
+    {
+      "phrase": "நாணயங்கள்",
+      "weight": 14
+    },
+    {
+      "phrase": "சிப்ஸ்",
+      "weight": 14
+    },
+    {
+      "phrase": "டோக்கன்",
+      "weight": 14
+    },
+    {
+      "phrase": "கேஷ்பேக்",
+      "weight": 14
+    },
+    {
+      "phrase": "ரேக்பேக்",
+      "weight": 14
+    },
+    {
+      "phrase": "பேஅவுட்",
+      "weight": 14
+    },
+    {
+      "phrase": "பணம் செலுத்துதல்",
+      "weight": 14
+    },
+    {
+      "phrase": "வெற்றி",
+      "weight": 14
+    },
+    {
+      "phrase": "வெகுமதி",
+      "weight": 14
+    },
+    {
+      "phrase": "போனஸ்",
+      "weight": 14
+    },
+    {
+      "phrase": "ப்ரோமோ",
+      "weight": 14
+    },
+    {
+      "phrase": "ரீஃபண்ட்",
+      "weight": 14
+    },
+    {
+      "phrase": "இலவச பந்தயம்",
+      "weight": 14
+    },
+    {
+      "phrase": "தொகை",
+      "weight": 14
+    },
+    {
+      "phrase": "பணம்",
+      "weight": 14
+    },
+    {
+      "phrase": "நாணயம்",
+      "weight": 14
+    },
+    {
+      "phrase": "பரிவர்த்தனை",
+      "weight": 14
+    },
+    {
+      "phrase": "கிரிப்டோ",
+      "weight": 14
+    },
+    {
+      "phrase": "पैज",
+      "weight": 14
+    },
+    {
+      "phrase": "जुगार",
+      "weight": 14
+    },
+    {
+      "phrase": "शिल्लक",
+      "weight": 14
+    },
+    {
+      "phrase": "नाणी",
+      "weight": 14
+    },
+    {
+      "phrase": "कॅशबॅक",
+      "weight": 14
+    },
+    {
+      "phrase": "रेकबॅक",
+      "weight": 14
+    },
+    {
+      "phrase": "जिंकलेले",
+      "weight": 14
+    },
+    {
+      "phrase": "जॅकपॉट",
+      "weight": 14
+    },
+    {
+      "phrase": "बक्षीस",
+      "weight": 14
+    },
+    {
+      "phrase": "सवलत",
+      "weight": 14
+    },
+    {
+      "phrase": "मोफत बेट",
+      "weight": 14
+    },
+    {
+      "phrase": "रक्कम",
+      "weight": 14
+    },
+    {
+      "phrase": "पैसे",
+      "weight": 14
+    },
+    {
+      "phrase": "चलन",
+      "weight": 14
+    },
+    {
+      "phrase": "व्यवहार",
+      "weight": 14
+    },
+    {
+      "phrase": "શરત",
+      "weight": 14
+    },
+    {
+      "phrase": "વૉલેટ",
+      "weight": 14
+    },
+    {
+      "phrase": "બેલેન્સ",
+      "weight": 14
+    },
+    {
+      "phrase": "ક્રેડિટ",
+      "weight": 14
+    },
+    {
+      "phrase": "સિક્કા",
+      "weight": 14
+    },
+    {
+      "phrase": "ચિપ્સ",
+      "weight": 14
+    },
+    {
+      "phrase": "ટોકન",
+      "weight": 14
+    },
+    {
+      "phrase": "કૅશબૅક",
+      "weight": 14
+    },
+    {
+      "phrase": "રેકબૅક",
+      "weight": 14
+    },
+    {
+      "phrase": "પેઆઉટ",
+      "weight": 14
+    },
+    {
+      "phrase": "ચુકવણી",
+      "weight": 14
+    },
+    {
+      "phrase": "જીત",
+      "weight": 14
+    },
+    {
+      "phrase": "ઇનામ",
+      "weight": 14
+    },
+    {
+      "phrase": "બોનસ",
+      "weight": 14
+    },
+    {
+      "phrase": "પ્રોમો",
+      "weight": 14
+    },
+    {
+      "phrase": "રિફંડ",
+      "weight": 14
+    },
+    {
+      "phrase": "છૂટ",
+      "weight": 14
+    },
+    {
+      "phrase": "ફ્રી બેટ",
+      "weight": 14
+    },
+    {
+      "phrase": "રકમ",
+      "weight": 14
+    },
+    {
+      "phrase": "પૈસા",
+      "weight": 14
+    },
+    {
+      "phrase": "ચલણ",
+      "weight": 14
+    },
+    {
+      "phrase": "વ્યવહાર",
+      "weight": 14
+    },
+    {
+      "phrase": "ક્રિપ્ટો",
+      "weight": 14
+    },
+    {
+      "phrase": "ಪಂತ",
+      "weight": 14
+    },
+    {
+      "phrase": "ಜೂಜಾಟ",
+      "weight": 14
+    },
+    {
+      "phrase": "ಬೆಟ್",
+      "weight": 14
+    },
+    {
+      "phrase": "ವಾಲೆಟ್",
+      "weight": 14
+    },
+    {
+      "phrase": "ಬ್ಯಾಲೆನ್ಸ್",
+      "weight": 14
+    },
+    {
+      "phrase": "ಕ್ರೆಡಿಟ್",
+      "weight": 14
+    },
+    {
+      "phrase": "ನಾಣ್ಯಗಳು",
+      "weight": 14
+    },
+    {
+      "phrase": "ಚಿಪ್ಸ್",
+      "weight": 14
+    },
+    {
+      "phrase": "ಟೋಕನ್",
+      "weight": 14
+    },
+    {
+      "phrase": "ಕ್ಯಾಶ್‌ಬ್ಯಾಕ್",
+      "weight": 14
+    },
+    {
+      "phrase": "ರೇಕ್‌ಬ್ಯಾಕ್",
+      "weight": 14
+    },
+    {
+      "phrase": "ಪೇಔಟ್",
+      "weight": 14
+    },
+    {
+      "phrase": "ಪಾವತಿ",
+      "weight": 14
+    },
+    {
+      "phrase": "ಗೆಲುವು",
+      "weight": 14
+    },
+    {
+      "phrase": "ಬಹುಮಾನ",
+      "weight": 14
+    },
+    {
+      "phrase": "ಬೋನಸ್",
+      "weight": 14
+    },
+    {
+      "phrase": "ಪ್ರೋಮೋ",
+      "weight": 14
+    },
+    {
+      "phrase": "ರಿಫಂಡ್",
+      "weight": 14
+    },
+    {
+      "phrase": "ಉಚಿತ ಬೆಟ್",
+      "weight": 14
+    },
+    {
+      "phrase": "ಮೊತ್ತ",
+      "weight": 14
+    },
+    {
+      "phrase": "ಹಣ",
+      "weight": 14
+    },
+    {
+      "phrase": "ಕರೆನ್ಸಿ",
+      "weight": 14
+    },
+    {
+      "phrase": "ವಹಿವಾಟು",
+      "weight": 14
+    },
+    {
+      "phrase": "ಕ್ರಿಪ್ಟೋ",
+      "weight": 14
+    },
+    {
+      "phrase": "പന്തയം",
+      "weight": 14
+    },
+    {
+      "phrase": "ചൂതാട്ടം",
+      "weight": 14
+    },
+    {
+      "phrase": "വാലറ്റ്",
+      "weight": 14
+    },
+    {
+      "phrase": "ബാലൻസ്",
+      "weight": 14
+    },
+    {
+      "phrase": "ക്രെഡിറ്റ്",
+      "weight": 14
+    },
+    {
+      "phrase": "നാണയങ്ങൾ",
+      "weight": 14
+    },
+    {
+      "phrase": "ചിപ്സ്",
+      "weight": 14
+    },
+    {
+      "phrase": "ടോക്കൺ",
+      "weight": 14
+    },
+    {
+      "phrase": "ക്യാഷ്ബാക്ക്",
+      "weight": 14
+    },
+    {
+      "phrase": "റേക്ക്ബാക്ക്",
+      "weight": 14
+    },
+    {
+      "phrase": "പേഔട്ട്",
+      "weight": 14
+    },
+    {
+      "phrase": "പേയ്മെന്റ്",
+      "weight": 14
+    },
+    {
+      "phrase": "വിജയം",
+      "weight": 14
+    },
+    {
+      "phrase": "ജാക്ക്പോട്ട്",
+      "weight": 14
+    },
+    {
+      "phrase": "റിവാർഡ്",
+      "weight": 14
+    },
+    {
+      "phrase": "ബോണസ്",
+      "weight": 14
+    },
+    {
+      "phrase": "പ്രൊമോ",
+      "weight": 14
+    },
+    {
+      "phrase": "റീഫണ്ട്",
+      "weight": 14
+    },
+    {
+      "phrase": "സൗജന്യ ബെറ്റ്",
+      "weight": 14
+    },
+    {
+      "phrase": "തുക",
+      "weight": 14
+    },
+    {
+      "phrase": "പണം",
+      "weight": 14
+    },
+    {
+      "phrase": "കറൻസി",
+      "weight": 14
+    },
+    {
+      "phrase": "ഇടപാട്",
+      "weight": 14
+    },
+    {
+      "phrase": "ക്രിപ്റ്റോ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਸੱਟਾ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਜੂਆ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਸ਼ਰਤ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਵਾਲਿਟ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਬੈਲੇਂਸ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਕ੍ਰੈਡਿਟ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਸਿੱਕੇ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਚਿਪਸ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਟੋਕਨ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਕੈਸ਼ਬੈਕ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਰੇਕਬੈਕ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਪੇਆਉਟ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਭੁਗਤਾਨ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਜਿੱਤ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਜੈਕਪਾਟ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਇਨਾਮ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਬੋਨਸ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਪ੍ਰੋਮੋ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਰਿਫੰਡ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਛੋਟ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਮੁਫ਼ਤ ਬੇਟ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਰਕਮ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਪੈਸਾ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਮੁਦਰਾ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਲੈਣ-ਦੇਣ",
+      "weight": 14
+    },
+    {
+      "phrase": "ਕ੍ਰਿਪਟੋ",
+      "weight": 14
+    }
+  ],
+  "odds_rules": {
+    "decimal_odds_regex": "(?<!₹|\\$|€|£)\\b\\d{1,2}(?:\\.\\d{1,2})\\b",
+    "context_words": [
+      "odds",
+      "market",
+      "line",
+      "handicap",
+      "back",
+      "lay"
+    ],
+    "weight": 30
+  },
+  "sportsbook_ui_phrases": [
+    {
+      "phrase": "my bets",
+      "weight": 15
+    },
+    {
+      "phrase": "open bets",
+      "weight": 15
+    },
+    {
+      "phrase": "cash out",
+      "weight": 14
+    },
+    {
+      "phrase": "sportsbook",
+      "weight": 12
+    },
+    {
+      "phrase": "in play",
+      "weight": 12
+    },
+    {
+      "phrase": "live betting",
+      "weight": 14
+    },
+    {
+      "phrase": "market",
+      "weight": 10
+    },
+    {
+      "phrase": "markets",
+      "weight": 10
+    },
+    {
+      "phrase": "parlay",
+      "weight": 14
+    },
+    {
+      "phrase": "deposit",
+      "weight": 10
+    },
+    {
+      "phrase": "choose currency",
+      "weight": 8
+    },
+    {
+      "phrase": "crypto",
+      "weight": 8
+    },
+    {
+      "phrase": "usdt",
+      "weight": 8
+    },
+    {
+      "phrase": "usdc",
+      "weight": 8
+    },
+    {
+      "phrase": "single bet",
+      "weight": 15
+    },
+    {
+      "phrase": "sports",
+      "weight": 5
+    },
+    {
+      "phrase": "casino",
+      "weight": 8
+    },
+    {
+      "phrase": "settled bets",
+      "weight": 15
+    },
+    {
+      "phrase": "bet builder",
+      "weight": 14
+    },
+    {
+      "phrase": "accumulator",
+      "weight": 14
+    },
+    {
+      "phrase": "multiple bet",
+      "weight": 14
+    },
+    {
+      "phrase": "odds boost",
+      "weight": 12
+    },
+    {
+      "phrase": "boosted odds",
+      "weight": 12
+    },
+    {
+      "phrase": "match odds",
+      "weight": 12
+    },
+    {
+      "phrase": "over/under",
+      "weight": 12
+    },
+    {
+      "phrase": "both teams to score",
+      "weight": 12
+    },
+    {
+      "phrase": "draw no bet",
+      "weight": 12
+    },
+    {
+      "phrase": "asian handicap",
+      "weight": 14
+    },
+    {
+      "phrase": "double chance",
+      "weight": 12
+    },
+    {
+      "phrase": "outright winner",
+      "weight": 12
+    },
+    {
+      "phrase": "first goalscorer",
+      "weight": 10
+    },
+    {
+      "phrase": "correct score",
+      "weight": 10
+    },
+    {
+      "phrase": "football",
+      "weight": 4
+    },
+    {
+      "phrase": "cricket",
+      "weight": 4
+    },
+    {
+      "phrase": "tennis",
+      "weight": 4
+    },
+    {
+      "phrase": "basketball",
+      "weight": 4
+    },
+    {
+      "phrase": "esports",
+      "weight": 4
+    }
+  ],
+  "promo_phrases": [
+    {
+      "phrase": "first deposit bonus",
+      "weight": 6
+    },
+    {
+      "phrase": "bet and win",
+      "weight": 6
+    },
+    {
+      "phrase": "refer and earn",
+      "weight": 5
+    },
+    {
+      "phrase": "welcome bonus",
+      "weight": 5
+    },
+    {
+      "phrase": "sign up bonus",
+      "weight": 5
+    },
+    {
+      "phrase": "free bet",
+      "weight": 8
+    },
+    {
+      "phrase": "invitationcode",
+      "weight": 5
+    },
+    {
+      "phrase": "invitation code",
+      "weight": 5
+    },
+    {
+      "phrase": "register",
+      "weight": 5
+    },
+    {
+      "phrase": "promotional offer",
+      "weight": 8
+    },
+    {
+      "phrase": "turnover requirement",
+      "weight": 8
+    },
+    {
+      "phrase": "deposit bonus",
+      "weight": 8
+    },
+    {
+      "phrase": "no deposit",
+      "weight": 8
+    },
+    {
+      "phrase": "rakeback",
+      "weight": 8
+    },
+    {
+      "phrase": "vip betting",
+      "weight": 8
+    },
+    {
+      "phrase": "promo code",
+      "weight": 8
+    },
+    {
+      "phrase": "promocode",
+      "weight": 8
+    },
+    {
+      "phrase": "referral",
+      "weight": 8
+    },
+    {
+      "phrase": "cashback",
+      "weight": 8
+    },
+    {
+      "phrase": "bonus",
+      "weight": 8
+    },
+    {
+      "phrase": "promo",
+      "weight": 8
+    },
+    {
+      "phrase": "बोनस",
+      "weight": 8
+    },
+    {
+      "phrase": "प्रोमो",
+      "weight": 8
+    },
+    {
+      "phrase": "छूट",
+      "weight": 8
+    }
+  ],
+  "suppressors": {
+    "instructional": [
+      "how to",
+      "tutorial",
+      "demo",
+      "for demonstration",
+      "practice mode"
+    ]
+  }
+}

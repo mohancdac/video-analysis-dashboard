@@ -1,0 +1,1 @@
+/home/satyam/gaming-app-analysis/push-github.sh

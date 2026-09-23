@@ -1,93 +1,221 @@
-# Gaming APP Analysis
+# 🎬 Video Evidence Promotion & Regulatory Tracking System
 
+[![Python Version](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688.svg)](https://fastapi.tiangolo.com)
+[![Streamlit](https://img.shields.io/badge/Streamlit-1.30+-FF4B4B.svg)](https://streamlit.io)
+[![Next.js](https://img.shields.io/badge/Next.js-15-black)](https://nextjs.org/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-336791.svg)](https://www.postgresql.org/)
+[![Docker](https://img.shields.io/badge/Docker-Enabled-2496ED.svg)](https://www.docker.com/)
 
+An enterprise-grade digital forensics and regulatory compliance investigation platform designed to identify, record, analyze, and document illegal online betting/gambling platforms and illicit financial transactions (fiat, UPI, crypto).
 
-## Getting started
+---
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+## 🏗️ High-Level Architecture
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+The platform operates as a decoupled microservice stack:
 
-## Add your files
+```mermaid
+graph TD
+    User([Investigator / User])
+    
+    subgraph Presentation Layer
+        UI_Streamlit["Streamlit Dashboard<br/>(:8501)"]
+        UI_NextJS["Next.js React Frontend<br/>(:3000)"]
+    end
+    
+    subgraph Processing Engine
+        API["FastAPI Backend (:8000)<br/>(api.py)"]
+        Crawler["Playwright Stealth Crawler<br/>(crawler.py)"]
+        CV_Engine["Frame Extraction & OCR<br/>(extractframes.py)"]
+        AI_Engine["Gemini Vision & Heuristic Scoring<br/>(engine/)"]
+    end
+    
+    subgraph Data & Storage
+        DB[(PostgreSQL Database)]
+        FS[/"File Storage<br/>(uploads/, outputs/)"/]
+    end
 
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
-
+    User --> UI_Streamlit
+    User -.-> UI_NextJS
+    
+    UI_Streamlit -->|REST API| API
+    UI_NextJS -->|REST API| API
+    
+    API --> Crawler
+    API --> CV_Engine
+    API --> DB
+    
+    Crawler -->|Browser Recordings| FS
+    CV_Engine -->|Extracted Frames| FS
+    CV_Engine --> AI_Engine
+    AI_Engine -->|Verdicts & Attribution| DB
 ```
-cd existing_repo
-git remote add origin https://git-hyd.hyderabad.cdac.in/e-security/gaming-app-analysis.git
-git branch -M main
-git push -uf origin main
+
+---
+
+## ✨ Key Capabilities
+
+1. **Automated Stealth Crawling & Session Recording**:
+   - Automated navigation using `playwright` with stealth plugins to bypass anti-bot protections.
+   - Seed account authentication with automatic OTP pause/resume handling.
+   - Dismisses promotional popups, banners, and modals.
+   - Records full-HD screen capture of user journeys into MP4/WebM.
+
+2. **Computer Vision & Coordinate-Aware OCR**:
+   - Scene-change detection using PyAV (`av`) and OpenCV (`cv2`).
+   - Coordinate-aware OCR via `pytesseract.image_to_data()` to draw visual bounding boxes around sensitive terms:
+     - 🟢 **Financial**: Banking, UPI, deposit, withdrawal, crypto networks.
+     - 🔵 **Gaming**: Casino, sportsbook, odds, roulette, slots.
+     - 🔴 **Authentication**: Login, register, OTP, password, KYC.
+     - 🟡 **Legal / Social**: Terms, license entities (Curacao/Malta), Telegram, WhatsApp.
+   - Automated QR code detection and UPI payment gateway intent extraction via `pyzbar`.
+
+3. **Forensic AI & Transaction Attribution**:
+   - **Google Gemini Vision LLM**: Generates natural-language evidence summaries for key proof frames.
+   - **Heuristic Scoring**: Categorizes domain evidence (Betting vs. Non-Betting, Fiat vs. Crypto).
+   - **Payment Attribution**: Maps suspicious UPI handles, bank IFSCs, and crypto deposit addresses (TRC20, ERC20, BTC).
+
+4. **Multi-Format Evidence Reports**:
+   - Generates downloadable forensic evidence packages in **PDF**, **Microsoft Word (.docx)**, **HTML5 (standalone with base64 screenshots)**, and structured **JSON**.
+
+---
+
+## 📁 Repository Structure
+
+```text
+video-analysis-dashboard/
+├── .dockerignore                 # Docker context exclusion rules
+├── .gitignore                    # Git rules (excludes videos, DBs, and credentials)
+├── docker-compose.yml            # PostgreSQL container definition
+├── Dockerfile                    # Container definition for backend
+├── requirements.txt              # Python dependencies
+├── README.md                     # Main project guide
+├── ARCHITECTURE.md               # Technical architectural reference
+│
+├── api.py                        # FastAPI REST API endpoints
+├── dashboard.py                  # Streamlit forensic analytics dashboard
+├── database.py                   # SQLAlchemy engine & session factory
+├── models.py                     # Database tables & schemas
+├── crawler.py                    # Playwright crawler with stealth & OTP support
+├── extractframes.py              # Frame extraction & OCR engine
+├── integration.py                # External system sync
+│
+├── engine/                       # Core scoring & reporting modules
+│   ├── betting_classifier.py     # Betting signal scoring
+│   ├── crypto_support.py         # Crypto network detection
+│   ├── scoring.py                # Multi-domain heuristic scoring
+│   ├── transaction_attribution.py# Fiat & payment gateway attribution
+│   ├── llm_summary.py            # Gemini Vision LLM integration
+│   ├── final_verdict.py          # Summary compilation
+│   ├── generate_evidence_report.py # PDF report builder
+│   ├── generate_docx_report.py   # Word document generator
+│   └── generate_html_report.py   # HTML evidence generator
+│
+├── rules/                        # Detection patterns & credentials
+│   ├── bettingSignals.json       # Betting keywords & weighted scoring
+│   ├── transactionSignals.json   # Banking & crypto detection rules
+│   ├── seed_accounts.example.csv # Sanitized credential template
+│   └── seed_accounts.csv         # (Local only, ignored by Git)
+│
+├── docs/                         # User guides & documentation
+│   ├── PROJECT_USER_GUIDE.md     # Comprehensive user & technical manual
+│   ├── PROJECT_USER_GUIDE.docx   # Word version
+│   ├── PROJECT_USER_GUIDE.pdf    # PDF version
+│   └── PROGRESS_REPORT.md        # Sprint & progress log
+│
+├── scripts/                      # Setup & migration scripts
+│   ├── init_db.py                # Schema initialization
+│   ├── create_user_guide_docs.py # Compiles Markdown docs to PDF/DOCX
+│   ├── generate_keywords_md.py   # Signal documentation generator
+│   └── generate_python_lists.py  # Export signals to Python lists
+│
+├── tests/                        # Automated tests
+│   ├── test_crawler.py           # Crawler unit & mock tests
+│   └── test_otp_flow.py          # OTP integration tests
+│
+├── frontend/                     # Next.js React enterprise frontend
+│
+└── uploads/                      # Local video uploads (Git ignored)
+└── temp_videos/                  # Local crawler captures (Git ignored)
+└── outputs/                      # Local extracted frames & proofs (Git ignored)
 ```
 
-## Integrate with your tools
+---
 
-- [ ] [Set up project integrations](https://git-hyd.hyderabad.cdac.in/e-security/gaming-app-analysis/-/settings/integrations)
+## 🚀 Quick Start Guide
 
-## Collaborate with your team
+### 1. Prerequisites
+- **Operating System**: Linux (Ubuntu 22.04+ recommended), macOS, or Windows WSL2
+- **Python**: 3.10, 3.11, or 3.12
+- **Docker & Docker Compose**: For PostgreSQL
+- **Tesseract OCR**: 
+  ```bash
+  sudo apt install tesseract-ocr libzbar0
+  ```
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+### 2. Installation
+```bash
+# Clone the repository
+git clone https://github.com/your-org/video-analysis-dashboard.git
+cd video-analysis-dashboard
 
-## Test and Deploy
+# Create and activate virtual environment
+python3 -m venv venv
+source venv/bin/activate
 
-Use the built-in continuous integration in GitLab.
+# Install dependencies
+pip install -r requirements.txt
+playwright install chromium
+```
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+### 3. Configure Credentials & Environment
+1. **Seed Accounts Template**:
+   ```bash
+   cp rules/seed_accounts.example.csv rules/seed_accounts.csv
+   # Edit rules/seed_accounts.csv with your test credentials (never committed to git)
+   ```
+2. **Google Gemini API Key** (Optional, for Vision LLM summaries):
+   ```bash
+   export GEMINI_API_KEY="AIzaSyYourActualGeminiApiKey"
+   ```
 
-***
+---
 
-# Editing this README
+## 🏃 Running the Services
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+### Terminal 1: Launch Database (PostgreSQL)
+```bash
+docker-compose up -d
 
-## Suggestions for a good README
+# Initialize database tables
+python scripts/init_db.py
+```
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+### Terminal 2: Launch FastAPI Backend (Port 8000)
+```bash
+source venv/bin/activate
+uvicorn api:app --host 0.0.0.0 --port 8000 --reload
+```
+* Interactive API Documentation: [http://localhost:8000/docs](http://localhost:8000/docs)
 
-## Name
-Choose a self-explaining name for your project.
+### Terminal 3: Launch Streamlit Dashboard (Port 8501)
+```bash
+source venv/bin/activate
+streamlit run dashboard.py
+```
+* Web Dashboard: [http://localhost:8501](http://localhost:8501)
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+*(Optional) Launch Next.js React Frontend (Port 3000)*:
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+---
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+## 🔒 Security & Privacy Guidelines
+* **Never commit `rules/seed_accounts.csv`**: Contains active test accounts and passwords.
+* **Keep Video Files Local**: All raw screen captures in `uploads/` and `temp_videos/` are ignored by `.gitignore` to prevent repository bloat.
+* **Database Binaries**: SQLite `.db` files are ignored; production state should live in managed PostgreSQL.

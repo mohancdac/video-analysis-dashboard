@@ -22,6 +22,7 @@ PLATFORMS = ("website", "telegram", "android", "ios", "other")
 # Work Item investigation statuses.
 STATUS_COMPLETED = "completed"
 STATUS_NOT_AVAILABLE = "not_available"
+STATUS_RESTRICTED = "restricted"
 STATUS_PENDING = "pending"
 
 # A Work Item needs no further investigation when it is completed, when the
@@ -30,6 +31,8 @@ STATUS_PENDING = "pending"
 # existing report as a duplicate occurrence.
 DASHBOARD_CATEGORY_FULLY_COMPLETED = "fully_completed"
 DASHBOARD_CATEGORY_PARTIALLY_COMPLETED = "partially_completed"
+DASHBOARD_CATEGORY_NOT_APPLICABLE = "not_applicable"
+DASHBOARD_CATEGORY_SKIPPED = "skipped"
 DASHBOARD_CATEGORY_PENDING_IN_PROGRESS = "pending_in_progress"
 DASHBOARD_CATEGORY_NOT_AVAILABLE = "not_available"
 
@@ -53,13 +56,25 @@ def classify_complaint_for_dashboard(complaint: Complaint) -> str:
     construction -- there is exactly one status calculation, not two.
     """
 
-    status = complaint.status
+    # The DISPLAY status: an Admin override wins. A complaint overridden
+    # to Completed is counted under Completed, not under the Partially
+    # Completed its Work Items derive to -- and clearing the override
+    # puts it straight back.
+    from app.modules.complaints.status_service import display_status
+
+    status = display_status(complaint)
     if status == "completed":
         return DASHBOARD_CATEGORY_FULLY_COMPLETED
     if status == "partially_completed":
         return DASHBOARD_CATEGORY_PARTIALLY_COMPLETED
     if status == "not_available":
         return DASHBOARD_CATEGORY_NOT_AVAILABLE
+    # Administrative statuses get their OWN categories -- folding them
+    # into "pending" would show work that nobody intends to do.
+    if status == "not_applicable":
+        return DASHBOARD_CATEGORY_NOT_APPLICABLE
+    if status == "skipped":
+        return DASHBOARD_CATEGORY_SKIPPED
     return DASHBOARD_CATEGORY_PENDING_IN_PROGRESS  # pending, in_progress, or None
 
 
@@ -70,7 +85,11 @@ def complaint_dashboard_stats(session: Session) -> dict[str, Any]:
         select(Complaint).where(Complaint.deleted_at.is_(None))
     ).all()
     targets = session.scalars(
-        select(InvestigationTarget).where(InvestigationTarget.deleted_at.is_(None))
+        select(InvestigationTarget).where(
+            InvestigationTarget.deleted_at.is_(None),
+            # Sub-work-items are not Work Items for counting purposes.
+            InvestigationTarget.discovered_from_target_id.is_(None),
+        )
     ).all()
 
     targets_by_complaint: dict[Any, list[InvestigationTarget]] = {}
@@ -80,7 +99,7 @@ def complaint_dashboard_stats(session: Session) -> dict[str, Any]:
     duplicate_ids, original_ids = _duplicate_work_item_ids(targets)
 
     # --- 1. Complaint overview --- #
-    fully = partially = pending = not_available = 0
+    fully = partially = pending = not_available = not_applicable = skipped = 0
     duplicate_complaints_count = 0
     for complaint in complaints:
         if complaint.duplicate_of_complaint_id is not None:
@@ -92,6 +111,10 @@ def complaint_dashboard_stats(session: Session) -> dict[str, Any]:
             partially += 1
         elif category == DASHBOARD_CATEGORY_NOT_AVAILABLE:
             not_available += 1
+        elif category == DASHBOARD_CATEGORY_NOT_APPLICABLE:
+            not_applicable += 1
+        elif category == DASHBOARD_CATEGORY_SKIPPED:
+            skipped += 1
         else:
             pending += 1
 
@@ -109,10 +132,14 @@ def complaint_dashboard_stats(session: Session) -> dict[str, Any]:
     not_available_items = sum(
         1 for t in targets if t.status == STATUS_NOT_AVAILABLE and t.id not in duplicate_ids
     )
+    restricted_work_items = sum(
+        1 for t in targets if t.status == STATUS_RESTRICTED and t.id not in duplicate_ids
+    )
     duplicate_work_items = len(duplicate_ids)
     pending_work_items = sum(
         1 for t in targets
-        if t.status not in (STATUS_COMPLETED, STATUS_NOT_AVAILABLE) and t.id not in duplicate_ids
+        if t.status not in (STATUS_COMPLETED, STATUS_NOT_AVAILABLE, STATUS_RESTRICTED)
+        and t.id not in duplicate_ids
     )
     unassigned_work_items = sum(
         1 for t in targets if t.assigned_to_user_id is None and t.id not in duplicate_ids
@@ -121,7 +148,12 @@ def complaint_dashboard_stats(session: Session) -> dict[str, Any]:
     # --- 4. Report coverage --- #
     with_report = _work_items_with_report(session)
     awaiting_mapping = duplicate_work_items
-    requiring_new = max(0, total_work_items - with_report - not_available_items - awaiting_mapping)
+    # Restricted items need no report and no investigation, so they are
+    # subtracted here too -- leaving them in would inflate "requiring new
+    # investigation" with work nobody intends to do.
+    requiring_new = max(
+        0, total_work_items - with_report - not_available_items - restricted_work_items - awaiting_mapping
+    )
 
     return {
         "complaint_overview": {
@@ -131,6 +163,18 @@ def complaint_dashboard_stats(session: Session) -> dict[str, Any]:
             "partially_completed": partially,
             "pending_in_progress": pending,
             "not_available": not_available,
+            # Own buckets, never folded into pending -- a complaint
+            # nobody intends to process is not outstanding work.
+            "not_applicable": not_applicable,
+            "skipped": skipped,
+            # The actionable population: every complaint minus the ones
+            # that were never real work. Not Available is NOT subtracted
+            # -- it is a legitimate outcome of an investigation that did
+            # happen, and an Admin override to Completed or Not Available
+            # likewise leaves a complaint effective.
+            "effective": (
+                len(complaints) - duplicate_complaints_count - not_applicable - skipped
+            ),
         },
         "platform_complaints": platform_counts,
         "work_item_overview": {
@@ -138,6 +182,11 @@ def complaint_dashboard_stats(session: Session) -> dict[str, Any]:
             "completed": completed_work_items,
             "duplicates": duplicate_work_items,
             "not_available": not_available_items,
+            # Unique/logical work: total minus duplicate occurrences of a
+            # canonical target. Not Available, Restricted and Completed
+            # are real work and stay counted.
+            "effective": total_work_items - duplicate_work_items,
+            "restricted": restricted_work_items,
             "pending": pending_work_items,
             "unassigned": unassigned_work_items,
         },
@@ -169,6 +218,9 @@ def platform_work_item_stats(session: Session, platform: str) -> dict[str, Any]:
         select(InvestigationTarget).where(
             InvestigationTarget.platform == platform,
             InvestigationTarget.deleted_at.is_(None),
+            # Sub-work-items excluded -- see the identical exclusion in
+            # list_work_items, which this figure must stay equal to.
+            InvestigationTarget.discovered_from_target_id.is_(None),
         )
     ).all()
 
@@ -176,9 +228,14 @@ def platform_work_item_stats(session: Session, platform: str) -> dict[str, Any]:
 
     completed = sum(1 for t in targets if t.status == STATUS_COMPLETED and t.id not in duplicate_ids)
     not_available = sum(1 for t in targets if t.status == STATUS_NOT_AVAILABLE and t.id not in duplicate_ids)
+    restricted = sum(1 for t in targets if t.status == STATUS_RESTRICTED and t.id not in duplicate_ids)
+    # Restricted is excluded from `pending` rather than folded into it: it
+    # is a resolved outcome, and counting explicit channels as outstanding
+    # work would overstate the queue.
     pending = sum(
         1 for t in targets
-        if t.status not in (STATUS_COMPLETED, STATUS_NOT_AVAILABLE) and t.id not in duplicate_ids
+        if t.status not in (STATUS_COMPLETED, STATUS_NOT_AVAILABLE, STATUS_RESTRICTED)
+        and t.id not in duplicate_ids
     )
 
     return {
@@ -188,6 +245,7 @@ def platform_work_item_stats(session: Session, platform: str) -> dict[str, Any]:
         "duplicates": len(duplicate_ids),
         "pending": pending,
         "not_available": not_available,
+        "restricted": restricted,
     }
 
 
@@ -262,7 +320,14 @@ def operations_monitor_stats(session: Session) -> dict[str, Any]:
     now = dt.datetime.now(dt.timezone.utc)
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
 
-    targets = list(session.scalars(select(InvestigationTarget).where(InvestigationTarget.deleted_at.is_(None))).all())
+    targets = list(session.scalars(
+        select(InvestigationTarget).where(
+            InvestigationTarget.deleted_at.is_(None),
+            # Sub-work-items are never assigned to an analyst, so they must
+            # not appear in the unassigned/pending>24h operational warnings.
+            InvestigationTarget.discovered_from_target_id.is_(None),
+        )
+    ).all())
     complaints_by_id = {c.id: c for c in session.scalars(select(Complaint).where(Complaint.deleted_at.is_(None))).all()}
     users_by_id = {u.id: u for u in session.scalars(select(User)).all()}
 

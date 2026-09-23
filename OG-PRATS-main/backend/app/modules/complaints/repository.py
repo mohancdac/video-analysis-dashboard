@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 logger = logging.getLogger(__name__)
 
 from app.models.complaint import Complaint
-from app.models.investigation_target import InvestigationTarget
+from app.models.investigation_target import TOP_LEVEL_ONLY, InvestigationTarget
 from app.models.report_link import ReportLink
 from app.models.user import User
 from app.modules.complaints import aging, bulk_import_service, status_service
@@ -76,12 +76,93 @@ def assert_complaint_exists(session: Session, complaint_id: UUID) -> None:
 
 
 def _active_targets(session: Session, complaint_id: UUID) -> list[InvestigationTarget]:
+    """EVERY live row on this complaint, sub-work-items included.
+
+    Used only where the physical rows are what matter (soft-deleting a
+    complaint must take its children down with it). Anything that means
+    "this complaint's Work Items" wants _top_level_targets below.
+    """
+
     stmt = (
         select(InvestigationTarget)
         .where(InvestigationTarget.complaint_id == complaint_id, InvestigationTarget.deleted_at.is_(None))
         .order_by(InvestigationTarget.created_at.asc())
     )
     return list(session.scalars(stmt).all())
+
+
+def _top_level_targets(session: Session, complaint_id: UUID) -> list[InvestigationTarget]:
+    """This complaint's actual Work Items -- sub-work-items excluded.
+
+    A website discovered inside a Telegram channel's evidence is a CHILD
+    of that Telegram Work Item, not an independent one: it is not
+    assigned, not counted, and not listed here. It is returned nested
+    under its parent instead (see _sub_work_items_by_parent).
+    """
+
+    stmt = (
+        select(InvestigationTarget)
+        .where(
+            InvestigationTarget.complaint_id == complaint_id,
+            InvestigationTarget.deleted_at.is_(None),
+            TOP_LEVEL_ONLY,
+        )
+        .order_by(InvestigationTarget.created_at.asc())
+    )
+    return list(session.scalars(stmt).all())
+
+
+def _sub_work_items_by_parent(session: Session, parent_ids: list[UUID]) -> dict[UUID, list[dict[str, Any]]]:
+    """Discovered sub-work-items, grouped by the Work Item that owns them.
+
+    `health_status` comes from the IndicatorReverification row the
+    existing website checker already writes -- the same source the
+    Re-Resolution page reads. It is NOT recomputed here and no second
+    availability concept is introduced: this only surfaces the verdict
+    that was already recorded, so the Send controls can be withheld for a
+    website the checker found dead.
+    """
+
+    if not parent_ids:
+        return {}
+
+    from app.models.reverification import IndicatorReverification
+
+    rows = session.scalars(
+        select(InvestigationTarget)
+        .where(
+            InvestigationTarget.discovered_from_target_id.in_(parent_ids),
+            InvestigationTarget.deleted_at.is_(None),
+        )
+        .order_by(InvestigationTarget.created_at.asc())
+    ).all()
+    if not rows:
+        return {}
+
+    health_by_target = {
+        r.target_id: r.current_health_status
+        for r in session.scalars(
+            select(IndicatorReverification).where(
+                IndicatorReverification.target_id.in_([t.id for t in rows])
+            )
+        ).all()
+    }
+
+    grouped: dict[UUID, list[dict[str, Any]]] = {}
+    for target in rows:
+        grouped.setdefault(target.discovered_from_target_id, []).append({
+            "id": str(target.id),
+            "parent_work_item_id": str(target.discovered_from_target_id),
+            "platform": target.platform,
+            "target_name": target.target_name,
+            "target_url": target.target_url,
+            "status": target.status,
+            "website_status": target.website_status,
+            "availability_status": target.availability_status,
+            "health_status": health_by_target.get(target.id),
+            "created_at": target.created_at,
+        })
+    return grouped
 
 
 def _report_links_by_target(session: Session, target_ids: list[UUID]) -> dict[UUID, ReportLink]:
@@ -101,6 +182,18 @@ def _recompute_complaint_status(session: Session, complaint: Complaint) -> None:
     resolutions haven't been generated yet (e.g. before migration 0021 has
     been applied, or before the first `resolve_indicators.py` run).
     """
+
+    # Complaint-level duplication is re-derived here too: it depends
+    # entirely on which Work Items a complaint holds, so every path that
+    # changes those already calls this function. Wrapped defensively for
+    # the same reason as the status recompute below -- a complaint write
+    # must never fail because of a derived field.
+    try:
+        from app.modules.complaints.complaint_duplicate_service import recompute_complaint_duplicate
+
+        recompute_complaint_duplicate(session, complaint.id)
+    except Exception:  # noqa: BLE001
+        logger.exception("complaint_duplicate_recompute_failed", extra={"complaint_id": str(complaint.id)})
 
     try:
         from app.modules.resolution.resolution_service import complaint_status_for
@@ -154,9 +247,15 @@ def _serialize_target(
         "website_status": target.website_status,
         "investigation_classification": target.investigation_classification,
         "duplicate_of_target_id": str(target.duplicate_of_target_id) if target.duplicate_of_target_id else None,
+        # Set only for a website Work Item the Telegram evidence pipeline
+        # created automatically -- points at the Telegram Work Item it
+        # was discovered from, so the UI can show "discovered from" and
+        # link back to the source channel.
+        "discovered_from_target_id": str(target.discovered_from_target_id) if target.discovered_from_target_id else None,
         "classification_source": target.classification_source,
         "assigned_to_user_id": str(target.assigned_to_user_id) if target.assigned_to_user_id else None,
         "assigned_at": target.assigned_at.isoformat() if target.assigned_at else None,
+        "scheduled_for": target.scheduled_for.isoformat() if target.scheduled_for else None,
         "assigned_to_name": (assigned_user.full_name or assigned_user.username) if assigned_user else None,
         "report_link": (
             {
@@ -207,7 +306,14 @@ def _serialize_complaint_summary(
         "subject": complaint.title,
         "received_date": complaint.received_date,
         "priority": complaint.priority,
-        "status": complaint.status,
+        # The DISPLAY status -- an Admin override wins. Serialized under
+        # the existing key so every consumer (badges, Complaint Details,
+        # the list) shows the same answer without being changed, with the
+        # underlying values exposed alongside for the override note.
+        "status": status_service.display_status(complaint),
+        "derived_status": complaint.status,
+        "manual_status_override": complaint.manual_status_override,
+        "manual_status_set_at": complaint.manual_status_set_at,
         "remarks": complaint.remarks,
         "reference_link": complaint.reference_link,
         "duplicate_of_complaint_id": str(complaint.duplicate_of_complaint_id) if complaint.duplicate_of_complaint_id else None,
@@ -284,7 +390,7 @@ def create_complaint(session: Session, payload: ComplaintCreate) -> dict[str, An
     session.commit()
 
     detail = get_complaint_detail(session, complaint.id)
-    new_targets = _active_targets(session, complaint.id)
+    new_targets = _top_level_targets(session, complaint.id)
     by_id = {str(t.id): t for t in new_targets}
     for serialized in detail["targets"]:
         target = by_id.get(serialized["id"])
@@ -352,7 +458,31 @@ def get_complaint_duplicate_relationships(session: Session) -> list[dict[str, An
     return rows
 
 
-def _complaint_list_summary(session: Session, base_conditions: list) -> dict[str, Any]:
+def _complaint_list_summary(
+    session: Session, base_conditions: list,
+    platform_scope_conditions: list | None = None,
+    status_count_conditions: list | None = None,
+) -> dict[str, Any]:
+    """Counts for the Complaints page cards.
+
+    `base_conditions` scopes the `total`.
+
+    `status_count_conditions` scopes the per-status cards -- search and
+    assignment, but NOT the selected status, so the status cards stay
+    stable while one is active. Falls back to base_conditions if omitted.
+
+    `platform_scope_conditions` scopes the platform cards. It is
+    deliberately SEPARATE and excludes the platform filter itself:
+      * the platform card shows how many work items of that platform sit
+        in the currently selected COMPLAINT STATUS (and search), so the
+        count an analyst sees BEFORE clicking a platform is the honest
+        "how much is there", and
+      * folding the platform filter in would make selecting Website drop
+        every other card to reflect "Website AND Telegram", which is not
+        what the cards mean.
+    When omitted it falls back to base_conditions, preserving the prior
+    behaviour for any other caller.
+    """
     """Total/status/platform breakdown for THIS Complaints page, computed
     from the exact same search/status/platform-AND/assigned-to filter
     conditions the main query above uses -- so selecting a filter changes
@@ -370,21 +500,49 @@ def _complaint_list_summary(session: Session, base_conditions: list) -> dict[str
 
     total = session.scalar(select(func.count()).select_from(Complaint).where(*base_conditions)) or 0
 
+    # Per-status cards are scoped by search/assignment but NOT by the
+    # selected status itself -- otherwise picking "Completed" would zero
+    # every other status card. So each status card keeps showing how many
+    # complaints hold that status within the current search.
+    status_conditions = base_conditions if status_count_conditions is None else status_count_conditions
+    display_status = func.coalesce(Complaint.manual_status_override, Complaint.status)
     status_rows = session.execute(
-        select(Complaint.status, func.count()).where(*base_conditions).group_by(Complaint.status)
+        select(display_status, func.count()).where(*status_conditions).group_by(display_status)
     ).all()
-    status_counts = {status: count for status, count in status_rows}
+    # Every known complaint status is present, at zero if unused, so its
+    # filter card is discoverable on the Complaints page before any
+    # complaint has been given that status -- otherwise Not Applicable and
+    # Complaint Skipped only appear once someone has already found another
+    # way to set them.
+    status_counts = {status: 0 for status in status_service.COMPLAINT_STATUS_LABELS}
+    for status, count in status_rows:
+        status_counts[status] = count
 
-    platform_counts: dict[str, int] = {}
-    for platform in ("website", "telegram", "android", "ios", "other"):
-        has_platform_subquery = (
-            select(InvestigationTarget.complaint_id)
-            .where(InvestigationTarget.platform == platform, InvestigationTarget.deleted_at.is_(None))
-            .distinct()
+    # Platform cards now show the number of WORK ITEMS (applications) of
+    # each platform within the scoped complaints -- not the number of
+    # complaints containing that platform. Two complaints with 3 + 2
+    # website targets read as 5, not 2. Scoped by the STATUS conditions
+    # (and search), so selecting a complaint status re-scopes every card,
+    # and clearing it restores the overall totals.
+    #
+    # One grouped query, not one per platform: work items joined to their
+    # (status-scoped) complaints, grouped by platform. Sub-work-items are
+    # excluded, matching the platform filter and the Dashboard.
+    platform_conditions = base_conditions if platform_scope_conditions is None else platform_scope_conditions
+    platform_counts = {p: 0 for p in ("website", "telegram", "android", "ios", "other")}
+    scoped_complaint_ids = select(Complaint.id).where(*platform_conditions)
+    rows = session.execute(
+        select(InvestigationTarget.platform, func.count())
+        .where(
+            InvestigationTarget.deleted_at.is_(None),
+            TOP_LEVEL_ONLY,
+            InvestigationTarget.complaint_id.in_(scoped_complaint_ids),
         )
-        platform_counts[platform] = session.scalar(
-            select(func.count()).select_from(Complaint).where(*base_conditions, Complaint.id.in_(has_platform_subquery))
-        ) or 0
+        .group_by(InvestigationTarget.platform)
+    ).all()
+    for platform, count in rows:
+        key = platform if platform in platform_counts else "other"
+        platform_counts[key] += count
 
     return {"total": total, "status_counts": status_counts, "platform_counts": platform_counts}
 
@@ -418,24 +576,41 @@ def list_complaints(
     if q:
         like = f"%{q.strip()}%"
         base_conditions.append((Complaint.complaint_number.ilike(like)) | (Complaint.title.ilike(like)))
+    # The scope BEFORE status and platform filters -- deleted flag,
+    # search, (assignment is added below). The per-status cards use this,
+    # so selecting a status never zeroes the other status cards.
+    status_filter_condition = None
     if statuses:
-        base_conditions.append(Complaint.status.in_(statuses))
+        # The DISPLAY status: an Admin override wins over the derived
+        # value, so filtering by Completed finds a complaint an Admin
+        # marked Completed even though its Work Items are mixed.
+        status_filter_condition = (
+            func.coalesce(Complaint.manual_status_override, Complaint.status).in_(statuses)
+        )
+        base_conditions.append(status_filter_condition)
+    # Snapshot everything EXCEPT the platform filter, so the platform
+    # cards are counted against status/search/assignment scope but not
+    # against the platform selection itself -- collected below.
+    platform_filter_conditions: list[Any] = []
     if platforms:
         # AND semantics, not OR: selecting Telegram + Website must return
         # only complaints that have AT LEAST ONE target of EACH selected
-        # platform -- not any complaint with a target matching any one of
-        # them (which is what a single `platform.in_(platforms)` gives,
-        # and is exactly the bug this loop fixes: one "must have this
-        # platform" EXISTS-style subquery per selected platform, ANDed
-        # together by chaining .where() calls). With one platform selected
-        # this loop runs once and is identical to the old single-IN query.
+        # platform -- one "must have this platform" subquery per selected
+        # platform, ANDed together. With one platform selected this runs
+        # once and is identical to the old single-IN query. UNCHANGED.
         for platform in platforms:
             has_platform_subquery = (
                 select(InvestigationTarget.complaint_id)
-                .where(InvestigationTarget.platform == platform, InvestigationTarget.deleted_at.is_(None))
+                .where(
+                    InvestigationTarget.platform == platform,
+                    InvestigationTarget.deleted_at.is_(None),
+                    # Sub-work-items excluded, matching the Platform Work
+                    # Items page and the Dashboard's platform counts.
+                    TOP_LEVEL_ONLY,
+                )
                 .distinct()
             )
-            base_conditions.append(Complaint.id.in_(has_platform_subquery))
+            platform_filter_conditions.append(Complaint.id.in_(has_platform_subquery))
     if assigned_to_user_id is not None:
         # Analyst scoping ("View ONLY work assigned to them"): only complaints
         # that have at least one active target assigned to this user.
@@ -448,6 +623,22 @@ def list_complaints(
             .distinct()
         )
         base_conditions.append(Complaint.id.in_(assigned_subquery))
+
+    # base_conditions currently holds: deleted + search + status + assignment.
+    #
+    #   status_scope_conditions  = that, MINUS the platform filter
+    #                              (added just below) -> scopes the
+    #                              PLATFORM cards, so they react to the
+    #                              selected status but a platform pick
+    #                              doesn't shrink the other platform cards.
+    #   search_scope_conditions  = that, MINUS the selected status too ->
+    #                              scopes the STATUS cards, so they stay
+    #                              stable while a status is active.
+    status_scope_conditions = list(base_conditions)
+    search_scope_conditions = [
+        c for c in base_conditions if status_filter_condition is None or c is not status_filter_condition
+    ]
+    base_conditions.extend(platform_filter_conditions)
 
     stmt = select(Complaint).where(*base_conditions)
 
@@ -467,6 +658,7 @@ def list_complaints(
         all_targets_stmt = select(InvestigationTarget).where(
             InvestigationTarget.complaint_id.in_(all_ids),
             InvestigationTarget.deleted_at.is_not(None) if deleted_only else InvestigationTarget.deleted_at.is_(None),
+            TOP_LEVEL_ONLY,
         )
         targets_by_complaint_sort: dict[UUID, list[InvestigationTarget]] = {cid: [] for cid in all_ids}
         for target in session.scalars(all_targets_stmt).all():
@@ -492,6 +684,24 @@ def list_complaints(
             reverse=True,  # oldest (longest-waiting) first, always -- "longest" has only one sensible direction
         )
 
+        total_items = len(all_matching)
+        if return_all:
+            complaints = all_matching
+        else:
+            start = (page - 1) * page_size
+            complaints = all_matching[start:start + page_size]
+    elif dashboard_category == "effective":
+        # The Effective card's population, expressed as the SAME rule the
+        # count uses: every complaint except duplicates, Not Applicable
+        # and Complaint Skipped. Not Available is deliberately kept -- a
+        # real outcome of work that did happen.
+        stmt = stmt.where(
+            Complaint.duplicate_of_complaint_id.is_(None),
+            func.coalesce(Complaint.manual_status_override, Complaint.status).not_in(
+                ("not_applicable", "skipped")
+            ),
+        )
+        all_matching = list(session.scalars(stmt).all())
         total_items = len(all_matching)
         if return_all:
             complaints = all_matching
@@ -543,6 +753,7 @@ def list_complaints(
         all_targets_stmt = select(InvestigationTarget).where(
             InvestigationTarget.complaint_id.in_(all_ids),
             InvestigationTarget.deleted_at.is_not(None) if deleted_only else InvestigationTarget.deleted_at.is_(None),
+            TOP_LEVEL_ONLY,
         )
         targets_by_complaint_prelim: dict[UUID, list[InvestigationTarget]] = {cid: [] for cid in all_ids}
         for target in session.scalars(all_targets_stmt).all():
@@ -580,6 +791,7 @@ def list_complaints(
     targets_stmt = select(InvestigationTarget).where(
         InvestigationTarget.complaint_id.in_(complaint_ids),
         InvestigationTarget.deleted_at.is_not(None) if deleted_only else InvestigationTarget.deleted_at.is_(None),
+        TOP_LEVEL_ONLY,
     )
     targets_by_complaint: dict[UUID, list[InvestigationTarget]] = {cid: [] for cid in complaint_ids}
     all_targets: list[InvestigationTarget] = []
@@ -599,7 +811,11 @@ def list_complaints(
 
     return {
         "items": items,
-        "summary": _complaint_list_summary(session, base_conditions),
+        "summary": _complaint_list_summary(
+            session, base_conditions,
+            platform_scope_conditions=status_scope_conditions,
+            status_count_conditions=search_scope_conditions,
+        ),
         "pagination": {
             "page": 1 if return_all else page,
             "page_size": page_size_effective,
@@ -790,7 +1006,7 @@ def get_complaint_detail(
     always pass None and see everything, unchanged."""
 
     complaint = _get_complaint_or_404(session, complaint_id)
-    targets = _active_targets(session, complaint_id)
+    targets = _top_level_targets(session, complaint_id)
     if scope_to_user_id is not None:
         targets = [t for t in targets if t.assigned_to_user_id == scope_to_user_id]
     links_by_target = _report_links_by_target(session, [t.id for t in targets])
@@ -801,6 +1017,22 @@ def get_complaint_detail(
         for t in targets
     ]
     _attach_duplicate_and_report_context(session, targets, serialized_targets)
+
+    # Discovered websites hang off their parent Work Item rather than
+    # appearing as rows of their own -- one query for the whole page, not
+    # one per Telegram Work Item.
+    sub_items = _sub_work_items_by_parent(session, [t.id for t in targets])
+    for target, serialized in zip(targets, serialized_targets):
+        serialized["sub_work_items"] = sub_items.get(target.id, [])
+
+    # Where a repeated occurrence's report actually came from, and who
+    # worked it. Derived from the group, never stored -- see
+    # repeated_work_item_service.resolve_attribution. None on the
+    # originating occurrence, which needs no such note.
+    from app.modules.resolution.repeated_work_item_service import resolve_attribution
+
+    for target, serialized in zip(targets, serialized_targets):
+        serialized["repeated_attribution"] = resolve_attribution(session, target)
 
     if include_previous_investigation:
         for target, serialized in zip(targets, serialized_targets):
@@ -1005,6 +1237,10 @@ def add_target(
     for serialized in detail["targets"]:
         if serialized["id"] == str(target.id):
             serialized["previous_investigations"] = previous_investigations
+    # Which Work Item this call actually created -- the response is the
+    # whole complaint, so without this a caller can't tell the new target
+    # from the existing ones. Used to schedule its initial health check.
+    detail["created_target_id"] = str(target.id)
     return detail
 
 
@@ -1080,6 +1316,13 @@ def update_target(
     if "website_status" in fields and fields["website_status"] != status_service.WEBSITE_STATUS_OTHER:
         if "not_available_reason" not in fields:
             target.not_available_reason = None
+
+    # A person just decided this, so record that they own it -- the
+    # Re-Resolution engine checks this before auto-"recovering" a Not
+    # Available target, which is what previously reset an analyst's
+    # decision back to Pending on every restart.
+    if "website_status" in fields:
+        target.website_status_source = "analyst"
 
     # Keep is_not_available in sync automatically — it's now purely derived
     # from Website Status, not a separately editable field (the "Not
@@ -1300,7 +1543,7 @@ def get_not_available_impact(session: Session, complaint_id: UUID) -> dict[str, 
     Item is already completed/report-linked, before the admin confirms."""
 
     complaint = _get_complaint_or_404(session, complaint_id)
-    targets = _active_targets(session, complaint_id)
+    targets = _top_level_targets(session, complaint_id)
 
     from app.models.work_item_report import WorkItemReport
 
@@ -1321,6 +1564,64 @@ def get_not_available_impact(session: Session, complaint_id: UUID) -> dict[str, 
         "already_completed": already_completed,
         "already_report_linked": already_report_linked,
     }
+
+
+def set_complaint_status_override(
+    session: Session, complaint_id: UUID, status: str | None, *, actor_user_id: UUID | None = None,
+) -> dict[str, Any]:
+    """Set (or clear) the complaint-level status an Admin decided.
+
+    `status` is one of completed / not_available / not_applicable /
+    skipped, or None to hand the complaint back to its derived status.
+
+    THE IMPORTANT RULE: this never touches a Work Item. Not its status,
+    not its assignment, not its reports, not its duplicate relationships,
+    and it creates nothing. A complaint whose Work Items are three
+    Completed and one Not Available can be shown as Completed while those
+    four Work Items stay exactly as they are -- the Work Items remain the
+    truth about the investigation, and the override is an administrative
+    classification laid over it.
+
+    Because the derived status is left intact in `complaints.status`,
+    clearing the override returns the complaint to whatever its Work
+    Items actually say -- Partially Completed, in that example.
+
+    Who set it and when are recorded on the complaint itself, so an
+    override is auditable without a separate table.
+    """
+
+    from app.modules.complaints import status_service
+
+    complaint = _get_complaint_or_404(session, complaint_id)
+
+    if status is not None and status not in status_service.MANUAL_OVERRIDE_STATUSES:
+        raise ValueError(
+            "A complaint's status can only be overridden to Completed, Not Available, "
+            "Not Applicable or Complaint Skipped. Every other status is derived from its Work Items."
+        )
+
+    # The actor is recorded only when the row genuinely exists. A stale
+    # or unknown id would otherwise fail the foreign key and turn an
+    # ordinary status change into a 500 -- the audit detail is worth
+    # having, but never at the cost of the operation itself.
+    from app.models.user import User
+
+    actor = session.get(User, actor_user_id) if actor_user_id else None
+
+    complaint.manual_status_override = status
+    complaint.manual_status_set_by_user_id = actor.id if (status and actor) else None
+    complaint.manual_status_set_at = dt.datetime.now(dt.timezone.utc) if status else None
+
+    # The derived status is refreshed but never replaced by the override,
+    # so "what the Work Items say" stays available underneath it.
+    from app.modules.resolution.resolution_service import complaint_status_for
+
+    derived = complaint_status_for(session, complaint_id)
+    if derived is not None and derived != complaint.status:
+        complaint.status = derived
+
+    session.commit()
+    return get_complaint_detail(session, complaint_id)
 
 
 def mark_complaint_not_available(session: Session, complaint_id: UUID) -> dict[str, Any]:
@@ -1345,7 +1646,7 @@ def mark_complaint_not_available(session: Session, complaint_id: UUID) -> dict[s
     from app.modules.resolution.sync_service import sync_one_indicator_group
 
     complaint = _get_complaint_or_404(session, complaint_id)
-    targets = _active_targets(session, complaint_id)
+    targets = _top_level_targets(session, complaint_id)
 
     affected_complaint_ids: set[UUID] = {complaint.id}
     for target in targets:
@@ -1457,7 +1758,34 @@ def set_target_report_reference(
     return get_complaint_detail(session, complaint_id)
 
 
-def _apply_assignment(session: Session, target: InvestigationTarget, assigned_to_user_id: str | None) -> None:
+#: "No scheduled date was sent" -- distinct from None, which CLEARS it.
+_SCHEDULE_UNCHANGED = object()
+
+
+def validate_scheduled_for(value: dt.date | None) -> None:
+    """A scheduled date may be today or any later date -- never the past.
+
+    Scheduling is forward-looking; recording when work was ACTUALLY
+    assigned in the past is what assigned_at is for. "Today" is the
+    application's calendar date, the same one the dashboard uses.
+    """
+
+    if value is None:
+        return
+    from app.modules.complaints.activity_service import application_today
+
+    if value < application_today():
+        raise ValueError(
+            "The scheduled date cannot be in the past. To record when work was "
+            "actually assigned earlier, use the assignment date instead."
+        )
+
+
+def _apply_assignment(
+    session: Session, target: InvestigationTarget, assigned_to_user_id: str | None,
+    assigned_at: dt.datetime | None = None,
+    scheduled_for: Any = _SCHEDULE_UNCHANGED,
+) -> None:
     """The one place assignment is actually set — used by assign_target,
     bulk_reassign_targets, auto_assign_targets, and bulk_add_targets'
     per-item assignment, so every assignment path stamps assigned_at
@@ -1465,17 +1793,69 @@ def _apply_assignment(session: Session, target: InvestigationTarget, assigned_to
     identically — a single integration point rather than duplicating
     notification logic at every call site.
 
+    `assigned_at` lets an Admin record when the work was ACTUALLY
+    assigned, not when the backfill was performed. Much of the historical
+    data predates OG-PRATS: a Work Item completed in August, entered in
+    September, must carry August, or the analyst's performance figures
+    land in the wrong period entirely. Omitted means "now", which is the
+    right default for a genuinely new assignment.
+
     Only notifies when the assignment genuinely changes to a real
     (non-None) analyst — never on Unassign, and never when re-applying
     the same assignment that already exists (a page rerun or a bulk
     operation re-selecting an already-correctly-assigned Work Item must
-    not generate a duplicate notification)."""
+    not generate a duplicate notification). Correcting only the DATE is
+    likewise not a new assignment, so it notifies nobody.
+    """
 
     new_user_id = UUID(assigned_to_user_id) if assigned_to_user_id else None
     genuinely_changed = new_user_id != target.assigned_to_user_id
-    if genuinely_changed:
-        target.assigned_at = dt.datetime.now(dt.timezone.utc) if new_user_id else None
+
+    if new_user_id is None:
+        # Unassigning clears the date -- an unassigned Work Item has no
+        # assignment to be dated -- and its schedule with it.
+        target.assigned_at = None
+        target.scheduled_for = None
+    elif assigned_at is not None:
+        # An explicit date always wins, including when the analyst is
+        # unchanged -- that is exactly the "fix the date afterwards" case,
+        # which the genuinely_changed check below would otherwise skip.
+        target.assigned_at = assigned_at
+    elif genuinely_changed:
+        target.assigned_at = dt.datetime.now(dt.timezone.utc)
+
     target.assigned_to_user_id = new_user_id
+
+    # The SCHEDULE (the date the analyst is to work it). An explicit value
+    # always wins -- that is how an existing assignment is rescheduled
+    # without re-picking the analyst. A new analyst with no date given
+    # starts unscheduled (today), never inheriting the previous analyst's
+    # plan.
+    schedule_changed = False
+    if new_user_id is not None:
+        if scheduled_for is not _SCHEDULE_UNCHANGED:
+            schedule_changed = target.scheduled_for != scheduled_for
+            target.scheduled_for = scheduled_for
+        elif genuinely_changed:
+            schedule_changed = target.scheduled_for is not None
+            target.scheduled_for = None
+
+    # The same underlying target in other complaints is the same work, so
+    # it gets the same analyst -- one decision, not one per complaint.
+    # Centralised here because this is the ONE place assignment is
+    # written, so every caller (single assign, bulk reassign, auto-assign)
+    # propagates without each having to remember to.
+    propagated: list = []
+    if genuinely_changed:
+        from app.modules.resolution.repeated_work_item_service import propagate_assignment
+
+        propagated = propagate_assignment(session, target)
+    if schedule_changed and not genuinely_changed:
+        # A reschedule of the SAME analyst's work: the group moves with it,
+        # or its occurrences in other complaints would sit on the old date.
+        from app.modules.resolution.repeated_work_item_service import propagate_schedule
+
+        propagate_schedule(session, target)
 
     if genuinely_changed and new_user_id is not None:
         from app.modules.notifications.notification_service import (
@@ -1485,29 +1865,59 @@ def _apply_assignment(session: Session, target: InvestigationTarget, assigned_to
 
         complaint = session.get(Complaint, target.complaint_id)
         complaint_number = complaint.complaint_number if complaint else "unknown"
+        extra = (
+            f" (+{len(propagated)} repeated occurrence{'s' if len(propagated) != 1 else ''})"
+            if propagated else ""
+        )
+        # One notification for the whole group, not one per occurrence --
+        # the analyst was given one piece of work.
         create_notification(
             session,
             recipient_user_id=new_user_id,
             notification_type=NOTIFICATION_WORK_ITEM_ASSIGNED,
             title="New Work Item Assigned",
-            message=f"Complaint {complaint_number} — {target.platform.title()} — {target.target_name}",
+            message=(
+                f"Complaint {complaint_number} — {target.platform.title()} — {target.target_name}{extra}"
+                + _scheduled_suffix(target)
+            ),
             complaint_id=target.complaint_id,
             work_item_id=target.id,
         )
 
 
-def assign_target(session: Session, complaint_id: UUID, target_id: UUID, assigned_to_user_id: str | None) -> dict[str, Any]:
-    """Admin-only: set/change which single analyst owns this target."""
+def _scheduled_suffix(target: InvestigationTarget) -> str:
+    """" — scheduled for 25 September 2026", only for a genuinely future date."""
 
+    if target.scheduled_for is None:
+        return ""
+    from app.modules.complaints.activity_service import application_today
+
+    if target.scheduled_for <= application_today():
+        return ""
+    return f" — scheduled for {target.scheduled_for.day} {target.scheduled_for.strftime('%B %Y')}"
+
+
+def assign_target(
+    session: Session, complaint_id: UUID, target_id: UUID, assigned_to_user_id: str | None,
+    assigned_at: dt.datetime | None = None,
+    scheduled_for: Any = _SCHEDULE_UNCHANGED,
+) -> dict[str, Any]:
+    """Admin-only: set/change which single analyst owns this target, and
+    optionally WHEN it was assigned (for historical backfill)."""
+
+    if scheduled_for is not _SCHEDULE_UNCHANGED:
+        validate_scheduled_for(scheduled_for)
     complaint = _get_complaint_or_404(session, complaint_id)
     target = _get_target_or_404(session, complaint_id, target_id)
-    _apply_assignment(session, target, assigned_to_user_id)
+    _apply_assignment(session, target, assigned_to_user_id, assigned_at, scheduled_for)
     session.commit()
     return get_complaint_detail(session, complaint_id)
 
 
 def bulk_reassign_targets(
     session: Session, complaint_id: UUID, target_ids: list[str], assigned_to_user_id: str | None,
+    assigned_at: dt.datetime | None = None,
+    scheduled_for: Any = _SCHEDULE_UNCHANGED,
 ) -> dict[str, Any]:
     """Admin-only: apply the SAME assignment (including None/Unassign) to
     several existing Work Items in one transaction. Only the specifically
@@ -1515,6 +1925,8 @@ def bulk_reassign_targets(
     target's status/report/classification. Reuses the exact same
     _apply_assignment logic assign_target uses, not a second mechanism."""
 
+    if scheduled_for is not _SCHEDULE_UNCHANGED:
+        validate_scheduled_for(scheduled_for)
     complaint = _get_complaint_or_404(session, complaint_id)
     updated = 0
     for tid in target_ids:
@@ -1526,7 +1938,10 @@ def bulk_reassign_targets(
         )
         if target is None:
             continue
-        _apply_assignment(session, target, assigned_to_user_id)
+        # The SAME date for every selected Work Item -- computing "now"
+        # per item would give each a slightly different timestamp, and a
+        # supplied historical date must apply to all of them equally.
+        _apply_assignment(session, target, assigned_to_user_id, assigned_at, scheduled_for)
         updated += 1
 
     session.commit()
@@ -1672,7 +2087,25 @@ def upsert_report_link(
         session.add(link)
 
     link.google_doc_url = payload.google_doc_url
-    link.submission_date = payload.submission_date or dt.date.today()
+    # The analyst who owns the Work Item (enforced by scope_to_user_id
+    # above) and Admin may both set this, including on an existing
+    # report -- correcting a wrong date is the main reason it is
+    # editable, and most of this data is backfilled from before OG-PRATS
+    # existed.
+    #
+    # Two restrictions, because this date is not cosmetic: the analyst
+    # performance view measures duration from assignment to THIS date, so
+    # a bad value produces a meaningless figure rather than an obvious
+    # error.
+    submitted_on = payload.submission_date or dt.date.today()
+    if submitted_on > dt.date.today():
+        raise ValueError("Submitted date cannot be in the future.")
+    if target.assigned_at is not None and submitted_on < target.assigned_at.date():
+        raise ValueError(
+            f"Submitted date cannot be before the work was assigned "
+            f"({target.assigned_at.date().isoformat()})."
+        )
+    link.submission_date = submitted_on
     link.analyst_name = payload.analyst_name
     link.remarks = payload.remarks
     session.flush()
@@ -1721,6 +2154,41 @@ def upsert_report_link(
                 has_linked_report=_has_any_report(session, additional_target.id)[1],
             )
         session.flush()
+
+    # Propagate to this target's OTHER occurrences across complaints --
+    # the same step update_target, set_target_report_reference and
+    # mark_complaint_not_available already take. Submitting a report was
+    # the ONE path that skipped it, so a duplicate occurrence filed under
+    # another complaint kept showing Pending with no report even though
+    # the identical channel had just been investigated and reported on.
+    # Targets covered by "Link Work Items" above are handled the same
+    # way, so one submission reaches every occurrence of every channel
+    # it covered.
+    from app.modules.resolution.sync_service import sync_one_indicator_group
+
+    affected_complaint_ids: set[UUID] = {complaint.id}
+    synced_targets = [target] + [
+        session.get(InvestigationTarget, UUID(tid))
+        for tid in (payload.additional_target_ids or [])
+    ]
+    for synced in synced_targets:
+        if synced is not None and synced.indicator_id is not None:
+            affected_complaint_ids |= sync_one_indicator_group(
+                session, synced.indicator_id, exclude_target_id=synced.id,
+            )
+
+    from app.modules.resolution.resolution_service import complaint_status_for
+
+    complaints_by_id = {
+        c.id: c for c in session.scalars(select(Complaint).where(Complaint.id.in_(affected_complaint_ids))).all()
+    }
+    for affected_id in affected_complaint_ids:
+        affected_complaint = complaints_by_id.get(affected_id)
+        if affected_complaint is None:
+            continue
+        new_status = complaint_status_for(session, affected_id)
+        if new_status is not None and new_status != affected_complaint.status:
+            affected_complaint.status = new_status
 
     _recompute_complaint_status(session, complaint)
 
@@ -1851,6 +2319,11 @@ def analyst_dashboard_summary(session: Session, analyst_user_id: UUID) -> dict[s
             "target_url": target.target_url,
             "status": target.status,
             "assigned_at": target.assigned_at.isoformat() if target.assigned_at else None,
+            # The date the analyst is scheduled to work it (null = not
+            # scheduled ahead). Separate from status: a Pending item
+            # scheduled for next week is still Pending.
+            "scheduled_for": target.scheduled_for.isoformat() if target.scheduled_for else None,
+            "priority": complaint.priority if complaint else None,
             "updated_at": target.updated_at,
             "report_date": link.submission_date if link else None,
             "report_document_id": doc_info["report_document_id"] if doc_info else None,
@@ -1870,12 +2343,46 @@ def analyst_dashboard_summary(session: Session, analyst_user_id: UUID) -> dict[s
     # more than one of these -- e.g. assigned AND completed the same day --
     # and still appears once, since this is "what did I touch today", not
     # three independent buckets that must sum to the list length.
+    #
+    # Scheduled-ahead work is taken OUT of Today's Work: an item assigned
+    # today but scheduled for 29 September belongs to Upcoming Work, not
+    # here. Only while it is still OPEN -- once completed (even early) it
+    # follows the normal completed-work behaviour below, and is never
+    # pulled back into Today's Work by its schedule.
+    from app.modules.complaints.activity_service import application_today
+
+    today = application_today()
+
+    def _scheduled_ahead(t: InvestigationTarget) -> bool:
+        return (
+            t.scheduled_for is not None and t.scheduled_for > today
+            and t.status == status_service.TARGET_PENDING
+        )
+
     todays_targets = [
         t for t in targets
-        if (t.assigned_at and t.assigned_at >= today_start) or (t.updated_at and t.updated_at >= today_start)
+        if not _scheduled_ahead(t)
+        and ((t.assigned_at and t.assigned_at >= today_start) or (t.updated_at and t.updated_at >= today_start))
     ]
+
+    # Upcoming Work: open items scheduled after today, nearest date first,
+    # grouped by that date. Status is untouched -- this is a schedule, not
+    # a status.
+    upcoming_targets = sorted(
+        (t for t in targets if _scheduled_ahead(t)),
+        key=lambda t: (t.scheduled_for, t.assigned_at or t.created_at),
+    )
+    upcoming_groups: list[dict[str, Any]] = []
+    for target in upcoming_targets:
+        key = target.scheduled_for.isoformat()
+        if not upcoming_groups or upcoming_groups[-1]["date"] != key:
+            upcoming_groups.append({"date": key, "items": []})
+        upcoming_groups[-1]["items"].append(_brief(target))
+
     todays_work = {
-        "assigned_today": sum(1 for t in targets if t.assigned_at and t.assigned_at >= today_start),
+        "assigned_today": sum(
+            1 for t in targets if t.assigned_at and t.assigned_at >= today_start and not _scheduled_ahead(t)
+        ),
         "completed_today": sum(
             1 for t in targets if t.status == status_service.TARGET_COMPLETED and t.updated_at and t.updated_at >= today_start
         ),
@@ -1903,6 +2410,7 @@ def analyst_dashboard_summary(session: Session, analyst_user_id: UUID) -> dict[s
             "completed": sum(1 for t in complaint_targets if t.status == status_service.TARGET_COMPLETED and t.id not in duplicate_ids),
             "pending": sum(1 for t in complaint_targets if t.status == status_service.TARGET_PENDING and t.id not in duplicate_ids),
             "not_available": sum(1 for t in complaint_targets if t.status == status_service.TARGET_NOT_AVAILABLE and t.id not in duplicate_ids),
+            "restricted": sum(1 for t in complaint_targets if t.status == status_service.TARGET_RESTRICTED and t.id not in duplicate_ids),
             "duplicate": len(duplicate_ids),
             "last_updated": max((t.updated_at for t in complaint_targets), default=None),
         }
@@ -1923,6 +2431,7 @@ def analyst_dashboard_summary(session: Session, analyst_user_id: UUID) -> dict[s
         "recently_assigned": [_brief(t) for t in recently_assigned],
         "recently_completed": [_brief(t) for t in recently_completed],
         "todays_work": todays_work,
+        "upcoming_work": {"count": len(upcoming_targets), "groups": upcoming_groups},
         "my_complaints": my_complaints,
         # Every currently-assigned Work Item (pending AND completed), each
         # carrying its OWN assigned_at -- the frontend groups the pending
@@ -1942,7 +2451,9 @@ def dashboard_summary(session: Session) -> dict[str, Any]:
     targets = list(
         session.scalars(
             select(InvestigationTarget).where(
-                InvestigationTarget.complaint_id.in_(complaint_ids), InvestigationTarget.deleted_at.is_(None)
+                InvestigationTarget.complaint_id.in_(complaint_ids),
+                InvestigationTarget.deleted_at.is_(None),
+                TOP_LEVEL_ONLY,
             )
         ).all()
     ) if complaint_ids else []
@@ -1953,6 +2464,9 @@ def dashboard_summary(session: Session) -> dict[str, Any]:
         status_service.COMPLAINT_PARTIALLY_COMPLETED: 0,
         status_service.COMPLAINT_COMPLETED: 0,
         status_service.COMPLAINT_CLOSED: 0,
+        status_service.COMPLAINT_NOT_AVAILABLE: 0,
+        status_service.COMPLAINT_NOT_APPLICABLE: 0,
+        status_service.COMPLAINT_SKIPPED: 0,
     }
     for complaint in complaints:
         status_counts[complaint.status] = status_counts.get(complaint.status, 0) + 1

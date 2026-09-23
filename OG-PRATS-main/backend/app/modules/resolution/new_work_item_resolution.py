@@ -19,12 +19,13 @@ Exact match only, everywhere:
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session
 
 from app.models.indicator import Indicator
 from app.models.investigation_target import InvestigationTarget
 from app.models.work_item_report import WorkItemReport
+from app.modules.resolution.repeated_work_item_service import inherit_from_group
 from app.modules.resolution.report_matching_service import (
     MATCH_EXACT_TARGET,
     MATCH_INDICATOR_RELATIONSHIP,
@@ -61,9 +62,18 @@ def resolve_new_work_item(session: Session, target: InvestigationTarget) -> str:
             InvestigationTarget.indicator_id == target.indicator_id,
             InvestigationTarget.id != target.id,
             InvestigationTarget.deleted_at.is_(None),
-            InvestigationTarget.created_at < target.created_at,
+            # Ties on created_at are broken by id, deterministically.
+            # Bulk-migrated rows share a created_at down to the
+            # microsecond, and a strict `<` makes NONE of them earlier
+            # than the others -- so every occurrence of a channel came
+            # back "new_investigation" and no duplicate was ever detected
+            # within a migrated batch. Comparing (created_at, id) gives a
+            # stable total order, so exactly one row is the original and
+            # the rest resolve to duplicates of it.
+            tuple_(InvestigationTarget.created_at, InvestigationTarget.id)
+            < tuple_(target.created_at, target.id),
         )
-        .order_by(InvestigationTarget.created_at.asc())
+        .order_by(InvestigationTarget.created_at.asc(), InvestigationTarget.id.asc())
         .limit(1)
     )
 
@@ -86,11 +96,20 @@ def resolve_new_work_item(session: Session, target: InvestigationTarget) -> str:
             target.investigation_classification = CLASSIFICATION_PREVIOUSLY_NOT_AVAILABLE
             target.duplicate_of_target_id = original.id
             target.classification_source = "auto"
+            # Still the same target and still someone's work, even though
+            # the previous result was Not Available and the status is
+            # deliberately left for a person to decide.
+            inherit_from_group(session, target)
             return CLASSIFICATION_PREVIOUSLY_NOT_AVAILABLE
 
         target.investigation_classification = CLASSIFICATION_DUPLICATE
         target.duplicate_of_target_id = original.id
         target.classification_source = "auto"
+        # The same work, in another complaint -- so it belongs to whoever
+        # already owns it. Without this a new occurrence of an
+        # already-completed target came out Completed, with the report
+        # attached, and Unassigned: work that looked like nobody's.
+        inherit_from_group(session, target)
         if original_has_report:
             target.status = "completed"
             report_id = session.scalar(

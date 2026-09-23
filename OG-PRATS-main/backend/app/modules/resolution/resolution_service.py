@@ -291,7 +291,13 @@ def derive_complaint_status(work_item_statuses: list[str]) -> str | None:
 
     total = len(work_item_statuses)
     completed = sum(1 for s in work_item_statuses if s == "completed")
-    not_available = sum(1 for s in work_item_statuses if s == "not_available")
+    # Restricted counts as Not Available for COMPLAINT-level status only.
+    # Both are resolved outcomes needing no report, so neither should leave
+    # a complaint looking like it still has outstanding work. Deliberately
+    # NOT a new complaint status: a complaint containing one explicit
+    # channel among four legitimate targets is not itself "restricted",
+    # and the Work Item keeps its own distinct status and count.
+    not_available = sum(1 for s in work_item_statuses if s in ("not_available", "restricted"))
     in_progress = sum(1 for s in work_item_statuses if s == "in_progress")
 
     if not_available == total:
@@ -311,11 +317,19 @@ def complaint_status_for(session: Session, complaint_id: Any) -> str | None:
     this is the single place complaint status is computed; nothing else
     should reimplement this logic."""
 
-    from app.models.investigation_target import InvestigationTarget as _Target
+    from app.models.investigation_target import TOP_LEVEL_ONLY, InvestigationTarget as _Target
 
+    # No special-casing here any more. An Admin's decision lives in
+    # complaints.manual_status_override, not in `status`, so deriving
+    # `status` can never overwrite it -- see status_service.display_status.
+
+    # Sub-work-items (websites discovered inside a Telegram channel's
+    # evidence) are excluded: they are evidence records an analyst may
+    # never choose to investigate, so leaving them in would pin a
+    # complaint at "Pending" forever after its real Work Items are done.
     statuses = session.scalars(
         select(_Target.status).where(
-            _Target.complaint_id == complaint_id, _Target.deleted_at.is_(None),
+            _Target.complaint_id == complaint_id, _Target.deleted_at.is_(None), TOP_LEVEL_ONLY,
         )
     ).all()
     return derive_complaint_status(list(statuses))

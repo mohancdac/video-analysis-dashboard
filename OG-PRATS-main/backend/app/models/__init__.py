@@ -11,8 +11,13 @@ from app.models.refresh_token import RefreshToken
 from app.models.report import Report
 from app.models.report_coverage import ReportCoverage
 from app.models.report_intelligence_document import ReportIntelligenceDocument
+from app.models.report_intelligence_entity import ReportIntelligenceEntity
 from app.models.report_intelligence_ioc import ReportIntelligenceIoc
 from app.models.external_processing_job import ExternalProcessingJob
+from app.models.daily_report_bulk_job import DailyReportBulkJob
+from app.models.final_report import FinalReport
+from app.models.external_report_attempt import ExternalReportAttempt
+from app.models.telegram_evidence_url import TelegramEvidenceUrl
 from app.models.report_link import ReportLink
 from app.models.role import Role
 from app.models.user import User
@@ -30,8 +35,13 @@ __all__ = [
     "Report",
     "ReportCoverage",
     "ReportIntelligenceDocument",
+    "ReportIntelligenceEntity",
     "ReportIntelligenceIoc",
     "ExternalProcessingJob",
+    "ExternalReportAttempt",
+    "DailyReportBulkJob",
+    "FinalReport",
+    "TelegramEvidenceUrl",
     "ReportLink",
     "Role",
     "User",

@@ -17,6 +17,16 @@ is what a callback identifies itself by. The (service, job_id, target_id)
 uniqueness constraint is the duplicate-callback protection from section
 17: a retried callback for an already-processed target hits the existing
 row instead of creating a second report.
+
+A SECOND, stricter constraint -- (service, investigation_target_id) alone
+-- guarantees at most ONE job can ever exist per (Work Item, service),
+regardless of job_id. This is the DB-level enforcement behind idempotent
+dispatch: two "Send to Processing Services" clicks (or two concurrent
+requests) racing to dispatch the same Work Item can insert at most one
+row between them -- the loser's insert is rejected by Postgres itself,
+not merely discouraged by an application-level check that a race could
+still slip past. retry_job stays compatible because it reuses the
+existing row (updates job_id in place) rather than inserting a new one.
 """
 
 from __future__ import annotations
@@ -24,7 +34,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint, func
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import UUID as PostgreSQLUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -49,12 +59,24 @@ STATUS_ACCEPTED = "accepted"
 STATUS_COMPLETED = "completed"
 STATUS_FAILED = "failed"
 STATUS_DISPATCH_FAILED = "dispatch_failed"
+# A website discovered via Telegram evidence that the existing website
+# checker found unreachable. Deliberately distinct from FAILED: nothing
+# was ever sent to a service and nothing failed there -- OG-PRATS itself
+# decided not to dispatch, which the UI needs to show differently from
+# "the service tried and failed."
+STATUS_SKIPPED_UNAVAILABLE = "skipped_unavailable"
 
 
 class ExternalProcessingJob(Base):
     __tablename__ = "external_processing_jobs"
     __table_args__ = (
         UniqueConstraint("service", "job_id", "investigation_target_id", name="uq_external_job_service_job_target"),
+        # At most ONE job per (Work Item, service), full stop. This is
+        # what makes a second dispatch click -- or two concurrent ones --
+        # structurally unable to create a duplicate: the database itself
+        # rejects the second insert, rather than relying only on an
+        # application-level check that a race condition could slip past.
+        UniqueConstraint("service", "investigation_target_id", name="uq_external_job_service_target"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -76,6 +98,15 @@ class ExternalProcessingJob(Base):
     # (its work was already queued when we retried), so those must remain
     # resolvable -- see dispatch_service.retry_job.
     previous_job_ids: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Which attempt the CURRENT report came from. 1 until a retry
+    # replaces it. The reports this superseded live in
+    # external_report_attempts -- this row always holds only the
+    # current one.
+    attempt_number: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1", default=1)
+    # Which attempt the STORED report came from. Compared against
+    # attempt_number to tell a genuine retry result apart from a
+    # duplicate callback re-delivering the report already held.
+    report_attempt_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # Where the returned report file (DOCX for the Telegram scraper) was
@@ -87,6 +118,24 @@ class ExternalProcessingJob(Base):
 
     dispatched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # Telegram-specific: the crawler's own channel identifier, returned
+    # alongside the HTML report. Required to call the separate Evidence
+    # API. Null for web_scraper/web_investigator jobs and for any
+    # telegram_scraper job dispatched before the crawler started sending
+    # it.
+    channel_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Idempotency marker for the evidence pipeline: set once evidence has
+    # actually been fetched and processed for this job, so a duplicate
+    # Telegram callback (same report re-delivered) can't re-fetch
+    # evidence and re-create/re-dispatch the same discovered websites a
+    # second time. Checked BEFORE calling the Evidence API, not after.
+    evidence_fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # How many distinct website URLs the evidence pipeline found, for the
+    # pipeline-status UI ("12 URLs found"). Not a count of Work Items
+    # created -- some may already have existed in this complaint.
+    evidence_url_count: Mapped[int | None] = mapped_column(nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False,

@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.database.session import get_database_session
 from app.modules.auth.dependencies import CurrentUser, get_current_user, require_admin
 from app.modules.complaints.envelope import success
-from app.modules.reverification.engine import _WEBSITE_LIVE_VERDICTS
+from app.modules.reverification.engine import _WEBSITE_LIVE_VERDICTS, eligibility_conditions
 from app.modules.reverification.website_checker import check as website_check
 from app.models.investigation_target import InvestigationTarget
 from app.models.reverification import IndicatorReverification, ReverificationCheck
@@ -119,13 +119,11 @@ def list_reverification(
         select(InvestigationTarget, IndicatorReverification, Complaint.complaint_number)
         .outerjoin(IndicatorReverification, IndicatorReverification.target_id == InvestigationTarget.id)
         .join(Complaint, Complaint.id == InvestigationTarget.complaint_id)
-        .where(
-            InvestigationTarget.deleted_at.is_(None),
-            InvestigationTarget.platform == "website",
-            InvestigationTarget.status != "completed",
-            (InvestigationTarget.status.in_(("pending", "not_available")))
-            | (IndicatorReverification.recheck_enabled.is_(True)),
-        )
+        # engine.eligibility_conditions() -- website + Not Available, the
+        # one shared rule. The page, the summary counts below, the manual
+        # Start button, the scheduler and the rebuild command all use it,
+        # so the Dashboard can never disagree with this table.
+        .where(*eligibility_conditions())
         .order_by(IndicatorReverification.next_check_at.asc().nulls_last())
     ).all()
 
@@ -197,6 +195,17 @@ def list_reverification(
     ]
     failed_today = sum(1 for check, _t, _c in todays_website_checks if check.new_status == "unknown")
 
+    def _is_due(item: dict) -> bool:
+        """Due = eligible AND next_check_at has passed. Never checked yet
+        counts as due: a website that just became Not Available should be
+        picked up on the next cycle, not held back by a schedule it never
+        had."""
+
+        return not item["next_check_at"] or item["next_check_at"] <= now.isoformat()
+
+    for item in items:
+        item["is_due"] = _is_due(item)
+
     summary = {
         # "Eligible for re-verification" per the stated rule (Pending or
         # Not Available website Work Items) -- exactly the same WHERE
@@ -210,10 +219,15 @@ def list_reverification(
         # websites): the old summary silently excluded every eligible
         # Work Item that had no monitoring row yet, while the table
         # itself (`items`) already correctly included them.
+        # Every eligible Work Item: website + Not Available.
         "total_monitored": len(items),
-        "due_for_checking": sum(
-            1 for i in items if i["recheck_enabled"] and i["next_check_at"] and i["next_check_at"] <= now.isoformat()
-        ),
+        "not_available": len(items),
+        # Due now. Deliberately NOT gated on recheck_enabled: eligibility
+        # is decided by the Work Item's status, not by whether a monitoring
+        # row happens to exist, so a newly Not Available website shows as
+        # due immediately instead of silently sitting outside the count.
+        "due_for_checking": sum(1 for i in items if i["is_due"]),
+        "not_due": sum(1 for i in items if not i["is_due"]),
         # These four are mutually exclusive and MUST sum to total_monitored
         # -- current_status is always exactly one of these four values
         # (see _serialize_row). Reported directly as confusing before:

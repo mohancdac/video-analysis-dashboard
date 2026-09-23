@@ -25,6 +25,12 @@ class Settings(BaseSettings):
     app_name: str = "Complaint Management System API"
     environment: str = Field(default="development", pattern="^(development|test|production)$")
     api_v1_prefix: str = "/api/v1"
+    #: IANA name used to decide what "a date" means for the Dashboard's
+    #: daily activity view. Defaults to UTC, which is what every existing
+    #: "today" calculation already uses -- so the default changes nothing.
+    #: Set CMS_ACTIVITY_TIMEZONE=Asia/Kolkata to make a day run local
+    #: midnight-to-midnight instead.
+    activity_timezone: str = "UTC"
     log_level: str = Field(default="INFO", pattern="^(DEBUG|INFO|WARNING|ERROR|CRITICAL)$")
     cors_origins: list[AnyHttpUrl] = [AnyHttpUrl("http://localhost:5173")]
     storage_root: Path = Path("../storage")

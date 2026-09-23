@@ -28,6 +28,7 @@ import datetime as dt
 import hashlib
 import logging
 import re
+import time
 from pathlib import Path
 from uuid import UUID
 
@@ -109,29 +110,139 @@ def build_storage_path(source_dir: Path, submission_date: dt.date, filename: str
         n += 1
 
 
-def _download_bytes(url: str, timeout: int = 60) -> tuple[bytes, str | None]:
-    import requests
+#: Statuses worth trying again: the server is busy, throttling, or the
+#: connection died mid-flight. A later attempt may well succeed.
+_TRANSIENT_STATUSES = frozenset({408, 425, 429, 500, 502, 503, 504})
+#: Attempts per file, including the first. Deliberately small -- a file
+#: that fails three times with backoff is a real problem to look at, not
+#: something to keep hammering.
+_MAX_DOWNLOAD_ATTEMPTS = 3
+_BACKOFF_SECONDS = (1.0, 3.0)
 
-    response = requests.get(url, timeout=timeout, allow_redirects=True)
-    response.raise_for_status()
-    content_type = response.headers.get("content-type", "").lower()
-    if "text/html" in content_type:
-        raise PermissionError(
-            "Download returned an HTML page instead of a PDF -- the document likely requires authentication "
-            "the application does not have (it may not be shared as 'Anyone with the link')."
+#: One session for the whole process, so connections are REUSED rather
+#: than renegotiated per file. A fresh TCP+TLS handshake for every report
+#: is what a bulk run looked like from Google's side -- a burst of
+#: unauthenticated export requests from one address -- and is the most
+#: likely reason a long run started returning 429/5xx partway through.
+_http_session = None
+
+
+def _session_for_downloads():
+    global _http_session
+    if _http_session is None:
+        import requests
+
+        _http_session = requests.Session()
+        _http_session.headers.update({"User-Agent": "OG-PRATS/1.0 (report downloader)"})
+    return _http_session
+
+
+class PermanentDownloadError(Exception):
+    """The file will never download: 404, no permission, not a document.
+    Retrying is pointless and only delays the real answer."""
+
+
+def _validate_downloaded(content: bytes, content_type: str, suggested_name: str | None) -> None:
+    """A 200 is not proof of a usable file.
+
+    Checks the bytes actually are the document they claim to be, so a
+    truncated or empty response is never recorded as a successful
+    download and then handed to ingestion as a corrupt file.
+    """
+
+    if not content:
+        raise PermanentDownloadError("The server returned an empty file (0 bytes).")
+    if len(content) < 512:
+        raise PermanentDownloadError(
+            f"The downloaded file is only {len(content)} bytes -- too small to be a real report, "
+            "which usually means a truncated response or an error page."
         )
 
-    # Google's export endpoint (and most real file servers) send the
-    # document's actual title in Content-Disposition -- the real name, not
-    # a guess derived from the URL. None if absent -- caller falls back to
-    # the existing deterministic naming as a safe default.
-    suggested_name = None
-    disposition = response.headers.get("content-disposition", "")
-    match = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^";\n]+)"?', disposition)
-    if match:
-        suggested_name = match.group(1).strip()
+    name = (suggested_name or "").lower()
+    head = content[:8]
+    if name.endswith(".pdf") or "pdf" in content_type:
+        if not head.startswith(b"%PDF-"):
+            raise PermanentDownloadError(
+                "The downloaded bytes are not a valid PDF (missing the %PDF- header) -- "
+                "the response was probably an error page or a partial download."
+            )
+    elif name.endswith((".docx", ".xlsx", ".pptx")):
+        # OOXML files are ZIP containers.
+        if not head.startswith(b"PK\x03\x04"):
+            raise PermanentDownloadError(
+                "The downloaded bytes are not a valid Office document (missing the ZIP header)."
+            )
 
-    return response.content, suggested_name
+
+def _download_bytes(url: str, timeout: int = 60) -> tuple[bytes, str | None]:
+    """Fetch one report, with connection reuse, bounded retries and an
+    integrity check.
+
+    The previous implementation was a bare `requests.get` per file: no
+    session, no retry, and success decided by HTTP status alone. That is
+    why a bulk run produced a scatter of failures -- every transient
+    timeout, reset or 429 became a permanent failure, and any truncated
+    200 response was written to disk and marked Downloaded.
+
+    Transient failures are retried with backoff; permanent ones (404,
+    403, an HTML login page, a file that is not a document) are raised
+    immediately with the reason, because retrying them just hides it.
+    """
+
+    import requests
+
+    session = _session_for_downloads()
+    last_error: Exception | None = None
+
+    for attempt in range(_MAX_DOWNLOAD_ATTEMPTS):
+        try:
+            response = session.get(url, timeout=timeout, allow_redirects=True)
+
+            if response.status_code in _TRANSIENT_STATUSES:
+                raise requests.exceptions.RetryError(
+                    f"HTTP {response.status_code} from the document server."
+                )
+            response.raise_for_status()
+
+            content_type = response.headers.get("content-type", "").lower()
+            if "text/html" in content_type:
+                raise PermanentDownloadError(
+                    "Download returned an HTML page instead of a PDF -- the document likely requires "
+                    "authentication the application does not have (it may not be shared as "
+                    "'Anyone with the link')."
+                )
+
+            # Google's export endpoint (and most real file servers) send the
+            # document's actual title in Content-Disposition -- the real name, not
+            # a guess derived from the URL. None if absent -- caller falls back to
+            # the existing deterministic naming as a safe default.
+            suggested_name = None
+            disposition = response.headers.get("content-disposition", "")
+            match = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^";\n]+)"?', disposition)
+            if match:
+                suggested_name = match.group(1).strip()
+
+            _validate_downloaded(response.content, content_type, suggested_name)
+            return response.content, suggested_name
+
+        except PermanentDownloadError:
+            raise
+        except requests.exceptions.HTTPError as exc:
+            status = exc.response.status_code if exc.response is not None else None
+            if status is not None and status not in _TRANSIENT_STATUSES:
+                # 404 / 403 and friends: the answer will not change.
+                raise PermanentDownloadError(f"HTTP {status} from the document server.") from exc
+            last_error = exc
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError,
+                requests.exceptions.ChunkedEncodingError, requests.exceptions.RetryError) as exc:
+            last_error = exc
+
+        if attempt < _MAX_DOWNLOAD_ATTEMPTS - 1:
+            time.sleep(_BACKOFF_SECONDS[min(attempt, len(_BACKOFF_SECONDS) - 1)])
+
+    raise RuntimeError(
+        f"Download failed after {_MAX_DOWNLOAD_ATTEMPTS} attempts: {last_error}"
+    ) from last_error
 
 
 def list_daily_assignments(session: Session, assignment_date: dt.date) -> list[dict]:
@@ -301,73 +412,13 @@ def list_submissions_for_date(session: Session, submission_date: dt.date) -> lis
             "report_source": "analyst_submission",
         })
 
-    result.extend(_external_report_rows_for_date(session, submission_date))
+    # Daily Reports lists ANALYST SUBMISSIONS only. Scraper-generated
+    # results were briefly added here, but they are a different thing:
+    # nobody submitted them, they cannot be ingested, and mixing them in
+    # inflated the day's report counts with machine output. They belong
+    # on the Work Item they were produced for -- see the Integration
+    # column on Complaint Details -- not in the submissions log.
     return result
-
-
-_EXTERNAL_SERVICE_SOURCES = {
-    "telegram_scraper": "telegram_scraper",
-    "web_scraper": "web_scraper",
-    "web_investigator": "web_investigator",
-}
-
-
-def _external_report_rows_for_date(session: Session, submission_date: dt.date) -> list[dict]:
-    """Automatically-generated reports returned by the external services,
-    shaped to slot into the same Daily Reports listing as analyst
-    submissions -- but explicitly marked with their own report_source so
-    the UI can tell them apart rather than treating a scraper DOCX as a
-    manually submitted Google Doc.
-
-    Only COMPLETED jobs that actually produced a stored file appear here:
-    a still-processing or failed target has no report to list. Keyed off
-    completed_at (when the report actually arrived), which is the
-    equivalent of a submission's own date for these.
-    """
-
-    from app.models.complaint import Complaint
-    from app.models.external_processing_job import ExternalProcessingJob
-    from app.models.investigation_target import InvestigationTarget
-
-    rows = session.execute(
-        select(ExternalProcessingJob, InvestigationTarget, Complaint)
-        .join(InvestigationTarget, InvestigationTarget.id == ExternalProcessingJob.investigation_target_id)
-        .join(Complaint, Complaint.id == ExternalProcessingJob.complaint_id)
-        .where(
-            ExternalProcessingJob.status == "completed",
-            ExternalProcessingJob.report_file_path.is_not(None),
-            func.date(ExternalProcessingJob.completed_at) == submission_date,
-        )
-        .order_by(ExternalProcessingJob.completed_at.asc())
-    ).all()
-
-    return [
-        {
-            # Namespaced so an external job's id can never collide with a
-            # ReportLink id in the same list, and so the frontend can tell
-            # which download route a row belongs to.
-            "report_link_id": None,
-            "external_job_id": str(job.id),
-            "report_source": _EXTERNAL_SERVICE_SOURCES.get(job.service, job.service),
-            "time": job.completed_at.isoformat() if job.completed_at else None,
-            "analyst": None,  # nobody submitted it -- a service generated it
-            "complaint_id": str(complaint.id),
-            "complaint_number": complaint.complaint_number,
-            "platform": target.platform,
-            "target_name": target.target_name,
-            "target_url": target.target_url,
-            "work_item_id": str(target.id),
-            "google_doc_url": None,
-            "download_status": "ingested",
-            "report_document_id": None,
-            "local_file_path": job.report_file_path,
-            "needs_ingestion": False,
-            "error_message": job.error_message,
-            "linked_work_items": [],
-            "report_file_name": job.report_file_name,
-        }
-        for job, target, complaint in rows
-    ]
 
 
 def download_report_only(session: Session, report_link_id: UUID) -> dict:
@@ -806,7 +857,22 @@ def _link_and_recalculate(session, target, complaint, report_document_id: UUID) 
     and Open Report work through the existing, unmodified machinery) and
     recalculate status through the exact same functions every other
     report-linking path in this project already uses -- no second status
-    system."""
+    system.
+
+    Then propagate to EVERY OTHER OCCURRENCE of the same canonical target
+    across every complaint, via sync_one_indicator_group -- the same
+    propagation update_target, set_target_report_reference,
+    mark_complaint_not_available and upsert_report_link already perform.
+    Ingestion was the one remaining path that skipped it.
+
+    Why that mattered: submitting a report creates a ReportLink but no
+    WorkItemReport, and an occurrence filed on another complaint before
+    ingestion sees `original_has_report = False` at creation time, so it
+    is correctly classified a duplicate but stays Pending with no report.
+    Ingestion is the moment the WorkItemReport finally exists -- and it
+    was updating only the originating Work Item, leaving every sibling
+    occurrence stranded at Pending indefinitely.
+    """
 
     from app.models.work_item_report import WorkItemReport
     from app.modules.complaints import status_service
@@ -832,12 +898,80 @@ def _link_and_recalculate(session, target, complaint, report_document_id: UUID) 
     )
     session.flush()
 
+    affected_complaint_ids = _synchronize_matching_occurrences(session, target)
     if complaint is not None:
-        from app.modules.resolution.resolution_service import complaint_status_for
+        affected_complaint_ids.add(complaint.id)
 
-        new_status = complaint_status_for(session, complaint.id)
-        if new_status is not None and new_status != complaint.status:
-            complaint.status = new_status
+    _recalculate_complaint_statuses(session, affected_complaint_ids, current_complaint=complaint)
+
+
+def _synchronize_matching_occurrences(session, target) -> set[UUID]:
+    """Share this Work Item's freshly-ingested report with every other
+    Work Item representing the SAME underlying target.
+
+    Matching is by `indicator_id` -- the project's one canonical target
+    identity, produced by find_or_create_indicator/normalize_indicator, so
+    "https://example.com", "http://www.example.com/" and "example.com" are
+    already one Indicator row long before this runs. No second
+    normalization or matching rule is introduced here.
+
+    The propagation itself is sync_one_indicator_group, unchanged: it
+    picks the group's strongest outcome, refuses to act when two
+    occurrences hold DIFFERENT reports, skips anything an Admin corrected
+    by hand (classification_source='admin'), and attaches a WorkItemReport
+    -- never a ReportLink. That distinction is what keeps Analyst
+    Performance honest: it counts primary ReportLink rows, so one real
+    submission stays one report however many occurrences share it.
+
+    An occurrence with no indicator yet is backfilled through the same
+    find_or_create_indicator every creation path uses -- without it a
+    historical Work Item could never be matched to anything.
+    """
+
+    if target.indicator_id is None:
+        value = target.target_url or target.target_name
+        if not value:
+            return set()
+        from app.modules.complaints.bulk_entry_service import find_or_create_indicator
+
+        target.indicator_id = find_or_create_indicator(session, target.platform, value).id
+        session.flush()
+
+    from app.modules.resolution.sync_service import sync_one_indicator_group
+
+    # exclude_target_id: this Work Item's own status was just derived from
+    # what actually happened to it, moments ago. It still counts toward
+    # the group's strongest outcome (so its report propagates OUT), it is
+    # simply never overwritten by the propagation it triggered.
+    return sync_one_indicator_group(session, target.indicator_id, exclude_target_id=target.id)
+
+
+def _recalculate_complaint_statuses(session, complaint_ids: set[UUID], *, current_complaint=None) -> None:
+    """Re-derive the status of every complaint the synchronization
+    touched, through the single canonical complaint_status_for -- a
+    sibling occurrence turning Completed can complete ITS complaint too,
+    and that complaint is not the one being ingested."""
+
+    if not complaint_ids:
+        return
+
+    from app.models.complaint import Complaint
+    from app.modules.resolution.resolution_service import complaint_status_for
+
+    complaints_by_id = {
+        c.id: c for c in session.scalars(select(Complaint).where(Complaint.id.in_(complaint_ids))).all()
+    }
+    if current_complaint is not None:
+        complaints_by_id[current_complaint.id] = current_complaint
+
+    for complaint_id in complaint_ids:
+        affected = complaints_by_id.get(complaint_id)
+        if affected is None:
+            continue
+        new_status = complaint_status_for(session, complaint_id)
+        if new_status is not None and new_status != affected.status:
+            affected.status = new_status
+    session.flush()
 
 
 def download_and_ingest_batch(session: Session, submission_date: dt.date) -> dict:

@@ -116,7 +116,7 @@ class ComplaintUpdate(BaseModel):
     remarks: str | None = None
 
 
-_WEBSITE_STATUS_PATTERN = "^(available|not_available|other)$"
+_WEBSITE_STATUS_PATTERN = "^(available|not_available|other|restricted)$"
 
 
 _CLASSIFICATION_PATTERN = "^(original|duplicate|previously_not_available|new_investigation|pending_mapping)$"
@@ -196,6 +196,23 @@ class TargetAssignmentUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     assigned_to_user_id: str | None = None
+    # When the work was ACTUALLY assigned, for historical backfill. Much
+    # of the data predates OG-PRATS: a Work Item completed in August but
+    # entered in September must carry August, or the analyst's
+    # performance lands in the wrong period. Omitted means "now", the
+    # right default for a genuinely new assignment.
+    #
+    # A DATE (no time) is accepted and anchored to 00:00 UTC by the
+    # endpoint -- documented rather than silently using the current
+    # clock time, which would put backfilled work at whatever hour the
+    # Admin happened to do the data entry.
+    assigned_at: dt.datetime | dt.date | None = None
+    # The date the analyst is SCHEDULED to work this -- today or later.
+    # Not a deadline, and not assigned_at (when it was actually assigned).
+    # A date after today puts the item in the analyst's Upcoming Work.
+    # Omit to leave an existing schedule unchanged; send null to clear it.
+    scheduled_for: dt.date | None = None
+
 
 
 class BulkAssignmentUpdate(BaseModel):
@@ -206,6 +223,22 @@ class BulkAssignmentUpdate(BaseModel):
 
     target_ids: list[str] = Field(min_length=1)
     assigned_to_user_id: str | None = None
+    # When the work was ACTUALLY assigned, for historical backfill. Much
+    # of the data predates OG-PRATS: a Work Item completed in August but
+    # entered in September must carry August, or the analyst's
+    # performance lands in the wrong period. Omitted means "now", the
+    # right default for a genuinely new assignment.
+    #
+    # A DATE (no time) is accepted and anchored to 00:00 UTC by the
+    # endpoint -- documented rather than silently using the current
+    # clock time, which would put backfilled work at whatever hour the
+    # Admin happened to do the data entry.
+    assigned_at: dt.datetime | dt.date | None = None
+    # The date the analyst is SCHEDULED to work this -- today or later.
+    # Not a deadline, and not assigned_at (when it was actually assigned).
+    # A date after today puts the item in the analyst's Upcoming Work.
+    # Omit to leave an existing schedule unchanged; send null to clear it.
+    scheduled_for: dt.date | None = None
 
 
 class BulkAutoAssignRequest(BaseModel):

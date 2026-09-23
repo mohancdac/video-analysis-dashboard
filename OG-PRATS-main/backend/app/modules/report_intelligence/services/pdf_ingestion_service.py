@@ -19,6 +19,9 @@ from app.modules.report_intelligence.repositories.ioc_repository import (
     ReportIntelligenceIocRepository,
 )
 from app.modules.report_intelligence.services.duplicate_detection_service import compute_text_hash
+from sqlalchemy import select
+
+from app.models.report_intelligence_document import ReportIntelligenceDocument
 from app.modules.report_intelligence.services.ioc_extraction_service import extract_iocs
 
 logger = logging.getLogger(__name__)
@@ -194,6 +197,28 @@ class PdfIngestionService:
             return
         iocs = extract_iocs(extracted_text)
         self._ioc_repository.replace_iocs_for_document(document_id, iocs.as_type_value_pairs())
+
+        # Classified investigation entities, written alongside the raw
+        # IOCs rather than instead of them: the IOCs keep backing
+        # full-text search, these back the Analysis views. A failure here
+        # must never cost the ingestion -- the report and its searchable
+        # text are the primary artefacts, and entities can be rebuilt at
+        # any time from the stored text.
+        from app.modules.report_intelligence.repositories.entity_repository import (
+            replace_entities_for_document,
+        )
+
+        try:
+            platform = self._session.execute(
+                select(ReportIntelligenceDocument.platform).where(
+                    ReportIntelligenceDocument.id == document_id
+                )
+            ).scalar_one_or_none()
+            replace_entities_for_document(
+                self._session, document_id, extracted_text, platform=platform,
+            )
+        except Exception:  # noqa: BLE001
+            logger.exception("entity_extraction_failed", extra={"document_id": str(document_id)})
 
 
 def _with(summary: IngestionSummary, **changes: int) -> IngestionSummary:

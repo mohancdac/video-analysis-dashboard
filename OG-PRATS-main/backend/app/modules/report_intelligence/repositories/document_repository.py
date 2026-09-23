@@ -9,6 +9,8 @@ from datetime import date
 from pathlib import Path
 from uuid import UUID
 
+import re
+
 from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -131,15 +133,21 @@ class ReportIntelligenceDocumentRepository:
         normalized_query = query.strip()
         like_query = f"%{normalized_query}%"
 
-        # t.me and telegram.me are the same platform's two domain forms.
-        # If the search looks like one, also try the other -- query-time
-        # only, never touches what was stored/indexed.
-        alt_query = normalized_query
-        lowered = normalized_query.lower()
-        if "t.me/" in lowered and "telegram.me/" not in lowered:
-            alt_query = normalized_query.replace("t.me/", "telegram.me/", 1).replace("T.me/", "Telegram.me/", 1)
-        elif "telegram.me/" in lowered:
-            alt_query = normalized_query.replace("telegram.me/", "t.me/", 1).replace("Telegram.me/", "T.me/", 1)
+        # A pasted Telegram link finds nothing on its own, and swapping
+        # t.me for telegram.me never fixed it -- the problem is
+        # TOKENIZATION, not the domain form:
+        #
+        #   websearch_to_tsquery('simple', 'https://t.me/examplechannel')
+        #       -> 'https' & '/t.me/examplechannel'
+        #   to_tsvector('simple', '... examplechannel ...')
+        #       -> 'examplechannel'
+        #
+        # Those never match. Postgres indexes a URL as URL-shaped tokens,
+        # while the report's own text contains the bare channel name. So
+        # the CHANNEL IDENTIFIER is extracted and searched alongside the
+        # original query -- additive, so searching by name, channel ID or
+        # anything else keeps behaving exactly as before.
+        alt_query = _telegram_handle(normalized_query) or normalized_query
         alt_like_query = f"%{alt_query}%"
 
         fts_statement = text(
@@ -275,3 +283,26 @@ def _relevance_score(row: dict[str, object]) -> float:
     """Return a row's relevance score as a plain float for safe sorting/comparison."""
 
     return float(row["relevance_score"])  # type: ignore[arg-type]
+
+
+_TELEGRAM_URL = re.compile(
+    r"^(?:https?://)?(?:www\.)?(?:t\.me|telegram\.me|telegram\.dog|telegram\.org)/"
+    r"(?:s/)?(\+?[A-Za-z0-9_]{3,64})/?$",
+    re.IGNORECASE,
+)
+
+
+def _telegram_handle(query: str) -> str | None:
+    """The channel identifier inside a pasted Telegram link.
+
+        https://t.me/examplechannel   -> examplechannel
+        telegram.me/examplechannel    -> examplechannel
+        t.me/+AbCdEf                   -> +AbCdEf   (invite hash, as stored)
+
+    Returns None for anything that is not a Telegram link, so a plain
+    channel name, a channel ID or any other query falls straight through
+    to the existing search untouched.
+    """
+
+    match = _TELEGRAM_URL.match((query or "").strip())
+    return match.group(1) if match else None

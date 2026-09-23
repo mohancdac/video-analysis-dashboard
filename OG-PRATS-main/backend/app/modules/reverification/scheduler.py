@@ -47,7 +47,11 @@ def _run_due_checks_as_tracked_job() -> None:
     """
 
     from app.models.reverification_job import ReverificationJob
-    from app.modules.reverification.engine import get_due_website_target_ids, run_tracked_job
+    from app.modules.reverification.engine import (
+        MAX_AUTOMATIC_CHECKS_PER_CYCLE,
+        get_due_website_target_ids,
+        run_tracked_job,
+    )
 
     session = create_session_factory()()
     try:
@@ -85,7 +89,12 @@ def _run_due_checks_as_tracked_job() -> None:
             else:
                 return
 
-        due_target_ids = get_due_website_target_ids(session)
+        # Capped, and capped HERE as well as inside run_due_checks so the
+        # job row's eligible_count matches what the cycle will actually
+        # check rather than the size of the whole backlog.
+        due_target_ids = get_due_website_target_ids(
+            session, limit=MAX_AUTOMATIC_CHECKS_PER_CYCLE
+        )
         if not due_target_ids:
             return
 

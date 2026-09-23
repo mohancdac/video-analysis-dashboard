@@ -16,7 +16,11 @@ _PROTOCOL_RE = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
 # t.me, telegram.me, and telegram.dog all use the exact same URL shape
 # (domain/channel-or-invite-code) -- telegram.dog is a real, commonly-used
 # alternate domain for Telegram links, not a typo or unrelated site.
-_TELEGRAM_PREFIX_RE = re.compile(r"^(?:t(?:elegram)?\.me/|telegram\.dog/|@)", re.IGNORECASE)
+# `www.` is optional on every one of these -- a pasted www.t.me link is the
+# same channel, and without this it kept the whole host in its identity
+# ("telegram:www.t.me/+abc") and could never match the same channel pasted
+# any other way.
+_TELEGRAM_PREFIX_RE = re.compile(r"^(?:www\.)?(?:t(?:elegram)?\.me/|telegram\.dog/|@)", re.IGNORECASE)
 _WEB_CLIENT_RE = re.compile(r"^web\.telegram\.(?:org|com)/[kaz]/?#(.*)$", re.IGNORECASE)
 _NON_ALNUM_RE = re.compile(r"[^a-z0-9]+")
 _IOS_APP_ID_RE = re.compile(r"/id(\d+)")

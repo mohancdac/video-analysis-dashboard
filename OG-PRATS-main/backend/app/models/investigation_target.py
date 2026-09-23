@@ -1,9 +1,9 @@
 """Investigation-target persistence model for the complaint operations workflow."""
 
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, func
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID as PostgreSQLUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -37,6 +37,12 @@ class InvestigationTarget(Base):
         PostgreSQLUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: The date the analyst is SCHEDULED to work this item -- not a
+    #: deadline. Separate from assigned_at, which records when the work was
+    #: actually assigned and drives report-date validation and performance
+    #: figures. NULL = not scheduled ahead (the item belongs to its
+    #: assignment day, as always). A date after today = Upcoming Work.
+    scheduled_for: Mapped[date | None] = mapped_column(Date, nullable=True)
     pending_since: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True,
         comment="When this Work Item most recently entered pending/in_progress. "
@@ -64,6 +70,26 @@ class InvestigationTarget(Base):
     indicator_id: Mapped[UUID | None] = mapped_column(
         PostgreSQLUUID(as_uuid=True), ForeignKey("indicators.id", ondelete="SET NULL"), nullable=True,
         comment="Links this Complaint Target to its normalized Indicator (historical migration / intelligence mapping). Purely additive — untouched by the existing complaint workflow.",
+    )
+    # Self-referencing: set when this Work Item was created automatically
+    # by the Telegram evidence pipeline, pointing at the Telegram Work
+    # Item it was discovered from -- so an analyst can trace a website
+    # back to the channel that mentioned it. Null for every other Work
+    # Item (manually added, bulk-pasted, or historically migrated).
+    discovered_from_target_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), ForeignKey("investigation_targets.id", ondelete="SET NULL"), nullable=True,
+        comment="The Telegram Work Item this website was discovered from via the Evidence API, if any.",
+    )
+    # Who last set website_status: "analyst" (a person decided) or
+    # "auto" (a Re-Resolution check decided). Without this the
+    # re-verification engine cannot tell its own earlier verdict from a
+    # person's deliberate decision, so a later automated check silently
+    # overwrote an analyst's "Not Available" and reset the Work Item to
+    # Pending -- which is exactly what happened on every restart.
+    # Null means "never explicitly set", treated as auto.
+    website_status_source: Mapped[str | None] = mapped_column(
+        String(20), nullable=True,
+        comment="analyst | auto -- who last set website_status. Protects a person's decision from being overwritten by an automated check.",
     )
     investigation_classification: Mapped[str | None] = mapped_column(
         String(30), nullable=True,
@@ -102,6 +128,26 @@ class InvestigationTarget(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
     )
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+# A Work Item created out of a PARENT Work Item's evidence -- today, a
+# website found inside a Telegram channel's Evidence API response -- is a
+# SUB-WORK ITEM: a child record of that parent, not an independent Work
+# Item. `discovered_from_target_id` IS the parent link; no separate
+# `parent_work_item_id` column exists or is needed.
+#
+# A sub-work-item is deliberately excluded from every "normal Work Item"
+# surface: the complaint's Work Item list and counts, complaint status
+# derivation, analyst assignment, the Platform Work Items page, and every
+# bulk/complaint-wide external dispatch path. It is displayed, and
+# dispatched, only from inside its parent Work Item.
+#
+# `discovered_from_target_id IS NULL` is therefore the canonical
+# "top-level Work Item" predicate. It lives here as ONE shared expression
+# so every call site filters identically -- a second hand-written copy is
+# exactly how one surface silently drifts out of agreement with the rest.
+TOP_LEVEL_ONLY = InvestigationTarget.discovered_from_target_id.is_(None)
+IS_SUB_WORK_ITEM = InvestigationTarget.discovered_from_target_id.is_not(None)
 
 
 from sqlalchemy import event  # noqa: E402

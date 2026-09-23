@@ -1,17 +1,10 @@
 """Collects Telegram results by polling.
 
-The Telegram crawler never calls us back, so this is what advances its
-job rows: for each complaint with Telegram work still outstanding, ask
-where its channels have got to, and pull the report for any that are
-ready.
-
-RESPONSE-SHAPE CAVEAT: their published collection documents what these
-endpoints MEAN but not their exact JSON field names, and their host isn't
-reachable from here to sample a real one. So the readers below accept
-several plausible spellings rather than guessing one and failing
-silently on all the others. `_extract_channels` and `_channel_matches`
-are the two places to adjust once a real response has been seen -- the
-rest of the flow doesn't depend on the naming.
+The Telegram crawler never calls us back. Their API has no separate
+status endpoint -- re-submitting the SAME complaint_number + channels is
+how status is checked (already-queued channels come back as
+"already_present" with their current state), so this module re-POSTs
+via submit_complaint rather than hitting a dedicated status endpoint.
 """
 
 from __future__ import annotations
@@ -38,39 +31,15 @@ from app.modules.ingestion import telegram_crawler_client as crawler
 
 logger = logging.getLogger(__name__)
 
-# States their API may report per channel. Anything not recognised is
-# left alone rather than guessed at -- a job that stays "processing" is
-# recoverable, one wrongly marked failed needs a human to notice.
-_DONE_STATES = {"done", "completed", "complete", "reported", "ready", "fetched", "read"}
+_DONE_STATES = {"done", "completed", "complete", "reported", "ready", "fetched", "read", "queued"}
 _FAILED_STATES = {"failed", "error", "rejected", "unavailable", "dead", "not_found"}
 
 
-def _extract_channels(payload: dict[str, Any]) -> list[dict[str, Any]]:
-    """The per-channel list out of a complaint response, whatever it's
-    called. Their docs describe "every channel named, and where each has
-    got to" alongside a `counts` block."""
-
-    for key in ("channels", "targets", "items", "results"):
-        value = payload.get(key)
-        if isinstance(value, list):
-            return [row for row in value if isinstance(row, dict)]
-    return []
-
-
 def _channel_matches(row: dict[str, Any], submitted_url: str) -> bool:
-    """Whether this response row is the channel we submitted.
-
-    Matched on the value WE sent, since that's the only identifier shared
-    by both sides at submit time -- their channel_id is assigned by them
-    and unknown to us until it appears here. Compared on the trailing
-    handle so t.me/foo, @foo and telegram.me/foo all match, which is the
-    same normalisation duplicate detection already uses.
-    """
-
     from app.modules.historical_migration.normalization import normalize_indicator
 
     ours = normalize_indicator("telegram", submitted_url)
-    for key in ("input", "submitted", "channel", "handle", "target", "url", "username", "name", "alias"):
+    for key in ("raw", "input", "submitted", "channel", "handle", "target", "url", "username", "name", "alias"):
         value = row.get(key)
         if isinstance(value, str) and value and normalize_indicator("telegram", value) == ours:
             return True
@@ -94,11 +63,7 @@ def _state_of(row: dict[str, Any]) -> str:
 
 
 def poll_complaint(session: Session, complaint_id: UUID) -> dict[str, int]:
-    """Advance every outstanding Telegram job on one complaint.
-
-    Only touches jobs that are still open -- a completed one is never
-    re-fetched, so re-polling is safe and cheap.
-    """
+    """Advance every outstanding Telegram job on one complaint."""
 
     complaint = session.get(Complaint, complaint_id)
     if complaint is None:
@@ -119,38 +84,45 @@ def poll_complaint(session: Session, complaint_id: UUID) -> dict[str, int]:
         return {"checked": 0, "completed": 0, "failed": 0}
 
     try:
-        payload = crawler.fetch_complaint_state(number_int)
+        result = crawler.submit_complaint(
+            number_int, [job.url for job in open_jobs], received_date=complaint.received_date,
+        )
+    except crawler.TelegramAuthError:
+        logger.error("telegram_poll_auth_failed complaint=%s -- token likely expired", complaint.complaint_number)
+        return {"checked": 0, "completed": 0, "failed": 0}
     except Exception as exc:  # noqa: BLE001 -- an unreachable crawler is transient; leave jobs open to retry
         logger.warning("telegram_poll_failed complaint=%s error=%s", complaint.complaint_number, exc)
         return {"checked": 0, "completed": 0, "failed": 0}
 
-    rows = _extract_channels(payload)
+    rows = [r for r in result.get("targets", []) if isinstance(r, dict)]
     summary = {"checked": len(open_jobs), "completed": 0, "failed": 0}
 
     for job in open_jobs:
         row = next((r for r in rows if _channel_matches(r, job.url)), None)
         if row is None:
-            continue  # not reported on yet, or a naming difference -- left open rather than failed
+            continue
 
         state = _state_of(row)
         if state in _FAILED_STATES:
             job.status = STATUS_FAILED
-            job.error_message = str(row.get("error") or row.get("reason") or f"Crawler reported '{state}'.")
+            job.error_message = str(row.get("reason") or f"Crawler reported '{state}'.")
             job.completed_at = dt.datetime.now(dt.timezone.utc)
             summary["failed"] += 1
             continue
 
-        if state not in _DONE_STATES:
-            continue  # still queued or in progress
-
         channel_id = _channel_id_of(row)
         if channel_id is None:
-            continue  # ready but unidentifiable -- can't fetch its report, so leave it open
+            continue  # ready but unidentifiable -- can't fetch its report yet
 
         try:
             html = crawler.fetch_channel_report(number_int, channel_id)
-        except Exception as exc:  # noqa: BLE001 -- a 409 here means "not read yet"; stay open and try again
-            logger.info("telegram_report_not_ready complaint=%s channel=%s: %s", number_int, channel_id, exc)
+        except crawler.TelegramNotReadyError:
+            continue  # genuinely not ready yet -- try again next cycle
+        except crawler.TelegramAuthError:
+            logger.error("telegram_report_auth_failed complaint=%s channel=%s", number_int, channel_id)
+            continue
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("telegram_report_fetch_failed complaint=%s channel=%s: %s", number_int, channel_id, exc)
             continue
 
         _store_report(job, html, channel_id)
@@ -158,8 +130,6 @@ def poll_complaint(session: Session, complaint_id: UUID) -> dict[str, int]:
 
     session.commit()
 
-    # Notify through the same path the callback services use -- one
-    # notification concept for all of them, never a Telegram-specific one.
     from app.modules.ingestion.callback_service import _notify_job_finished
 
     for job in open_jobs:
@@ -170,10 +140,6 @@ def poll_complaint(session: Session, complaint_id: UUID) -> dict[str, int]:
 
 
 def _store_report(job: ExternalProcessingJob, html: str, channel_id: str) -> None:
-    """Their report is HTML, not the DOCX the web services return. Stored
-    as .html and served with its own content type -- converting it would
-    add a failure mode and lose the contact sheet their docs describe."""
-
     from pathlib import Path
 
     settings = get_settings()
@@ -190,9 +156,6 @@ def _store_report(job: ExternalProcessingJob, html: str, channel_id: str) -> Non
 
 
 def poll_all_open(session: Session) -> dict[str, int]:
-    """Every complaint with outstanding Telegram work. This is what a
-    scheduled poll calls."""
-
     complaint_ids = list(session.scalars(
         select(ExternalProcessingJob.complaint_id).where(
             ExternalProcessingJob.service == SERVICE_TELEGRAM_SCRAPER,

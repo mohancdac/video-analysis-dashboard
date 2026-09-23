@@ -34,10 +34,15 @@ class ReportIntelligenceIocRepository:
         )
         if not iocs:
             return
+        # normalized_value is computed at WRITE time, once, rather than on
+        # every analysis query -- the whole reason the column exists.
+        from app.modules.report_intelligence.services.ioc_normalization import normalize_ioc
+
         self._session.add_all(
             [
                 ReportIntelligenceIoc(
-                    document_id=document_id, ioc_type=ioc_type, ioc_value=ioc_value
+                    document_id=document_id, ioc_type=ioc_type, ioc_value=ioc_value,
+                    normalized_value=normalize_ioc(ioc_type, ioc_value),
                 )
                 for ioc_type, ioc_value in iocs
             ]

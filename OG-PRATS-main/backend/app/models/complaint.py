@@ -34,7 +34,21 @@ class Complaint(Base):
     received_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     title: Mapped[str | None] = mapped_column(String(500), nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: DERIVED from the complaint's Work Items. Always recomputed; never
+    #: holds an administrative decision.
     status: Mapped[str] = mapped_column(String(30), nullable=False, server_default="pending")
+    #: An explicit decision by an Admin/M-Admin, which WINS over `status`
+    #: for display, filtering and every count -- completed, not_available,
+    #: not_applicable or skipped. Null means "use the derived status".
+    #: Setting it never touches a Work Item, so clearing it returns the
+    #: complaint to whatever its Work Items actually say.
+    manual_status_override: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    manual_status_set_by_user_id: Mapped[UUID | None] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True,
+    )
+    manual_status_set_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True,
+    )
     priority: Mapped[str] = mapped_column(String(20), nullable=False, server_default="medium")
     remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
     duplicate_of_complaint_id: Mapped[UUID | None] = mapped_column(

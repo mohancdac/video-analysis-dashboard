@@ -25,6 +25,11 @@ class ReportIntelligenceIoc(Base):
     )
     ioc_type: Mapped[str] = mapped_column(String(32), nullable=False)
     ioc_value: Mapped[str] = mapped_column(Text, nullable=False)
+    #: Canonical grouping key -- see services/ioc_normalization.normalize_ioc.
+    #: Persisted so cross-report aggregation groups in SQL rather than
+    #: normalizing every row in the application on each request. NULL means
+    #: the raw value carried no usable identity and is excluded from analysis.
+    normalized_value: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

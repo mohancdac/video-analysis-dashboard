@@ -14,10 +14,11 @@ Authorization summary (Admin vs Analyst):
 
 from __future__ import annotations
 
+import datetime as dt
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile
-from pydantic import ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -132,7 +133,16 @@ def list_work_items(
     OriginalReportLink = aliased(ReportLink)
     OriginalComplaint = aliased(Complaint)
 
-    base_filter = (InvestigationTarget.platform == platform) & (InvestigationTarget.deleted_at.is_(None))
+    # Sub-work-items (websites discovered in a Telegram channel's
+    # evidence) are children of their Telegram Work Item, not independent
+    # Work Items, so they never appear on this cross-complaint listing --
+    # which also keeps it equal to the Dashboard's platform counts, since
+    # platform_work_item_stats applies the same exclusion.
+    base_filter = (
+        (InvestigationTarget.platform == platform)
+        & (InvestigationTarget.deleted_at.is_(None))
+        & InvestigationTarget.discovered_from_target_id.is_(None)
+    )
 
     if status:
         status_conditions = []
@@ -142,6 +152,8 @@ def list_work_items(
             status_conditions.append(InvestigationTarget.status == "pending")
         if "not_available" in status:
             status_conditions.append(InvestigationTarget.status == "not_available")
+        if "restricted" in status:
+            status_conditions.append(InvestigationTarget.status == "restricted")
         if "duplicate" in status:
             status_conditions.append(InvestigationTarget.investigation_classification == "duplicate")
         if status_conditions:
@@ -233,12 +245,11 @@ def list_work_items(
         item.pop("duplicate_of_target_name", None)  # this endpoint already has its own duplicate_of_complaint_number
         item["has_report"] = bool(item.get("google_doc_url")) or item.get("report_document_id") is not None
 
-    # Scraper status only exists for Telegram Work Items -- skip the extra
-    # query entirely for the other three platforms.
-    if platform == "telegram":
-        from app.modules.telegram_scraper.status import attach_scraper_status
-
-        attach_scraper_status(session, targets_for_enrichment, items)
+    # Scraper status enrichment (deferred feature, never part of this
+    # deployment) removed -- it referenced app.modules.telegram_scraper,
+    # a module that doesn't exist here, and crashed every request to
+    # this endpoint for platform="telegram" specifically (every other
+    # platform skipped this block entirely and worked fine).
 
     return success(
         items,
@@ -251,6 +262,22 @@ def list_work_items(
             "summary": platform_work_item_stats(session, platform),
         },
     )
+
+
+@router.get("/complaints/register-export", dependencies=[Depends(require_admin_or_m_admin)])
+def complaint_register_export(session: Session = Depends(get_database_session)):
+    """The Complaint Register (all) export: every complaint ordered by
+    complaint number ascending (numerically), plus an Application Summary
+    of Work Item counts per display-status bucket and platform.
+
+    Admin/M-Admin only, like every other export. Aggregated here so the
+    spreadsheet uses the same status resolution and platform counts as the
+    rest of the app rather than recomputing them in the browser.
+    """
+
+    from app.modules.complaints import register_export_service
+
+    return success(register_export_service.register_export(session))
 
 
 @router.get("/complaints/duplicates-export")
@@ -279,7 +306,9 @@ def list_complaints(
     all: bool = Query(default=False, description="Return every matching row, ignoring pagination. Admin-only (Export)."),
     deleted: bool = Query(default=False, description="List soft-deleted complaints instead of active ones. Admin-only."),
     dashboard_category: str | None = Query(
-        default=None, pattern="^(fully_completed|partially_completed|pending_in_progress|not_available|duplicate_complaints)$",
+        default=None,
+        pattern="^(fully_completed|partially_completed|pending_in_progress|not_available"
+                "|not_applicable|skipped|effective|duplicate_complaints)$",
         description="Filter by the exact same classification the Dashboard's Complaint Overview cards use.",
     ),
     aging_level: str | None = Query(
@@ -290,21 +319,42 @@ def list_complaints(
     session: Session = Depends(get_database_session),
     current_user: CurrentUser = Depends(get_current_user),
 ):
-    if all and current_user.role not in ("admin", "m_admin"):
-        raise HTTPException(status_code=403, detail="Only Admins can export organization-wide data.")
     if deleted and current_user.role != "admin":
         raise HTTPException(status_code=403, detail="Only Admins can view deleted complaints.")
 
-    # Team visibility: every analyst can see every active complaint (read-only
-    # unless it's their own assigned Work Item — enforced at the mutation
-    # endpoints, not here). Deleted complaints are Admin-only, separately.
+    # `all=true` is used for two very different things: an Admin export,
+    # and the Complaints page's natural sort, which needs every row
+    # because "194-2026" before "95-2026" cannot be expressed in SQL.
+    # Refusing it outright to analysts broke the SECOND case -- sorting
+    # by Complaint Number is the page's DEFAULT, so every analyst hit a
+    # 403 on load and saw "Unable to load complaints".
+    #
+    # Capping instead of refusing keeps the page working while leaving
+    # genuine bulk extraction Admin-only: an analyst gets enough rows to
+    # sort and browse, never an unbounded dump of the whole table.
+    non_admin_all_cap: int | None = None
+    if all and current_user.role not in ("admin", "m_admin"):
+        non_admin_all_cap = 500
+
+    # Analyst scoping: an analyst sees ONLY complaints where they have an
+    # assigned Work Item, not every complaint on file. Admin and M-Admin
+    # keep full visibility.
+    #
+    # The repository already implemented this filter (and its docstring
+    # says so) -- the endpoint was simply passing None, so the scoping
+    # never took effect.
+    scope_to_user_id = UUID(current_user.id) if current_user.role == "analyst" else None
+
     result = repository.list_complaints(
         session, q=q, platforms=platform, statuses=status, sort_by=sort_by, sort_order=sort_order,
-        page=page, page_size=page_size, return_all=all, assigned_to_user_id=None, deleted_only=deleted,
+        page=page, page_size=page_size, return_all=all, assigned_to_user_id=scope_to_user_id,
+        deleted_only=deleted,
         dashboard_category=dashboard_category,
         aging_level=aging_level,
     )
     items = result["items"]
+    if non_admin_all_cap is not None:
+        items = items[:non_admin_all_cap]
     if current_user.role == "m_admin":
         items = _redact_google_doc_urls(items)
     return success(items, meta={"pagination": result["pagination"], "summary": result["summary"]})
@@ -469,14 +519,60 @@ def restore_complaint(complaint_id: UUID, session: Session = Depends(get_databas
 # Investigation targets
 # --------------------------------------------------------------------- #
 
+def _schedule_initial_health_checks(background_tasks: BackgroundTasks, target_ids: list[str]) -> None:
+    """Queue the EXISTING website checker for newly created Work Items.
+
+    Shared by every Work Item creation path (single add, bulk paste, bulk
+    from PDF) so a website gets its initial health check regardless of
+    how it was added -- previously only the bulk-paste endpoint did this,
+    so an individually added website was never checked at all.
+
+    Runs in the background with its OWN session: the check makes real
+    network requests, and holding the request's transaction open for
+    them would make adding a Work Item as slow as the slowest site.
+    """
+
+    if not target_ids:
+        return
+
+    def _run(ids: list[str]) -> None:
+        from app.database.session import create_session_factory
+        from app.modules.reverification.engine import run_initial_check
+
+        bg_session = create_session_factory()()
+        try:
+            for tid in ids:
+                try:
+                    run_initial_check(bg_session, UUID(tid))
+                except Exception:  # noqa: BLE001 - one failed initial check must never stop the rest
+                    import logging
+
+                    logging.getLogger(__name__).exception(
+                        "initial_health_check_batch_item_failed", extra={"target_id": tid},
+                    )
+        finally:
+            bg_session.close()
+
+    background_tasks.add_task(_run, target_ids)
+
+
 @router.post("/complaints/{complaint_id}/targets", status_code=201, dependencies=[Depends(require_admin)])
 def add_target(
-    complaint_id: UUID, payload: InvestigationTargetCreate, preview: bool = False,
+    complaint_id: UUID, payload: InvestigationTargetCreate, background_tasks: BackgroundTasks,
+    preview: bool = False,
     session: Session = Depends(get_database_session),
 ):
     data = repository.add_target(session, complaint_id, payload, dry_run=preview)
     if preview:
         return success(data)
+
+    # An individually added website never got its initial health check --
+    # only the bulk-paste path scheduled one, which is why "add one
+    # website" always showed no health status.
+    created_id = data.get("created_target_id")
+    if created_id:
+        _schedule_initial_health_checks(background_tasks, [str(created_id)])
+
     return success(data, message="Investigation target added.", status_code=201)
 
 
@@ -495,26 +591,7 @@ def bulk_add_targets(
         return success(data)
 
     created_target_ids = data.get("created_target_ids") or []
-    if created_target_ids:
-        def _run_initial_checks_in_background(target_ids: list[str]) -> None:
-            from app.database.session import create_session_factory
-            from app.modules.reverification.engine import run_initial_check
-
-            bg_session = create_session_factory()()
-            try:
-                for tid in target_ids:
-                    try:
-                        run_initial_check(bg_session, UUID(tid))
-                    except Exception:  # noqa: BLE001 - one failed initial check must never stop the rest
-                        import logging
-
-                        logging.getLogger(__name__).exception(
-                            "initial_health_check_batch_item_failed", extra={"target_id": tid},
-                        )
-            finally:
-                bg_session.close()
-
-        background_tasks.add_task(_run_initial_checks_in_background, created_target_ids)
+    _schedule_initial_health_checks(background_tasks, [str(tid) for tid in created_target_ids])
 
     summary = data["summary"]
     invalid_suffix = f", {summary['invalid']} invalid" if summary["invalid"] else ""
@@ -603,12 +680,63 @@ def delete_target(complaint_id: UUID, target_id: UUID, session: Session = Depend
     return success(data, message="Investigation target removed.")
 
 
+def _resolve_assigned_at(value) -> dt.datetime | None:
+    """Normalise a supplied assignment date, or None for "use now".
+
+    A bare DATE is anchored to 00:00 UTC. That is deliberate and
+    documented: falling back to the current clock time would stamp
+    backfilled historical work with whatever hour the Admin happened to
+    do the data entry, which is meaningless and would distort the
+    duration figures the analyst performance view derives from it.
+
+    A future date is refused. Assignment records work that was actually
+    given out; a date that has not happened yet is a typo, and silently
+    accepting it would put the Work Item in a period that does not exist.
+    """
+
+    if value is None:
+        return None
+
+    if isinstance(value, dt.datetime):
+        resolved = value if value.tzinfo else value.replace(tzinfo=dt.timezone.utc)
+    else:  # a plain date
+        resolved = dt.datetime.combine(value, dt.time.min, tzinfo=dt.timezone.utc)
+
+    # Compared against end-of-today so an assignment dated "today" is
+    # always accepted regardless of the server's clock or timezone.
+    end_of_today = dt.datetime.combine(
+        dt.datetime.now(dt.timezone.utc).date() + dt.timedelta(days=1), dt.time.min, tzinfo=dt.timezone.utc,
+    )
+    if resolved >= end_of_today:
+        raise HTTPException(
+            status_code=422,
+            detail="Assigned date cannot be in the future.",
+        )
+    return resolved
+
+
+def _scheduled_for_arg(payload):
+    """The schedule to apply: the sent value (a date, or null to clear) --
+    or "leave it alone" when the field was not sent at all."""
+
+    if "scheduled_for" not in payload.model_fields_set:
+        return repository._SCHEDULE_UNCHANGED
+    return payload.scheduled_for
+
+
 @router.put("/complaints/{complaint_id}/targets/{target_id}/assignment", dependencies=[Depends(require_admin)])
 def assign_target(
     complaint_id: UUID, target_id: UUID, payload: TargetAssignmentUpdate,
     session: Session = Depends(get_database_session),
 ):
-    data = repository.assign_target(session, complaint_id, target_id, payload.assigned_to_user_id)
+    try:
+        data = repository.assign_target(
+            session, complaint_id, target_id, payload.assigned_to_user_id,
+            _resolve_assigned_at(payload.assigned_at),
+            _scheduled_for_arg(payload),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     return success(data, message="Assignment updated.")
 
 
@@ -616,7 +744,17 @@ def assign_target(
 def bulk_reassign_targets(
     complaint_id: UUID, payload: BulkAssignmentUpdate, session: Session = Depends(get_database_session),
 ):
-    data = repository.bulk_reassign_targets(session, complaint_id, payload.target_ids, payload.assigned_to_user_id)
+    try:
+        data = repository.bulk_reassign_targets(
+            session, complaint_id, payload.target_ids, payload.assigned_to_user_id,
+            # Resolved ONCE, then applied to every selected Work Item -- so a
+            # bulk historical assignment gives them all the same date rather
+            # than a spread of per-item timestamps.
+            _resolve_assigned_at(payload.assigned_at),
+            _scheduled_for_arg(payload),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     updated = data.pop("_bulk_reassign_updated_count", 0)
     return success(data, message=f"{updated} Work Item(s) reassigned.")
 
@@ -806,7 +944,12 @@ def upsert_report_link(
     # analyst_name is never taken from the client -- always the authenticated
     # user's own name, so a report can never be attributed to someone else.
     payload = payload.model_copy(update={"analyst_name": current_user.full_name})
-    data = repository.upsert_report_link(session, complaint_id, target_id, payload, scope_to_user_id=scope)
+    try:
+        data = repository.upsert_report_link(session, complaint_id, target_id, payload, scope_to_user_id=scope)
+    except ValueError as exc:
+        # An invalid submitted date -- surfaced as a readable message the
+        # analyst can act on, not a 500.
+        raise HTTPException(status_code=422, detail=str(exc))
     return success(data, message="Report link saved — target marked completed.")
 
 
@@ -833,6 +976,85 @@ def delete_report_link(
 @router.get("/complaints/{complaint_id}/not-available-impact", dependencies=[Depends(require_admin)])
 def get_not_available_impact(complaint_id: UUID, session: Session = Depends(get_database_session)):
     data = repository.get_not_available_impact(session, complaint_id)
+    return success(data)
+
+
+class AdministrativeStatusUpdate(BaseModel):
+    """Not Applicable / Complaint Skipped, or null to return the complaint
+    to normal derivation. Every other status stays derived."""
+
+    status: str | None = Field(
+        default=None, pattern="^(completed|not_available|not_applicable|skipped)$",
+    )
+
+
+@router.get("/dashboard/activity", dependencies=[Depends(require_admin_or_m_admin)])
+def dashboard_activity(
+    date: dt.date | None = Query(default=None, description="Defaults to today."),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=25, ge=1, le=200),
+    search: str | None = Query(default=None),
+    platform: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+    all_rows: bool = Query(default=False, description="Ignore paging -- used by the export."),
+    session: Session = Depends(get_database_session),
+):
+    """The Dashboard's date-scoped activity table.
+
+    Admin/M-Admin only, matching every other Dashboard statistic. A future
+    date is refused rather than silently returning nothing, since no
+    activity can have been recorded yet.
+
+    The export endpoint below calls the SAME function with all_rows=True,
+    so the spreadsheet and the table can never disagree.
+    """
+
+    from app.modules.complaints import activity_service
+
+    selected = date or dt.datetime.now(dt.timezone.utc).date()
+    if selected > dt.datetime.now(dt.timezone.utc).date():
+        raise HTTPException(status_code=400, detail="Activity cannot be shown for a future date.")
+
+    return success(activity_service.daily_activity(
+        session, selected, page=page, page_size=page_size,
+        search=search, platform=platform, status=status, all_rows=all_rows,
+    ))
+
+
+@router.patch(
+    "/complaints/{complaint_id}/administrative-status",
+    dependencies=[Depends(require_admin_or_m_admin)],
+)
+def set_complaint_administrative_status(
+    complaint_id: UUID, payload: AdministrativeStatusUpdate,
+    session: Session = Depends(get_database_session),
+    current_user: CurrentUser = Depends(get_current_user),
+):
+    """Set the complaint-level status an Admin decided.
+
+    Completed / Not Available / Not Applicable / Complaint Skipped, or
+    null to return the complaint to its derived status.
+
+    NEVER touches a Work Item. A complaint whose Work Items are three
+    Completed and one Not Available can be displayed as Completed while
+    all four keep their own status -- the Work Items stay the truth about
+    the investigation.
+
+    Admin/M-Admin only, following the existing complaint-status permission
+    model -- analysts cannot set complaint-level status today and do not
+    gain that here.
+
+    Non-destructive: no Work Item, report, assignment or duplicate
+    relationship is touched. Passing null hands the complaint back to the
+    normal Work-Item-derived status.
+    """
+
+    try:
+        data = repository.set_complaint_status_override(
+            session, complaint_id, payload.status, actor_user_id=UUID(current_user.id),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     return success(data)
 
 
@@ -960,6 +1182,78 @@ def ingest_one_daily_report(report_link_id: UUID, session: Session = Depends(get
     result = ingest_report(session, report_link_id)
     session.commit()
     return success(result)
+
+
+# --------------------------------------------------------------------- #
+# GLOBAL Download All / Ingest All -- across every date
+# --------------------------------------------------------------------- #
+
+@router.get("/daily-reports/summary", dependencies=[Depends(require_admin)])
+def daily_reports_global_summary(session: Session = Depends(get_database_session)):
+    """Whole-repository counts across ALL dates -- what the bulk buttons
+    act on, independent of the date currently being viewed."""
+
+    from app.modules.complaints import daily_report_bulk_service as bulk
+
+    return success({
+        "counts": bulk.global_counts(session),
+        "active": {
+            op: (bulk.serialize_job(job) if (job := bulk.active_job(session, op)) else None)
+            for op in ("download", "ingest")
+        },
+    })
+
+
+def _start_daily_reports_bulk(
+    operation: str, background_tasks: BackgroundTasks, session: Session, current_user: CurrentUser,
+):
+    """Start Download All or Ingest All over EVERY pending report on EVERY
+    date -- the date being viewed plays no part.
+
+    Download All only downloads; Ingest All only ingests. Returns the run
+    at once; the work continues in the background and the page polls
+    GET /daily-reports/bulk/jobs/{id} for real progress. A second click
+    while a run is live returns that run instead of starting another.
+    """
+
+    from app.modules.complaints import daily_report_bulk_service as bulk
+
+    job, created = bulk.start_job(session, operation, actor_user_id=UUID(current_user.id))
+    session.commit()
+    if created and job.status == "running":
+        background_tasks.add_task(bulk.run_job, job.id)
+    return success({"job": bulk.serialize_job(job), "created": created})
+
+
+# Two fixed paths, NOT "/daily-reports/bulk/{operation}": that shape
+# collides with the existing per-report "/daily-reports/{report_link_id}/
+# download" route, which is registered first and would swallow the request
+# (trying to parse "bulk" as a report id).
+@router.post("/daily-reports/bulk-download", dependencies=[Depends(require_admin)])
+def start_global_download_all(
+    background_tasks: BackgroundTasks, session: Session = Depends(get_database_session),
+    current_user: CurrentUser = Depends(get_current_user),
+):
+    return _start_daily_reports_bulk("download", background_tasks, session, current_user)
+
+
+@router.post("/daily-reports/bulk-ingest", dependencies=[Depends(require_admin)])
+def start_global_ingest_all(
+    background_tasks: BackgroundTasks, session: Session = Depends(get_database_session),
+    current_user: CurrentUser = Depends(get_current_user),
+):
+    return _start_daily_reports_bulk("ingest", background_tasks, session, current_user)
+
+
+@router.get("/daily-reports/bulk/jobs/{job_id}", dependencies=[Depends(require_admin)])
+def daily_reports_bulk_job(job_id: UUID, session: Session = Depends(get_database_session)):
+    from app.models.daily_report_bulk_job import DailyReportBulkJob
+    from app.modules.complaints import daily_report_bulk_service as bulk
+
+    job = session.get(DailyReportBulkJob, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Bulk run not found.")
+    return success(bulk.serialize_job(job))
 
 
 @router.post("/daily-reports/download-all", dependencies=[Depends(require_admin)])
@@ -1135,6 +1429,38 @@ def dashboard_summary(session: Session = Depends(get_database_session)):
     return success(repository.dashboard_summary(session))
 
 
+@router.get("/dashboard/analyst-report-performance", dependencies=[Depends(require_admin_or_m_admin)])
+def analyst_report_performance(
+    period: str = Query(default="week", pattern="^(week|month|custom)$"),
+    start: dt.date | None = Query(default=None),
+    end: dt.date | None = Query(default=None),
+    analyst_id: UUID | None = Query(default=None),
+    session: Session = Depends(get_database_session),
+):
+    """Per-analyst report statistics for the selected period, plus the
+    reports behind them.
+
+    All filtering and aggregation happens HERE, not in React -- the
+    frontend never fetches complaints/work items/reports separately to
+    compute this itself.
+
+    `analyst_id` narrows to one analyst for the "View More" view, using
+    the same computation so the detail can never disagree with the
+    summary row it was opened from.
+    """
+
+    from app.modules.complaints import analyst_performance_service
+
+    if period == "custom" and (start is None or end is None):
+        raise HTTPException(status_code=422, detail="A custom period needs both start and end dates.")
+    if start and end and end < start:
+        raise HTTPException(status_code=422, detail="end must not be before start.")
+
+    return success(analyst_performance_service.analyst_report_performance(
+        session, period=period, start=start, end=end, analyst_id=analyst_id,
+    ))
+
+
 @router.get("/search")
 def universal_search(
     q: str = Query(min_length=1, max_length=200),
@@ -1302,15 +1628,44 @@ def universal_search(
 
 @router.get("/dashboard/my-work")
 def my_work_summary(
+    analyst_id: UUID | None = Query(default=None),
     session: Session = Depends(get_database_session), current_user: CurrentUser = Depends(get_current_user),
 ):
-    """Analyst's own assigned-Work-Item summary -- exposes the existing
-    repository.analyst_dashboard_summary(), which was already fully
-    written but never wired to any endpoint until now."""
+    """The assigned-Work-Item summary for ONE analyst.
 
-    if current_user.role != "analyst":
-        raise HTTPException(status_code=403, detail="Only Analysts have a My Work summary.")
-    return success(repository.analyst_dashboard_summary(session, UUID(current_user.id)))
+    Serves two callers through the same computation, so the two views can
+    never drift apart:
+
+      - an analyst with no analyst_id -> their OWN work
+      - an admin/m_admin WITH an analyst_id -> that analyst's work, for
+        the Activity Monitor drill-down
+
+    Previously this returned 403 to anything that wasn't an analyst,
+    which is what produced the generic "could not load" state whenever an
+    admin reached /my-work -- the page was fine, the request was being
+    rejected.
+
+    An analyst may never pass analyst_id: that would let one analyst read
+    another's workload. Read-only either way -- viewing never modifies
+    assignments.
+    """
+
+    if analyst_id is not None:
+        if current_user.role not in ("admin", "m_admin"):
+            raise HTTPException(
+                status_code=403,
+                detail="Only Admin or M-Admin may view another analyst's work.",
+            )
+        target_user_id = analyst_id
+    else:
+        if current_user.role != "analyst":
+            raise HTTPException(
+                status_code=400,
+                detail="Specify analyst_id to view an analyst's work.",
+            )
+        target_user_id = UUID(current_user.id)
+
+    return success(repository.analyst_dashboard_summary(session, target_user_id))
 
 
 # --------------------------------------------------------------------- #

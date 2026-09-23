@@ -56,6 +56,30 @@ class GroupOutcome:
 
 
 @dataclass
+class GroupReconciliation:
+    """What reconciling ONE canonical-target group actually did.
+
+    Returned by reconcile_indicator_group so both callers -- the live
+    per-group sync and the historical batch backfill -- report from the
+    same facts instead of each counting its own way.
+    """
+
+    indicator_id: UUID
+    canonical_target: str
+    platform: str
+    member_count: int
+    # no_resolution | conflict | completed | not_available
+    resolution: str
+    affected_complaint_ids: set[UUID] = field(default_factory=set)
+    work_items_updated: int = 0
+    statuses_changed: int = 0
+    report_associations_created: int = 0
+    members_already_correct: int = 0
+    members_skipped_admin_locked: int = 0
+    conflict_detail: str | None = None
+
+
+@dataclass
 class SyncSummary:
     total_work_items_examined: int = 0
     work_items_backfilled_with_indicator: int = 0
@@ -71,6 +95,14 @@ class SyncSummary:
     work_items_marked_completed: int = 0
     work_items_marked_not_available: int = 0
     complaints_recalculated: int = 0
+    # --- Added for the historical backfill's operator-facing summary. --- #
+    work_items_already_correct: int = 0
+    report_associations_created: int = 0
+    statuses_updated: int = 0
+    work_items_skipped_admin_locked: int = 0
+    errors: int = 0
+    error_detail: list[str] = field(default_factory=list)
+    conflict_detail: list[str] = field(default_factory=list)
     group_outcomes: list[GroupOutcome] = field(default_factory=list)
 
 
@@ -102,72 +134,133 @@ def _backfill_missing_indicators(session: Session, summary: SyncSummary) -> None
     session.flush()
 
 
-def sync_one_indicator_group(session: Session, indicator_id: UUID, *, exclude_target_id: UUID | None = None) -> set[UUID]:
-    """Scoped version of the same propagation rules used by
-    sync_exact_match_resolutions, for exactly one indicator group --
-    called synchronously by update_target on every live status change, so
-    a linked occurrence (Complaint 169) picks up a resolution change made
-    on another occurrence (Complaint 162) immediately, not only when the
-    batch CLI happens to run.
+def reconcile_indicator_group(
+    session: Session, indicator_id: UUID, *,
+    exclude_target_id: UUID | None = None,
+    members: list[InvestigationTarget] | None = None,
+    report_by_target_id: dict[UUID, UUID] | None = None,
+) -> GroupReconciliation:
+    """THE propagation implementation. One canonical-target group, one set
+    of rules, both callers.
 
-    `exclude_target_id`, when given, is the Work Item whose OWN edit just
-    triggered this call -- update_target already set its status directly
-    moments ago, from what the analyst/admin actually just entered. That
-    target's new value still counts toward max_strength/strongest_members
-    below (so if it just became the group's strongest result, that still
-    propagates OUT to its weaker siblings, same as always) -- it's only
-    ever skipped in the overwrite loop, so this call can never immediately
-    revert the very edit that caused it to run. Without this, marking a
-    duplicate occurrence's own Website Status back to Available got
-    silently reverted to Not Available a moment later whenever another
-    occurrence of the same site elsewhere was still recorded Not
-    Available -- correct investigation_classification-based propagation
-    behaved as an accidental "your own edit doesn't stick" bug.
+    Used by sync_one_indicator_group (live, one group at a time, called on
+    every status change and on report ingestion) and by
+    sync_exact_match_resolutions (the historical batch backfill). They were
+    previously two hand-written copies of this loop, which is exactly how
+    the live path and the backfill drift into disagreeing about what a
+    duplicate is.
+
+    The rules, unchanged from both originals:
+      * Strongest confirmed outcome in the group wins
+        (completed+report > completed > not_available > pending).
+      * A group whose best outcome is still Pending is left alone -- there
+        is nothing confirmed to propagate.
+      * Two occurrences tied at the top but backed by DIFFERENT reports is
+        a genuine conflict: the whole group is left untouched and
+        reported, never guessed at.
+      * classification_source='admin' is a lock -- a person decided that
+        row deliberately and synchronization never overrides it.
+      * A member already at the winning outcome is left alone.
+      * The report is ASSOCIATED (a work_item_reports row pointing at the
+        existing report_document_id), never copied: one stored file, one
+        report record, many associations. No ReportLink is ever created
+        here, which is what keeps Analyst Performance counting one real
+        submission as one report.
+
+    Purely a database reconciliation: nothing in this path contacts the
+    Telegram Scraper, the Evidence API, the Web Scraper, the Web
+    Investigator, or re-verification, and it never creates an external job.
+
+    `exclude_target_id` is the Work Item whose own edit triggered this. It
+    still counts toward the group's strongest outcome (so its result
+    propagates OUT), it is simply never overwritten by the propagation it
+    caused -- otherwise an analyst's own edit could be reverted a moment
+    later by a sibling occurrence.
+
+    `members` / `report_by_target_id` let the batch caller pass rows it has
+    already loaded, so a full-database run stays two queries rather than
+    two per group. Omitted, they are loaded here.
     """
 
-    targets = session.scalars(
-        select(InvestigationTarget).where(
-            InvestigationTarget.indicator_id == indicator_id, InvestigationTarget.deleted_at.is_(None),
-        )
-    ).all()
-    if len(targets) < 2:
-        return set()
+    if members is None:
+        members = list(session.scalars(
+            select(InvestigationTarget).where(
+                InvestigationTarget.indicator_id == indicator_id, InvestigationTarget.deleted_at.is_(None),
+            )
+        ).all())
 
-    report_by_target_id: dict[UUID, UUID] = {
-        row.investigation_target_id: row.report_document_id
-        for row in session.scalars(
-            select(WorkItemReport).where(WorkItemReport.investigation_target_id.in_([t.id for t in targets]))
-        ).all()
-    }
+    indicator = session.get(Indicator, indicator_id)
+    result = GroupReconciliation(
+        indicator_id=indicator_id,
+        canonical_target=indicator.normalized_value if indicator else str(indicator_id),
+        platform=members[0].platform if members else "",
+        member_count=len(members),
+        resolution="no_resolution",
+    )
 
-    strengths = [(_strength(m, m.id in report_by_target_id), m) for m in targets]
+    if len(members) < 2:
+        return result
+
+    if report_by_target_id is None:
+        report_by_target_id = {
+            row.investigation_target_id: row.report_document_id
+            for row in session.scalars(
+                select(WorkItemReport).where(
+                    WorkItemReport.investigation_target_id.in_([m.id for m in members])
+                )
+            ).all()
+        }
+
+    strengths = [(_strength(m, m.id in report_by_target_id), m) for m in members]
     max_strength = max(s for s, _ in strengths)
     if max_strength == _STRENGTH_PENDING:
-        return set()
+        return result
 
     strongest_members = [m for s, m in strengths if s == max_strength]
 
-    winning_report_id = None
+    winning_report_id: UUID | None = None
     if max_strength == _STRENGTH_COMPLETED_WITH_REPORT:
         winning_report_ids = {report_by_target_id.get(m.id) for m in strongest_members}
         if len(winning_report_ids) > 1:
-            return set()
+            result.resolution = "conflict"
+            result.conflict_detail = (
+                f"{result.canonical_target} ({result.platform}): "
+                f"{len(winning_report_ids)} different reports across "
+                f"{len(strongest_members)} equally-resolved occurrences - left untouched for manual review."
+            )
+            return result
         winning_report_id = next(iter(winning_report_ids))
 
     target_status = "completed" if max_strength >= _STRENGTH_COMPLETED_NO_REPORT else "not_available"
-    affected_complaint_ids: set[UUID] = set()
+    result.resolution = target_status
 
-    for member in targets:
+    for member in members:
         if member.id == exclude_target_id:
             continue
         if member.classification_source == SOURCE_ADMIN:
+            result.members_skipped_admin_locked += 1
             continue
-        member_strength = _strength(member, member.id in report_by_target_id)
-        if member_strength == max_strength:
+        if member.status == "restricted":
+            # A person ruled this occurrence explicit. Propagating another
+            # occurrence's report onto it would silently undo that, and
+            # would re-admit an explicit target into the workflow through
+            # the back door. Treated as locked, like an Admin correction.
+            result.members_skipped_admin_locked += 1
+            continue
+        if _strength(member, member.id in report_by_target_id) == max_strength:
+            result.members_already_correct += 1
             continue
 
-        member.status = target_status
+        changed = False
+        if member.status != target_status:
+            member.status = target_status
+            result.statuses_changed += 1
+            changed = True
+
         if winning_report_id is not None and member.id not in report_by_target_id:
+            # Checked before inserting, so a second run of the backfill
+            # adds nothing -- this is what makes the whole operation
+            # idempotent at the association level.
             existing = session.scalar(
                 select(WorkItemReport).where(
                     WorkItemReport.investigation_target_id == member.id,
@@ -182,10 +275,32 @@ def sync_one_indicator_group(session: Session, indicator_id: UUID, *, exclude_ta
                         notes="Auto-synchronized: exact canonical match to an already-resolved Work Item.",
                     )
                 )
-        affected_complaint_ids.add(member.complaint_id)
+                result.report_associations_created += 1
+                changed = True
+            report_by_target_id[member.id] = winning_report_id
+
+        if changed:
+            result.work_items_updated += 1
+            result.affected_complaint_ids.add(member.complaint_id)
 
     session.flush()
-    return affected_complaint_ids
+    return result
+
+
+def sync_one_indicator_group(session: Session, indicator_id: UUID, *, exclude_target_id: UUID | None = None) -> set[UUID]:
+    """Live propagation for exactly one indicator group -- called
+    synchronously by update_target, set_target_report_reference,
+    mark_complaint_not_available, upsert_report_link and report ingestion,
+    so a linked occurrence on another complaint picks up a change
+    immediately rather than waiting for the batch backfill to run.
+
+    A thin wrapper over reconcile_indicator_group; returns just the
+    affected complaint IDs, which is all its callers have ever used.
+    """
+
+    return reconcile_indicator_group(
+        session, indicator_id, exclude_target_id=exclude_target_id,
+    ).affected_complaint_ids
 
 
 def _auto_match_report_intelligence(
@@ -253,7 +368,33 @@ def _auto_match_report_intelligence(
     return affected_complaint_ids
 
 
-def sync_exact_match_resolutions(session: Session, *, dry_run: bool = False) -> SyncSummary:
+def sync_exact_match_resolutions(
+    session: Session, *, dry_run: bool = False, batch_size: int | None = None,
+) -> SyncSummary:
+    """The historical backfill: reconcile EVERY canonical-target group in
+    the database in one pass.
+
+    Repairs records created before live synchronization existed -- an
+    occurrence left Pending on one complaint while the identical target
+    was investigated and reported on under another.
+
+    Runs the SAME reconcile_indicator_group the live path runs, once per
+    group, so historical data and new data end up under one set of rules
+    rather than two implementations that quietly disagree.
+
+    dry_run rolls the whole transaction back at the end, so a preview
+    writes nothing at all while still reporting exactly what it would have
+    done. batch_size commits every N groups when applying, so a large
+    database is not reconciled inside one enormous transaction; each batch
+    is atomic on its own. Batching is ignored during a dry run, which must
+    never commit anything.
+
+    Never contacts an external service, never creates an external job,
+    never triggers re-verification, never creates a report or a ReportLink,
+    and never deletes anything. It only associates existing reports and
+    updates statuses.
+    """
+
     from app.modules.resolution.resolution_service import complaint_status_for
 
     summary = SyncSummary()
@@ -283,95 +424,66 @@ def sync_exact_match_resolutions(session: Session, *, dry_run: bool = False) -> 
 
     complaint_numbers = {c.id: c.complaint_number for c in session.scalars(select(Complaint)).all()}
     affected_complaint_ids: set[UUID] = set(auto_match_complaint_ids)
+    pending_batch_ids: set[UUID] = set(auto_match_complaint_ids)
+    groups_since_commit = 0
 
     for indicator_id, members in groups.items():
         if len(members) < 2:
             continue
         summary.exact_match_groups += 1
 
-        indicator = session.get(Indicator, indicator_id)
-        canonical_name = indicator.normalized_value if indicator else str(indicator_id)
-        platform = members[0].platform
-
-        strengths = [(_strength(m, m.id in report_by_target_id), m) for m in members]
-        max_strength = max(s for s, _ in strengths)
-        strongest_members = [m for s, m in strengths if s == max_strength]
+        try:
+            result = reconcile_indicator_group(
+                session, indicator_id, members=members, report_by_target_id=report_by_target_id,
+            )
+        except Exception as exc:  # noqa: BLE001 - one bad group must never abort the whole backfill
+            summary.errors += 1
+            summary.error_detail.append(f"indicator {indicator_id}: {exc}")
+            continue
 
         outcome = GroupOutcome(
-            canonical_target=canonical_name, platform=platform,
-            original_complaint_number=complaint_numbers.get(strongest_members[0].complaint_id),
+            canonical_target=result.canonical_target, platform=result.platform,
+            original_complaint_number=complaint_numbers.get(members[0].complaint_id),
             member_complaint_numbers=[complaint_numbers.get(m.complaint_id, "?") for m in members],
-            resolution="no_change",
+            resolution="no_change" if result.resolution == "no_resolution" else result.resolution,
+            updated_count=result.work_items_updated,
         )
 
-        if max_strength == _STRENGTH_PENDING:
-            summary.groups_unchanged += 1
+        if result.resolution == "conflict":
+            outcome.resolution = "needs_manual_review"
+            summary.groups_needing_manual_review += 1
+            if result.conflict_detail:
+                summary.conflict_detail.append(result.conflict_detail)
             summary.group_outcomes.append(outcome)
             continue
 
-        if max_strength == _STRENGTH_COMPLETED_WITH_REPORT:
-            winning_report_ids = {report_by_target_id.get(m.id) for m in strongest_members}
-            if len(winning_report_ids) > 1:
-                outcome.resolution = "needs_manual_review"
-                summary.groups_needing_manual_review += 1
-                summary.group_outcomes.append(outcome)
-                continue
-            winning_report_id = next(iter(winning_report_ids))
-        else:
-            winning_report_id = None
+        summary.work_items_already_correct += result.members_already_correct
+        summary.work_items_skipped_admin_locked += result.members_skipped_admin_locked
+        summary.report_associations_created += result.report_associations_created
+        summary.statuses_updated += result.statuses_changed
+        summary.work_items_updated += result.work_items_updated
+        if result.resolution == "completed":
+            summary.work_items_marked_completed += result.statuses_changed
+        elif result.resolution == "not_available":
+            summary.work_items_marked_not_available += result.statuses_changed
 
-        target_status = "completed" if max_strength >= _STRENGTH_COMPLETED_NO_REPORT else "not_available"
-        updated = 0
-
-        for member in members:
-            if member.classification_source == SOURCE_ADMIN:
-                continue
-            member_strength = _strength(member, member.id in report_by_target_id)
-            if member_strength == max_strength:
-                continue
-
-            member.status = target_status
-            if winning_report_id is not None and member.id not in report_by_target_id:
-                existing = session.scalar(
-                    select(WorkItemReport).where(
-                        WorkItemReport.investigation_target_id == member.id,
-                        WorkItemReport.report_document_id == winning_report_id,
-                    )
-                )
-                if existing is None:
-                    session.add(
-                        WorkItemReport(
-                            investigation_target_id=member.id, report_document_id=winning_report_id,
-                            attachment_type="existing",
-                            notes="Auto-synchronized: exact canonical match to an already-resolved Work Item.",
-                        )
-                    )
-                report_by_target_id[member.id] = winning_report_id
-            updated += 1
-            affected_complaint_ids.add(member.complaint_id)
-            if target_status == "completed":
-                summary.work_items_marked_completed += 1
-            else:
-                summary.work_items_marked_not_available += 1
-
-        outcome.resolution = target_status
-        outcome.updated_count = updated
+        affected_complaint_ids |= result.affected_complaint_ids
+        pending_batch_ids |= result.affected_complaint_ids
         summary.group_outcomes.append(outcome)
-        summary.work_items_updated += updated
-        if updated > 0:
+        if result.work_items_updated > 0:
             summary.groups_synchronized += 1
         else:
             summary.groups_unchanged += 1
 
+        groups_since_commit += 1
+        if batch_size and not dry_run and groups_since_commit >= batch_size:
+            _recalculate_complaints(session, pending_batch_ids, complaint_status_for)
+            session.commit()
+            pending_batch_ids = set()
+            groups_since_commit = 0
+
     session.flush()
-    complaints_by_id = {c.id: c for c in session.scalars(select(Complaint)).all()}
-    for complaint_id in affected_complaint_ids:
-        complaint = complaints_by_id.get(complaint_id)
-        if complaint is None:
-            continue
-        new_status = complaint_status_for(session, complaint_id)
-        if new_status is not None and new_status != complaint.status:
-            complaint.status = new_status
+    _recalculate_complaints(session, pending_batch_ids, complaint_status_for)
     summary.complaints_recalculated = len(affected_complaint_ids)
 
     if dry_run:
@@ -380,3 +492,24 @@ def sync_exact_match_resolutions(session: Session, *, dry_run: bool = False) -> 
         session.commit()
 
     return summary
+
+
+def _recalculate_complaints(session: Session, complaint_ids: set[UUID], complaint_status_for) -> None:
+    """Re-derive each affected complaint's status through the single
+    canonical function -- a sibling occurrence turning Completed can
+    complete ITS complaint, which is not the one that triggered the run."""
+
+    if not complaint_ids:
+        return
+
+    complaints_by_id = {
+        c.id: c for c in session.scalars(select(Complaint).where(Complaint.id.in_(complaint_ids))).all()
+    }
+    for complaint_id in complaint_ids:
+        complaint = complaints_by_id.get(complaint_id)
+        if complaint is None:
+            continue
+        new_status = complaint_status_for(session, complaint_id)
+        if new_status is not None and new_status != complaint.status:
+            complaint.status = new_status
+    session.flush()

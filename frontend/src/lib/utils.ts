@@ -14,24 +14,42 @@ export function formatDurationMinSec(seconds?: number | null): string {
     return `${secs} sec`;
   }
   const minLabel = mins === 1 ? "min" : "mins";
-  return `${mins} ${minLabel} ${secs.toString().padStart(2, "0")} sec`;
+  if (secs === 0) {
+    return `${mins} ${minLabel}`;
+  }
+  return `${mins} ${minLabel} ${secs} sec`;
 }
 
 export function formatTimePoint(sec?: number | null): string {
-  if (sec === null || sec === undefined || isNaN(sec)) return "0 min 00 sec";
+  if (sec === null || sec === undefined || isNaN(sec)) return "0 sec";
   const total = Math.floor(sec);
   const m = Math.floor(total / 60);
   const s = total % 60;
+  if (m === 0) {
+    return `${s} sec`;
+  }
   const minLabel = m === 1 ? "min" : "mins";
-  return `${m} ${minLabel} ${s.toString().padStart(2, "0")} sec`;
+  if (s === 0) {
+    return `${m} ${minLabel}`;
+  }
+  return `${m} ${minLabel} ${s} sec`;
 }
 
 export function formatTimeWindowMinSec(start?: number | null, end?: number | null): string {
   return `${formatTimePoint(start)} – ${formatTimePoint(end)}`;
 }
 
-export function formatTime(seconds?: number | null): string {
-  if (seconds === null || seconds === undefined || isNaN(seconds)) return "0 min 00 sec";
+export function formatTime(seconds?: number | string | null): string {
+  if (seconds === null || seconds === undefined) return "0 sec";
+  if (typeof seconds === "string") {
+    const match = seconds.match(/([\d.]+)[–\-]([\d.]+)/);
+    if (match) {
+      return formatTimeWindowMinSec(parseFloat(match[1]), parseFloat(match[2]));
+    }
+    const num = parseFloat(seconds);
+    if (!isNaN(num)) return formatTimePoint(num);
+    return seconds;
+  }
   return formatTimePoint(seconds);
 }
 

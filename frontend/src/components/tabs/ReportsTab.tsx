@@ -334,7 +334,7 @@ export function ReportsTab({ summaryData, taskId }: { summaryData: any; taskId?:
                         <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         <div className="text-center p-1.5 bg-red-50 dark:bg-red-950/40 rounded border border-red-200 dark:border-red-800 shadow-2xs flex-1">
                           <div className="text-[9px] font-bold text-red-800 dark:text-red-300 font-mono">TX ATTEMPT</div>
-                          <div className="font-mono text-[11px] font-bold text-red-700 dark:text-red-400">{tx.transaction_time}</div>
+                          <div className="font-mono text-[11px] font-bold text-red-700 dark:text-red-400">{formatTime(tx.transaction_time)}</div>
                         </div>
                       </div>
                     ))}
@@ -483,7 +483,7 @@ export function ReportsTab({ summaryData, taskId }: { summaryData: any; taskId?:
                   {betTx.length > 0 ? (
                     betTx.map((tx: any, idx: number) => (
                       <tr key={idx} className={tx.transaction_used_for_betting ? 'bg-red-50 dark:bg-red-950/40' : ''}>
-                        <td className="p-3 text-slate-700 dark:text-slate-300 font-bold">{tx.transaction_time}</td>
+                        <td className="p-3 text-slate-700 dark:text-slate-300 font-bold">{formatTime(tx.transaction_time)}</td>
                         <td className="p-3 text-slate-500">{tx.transaction_used_for_betting ? 'Executed' : 'Attempted'}</td>
                         <td className="p-3">
                           {tx.transaction_used_for_betting 

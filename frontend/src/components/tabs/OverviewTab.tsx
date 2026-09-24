@@ -3,6 +3,7 @@ import { Progress } from "@/components/ui/progress";
 import ReactECharts from "echarts-for-react";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { Film, QrCode, Building, Bitcoin, Target, XOctagon, CheckCircle2, ShieldAlert, Timer, Activity } from "lucide-react";
+import { formatDurationMinSec, formatTimeWindowMinSec } from "@/lib/utils";
 
 export function OverviewTab({ metrics, summaryData }: { metrics: any, summaryData: any }) {
   if (!metrics) return null;
@@ -31,7 +32,7 @@ export function OverviewTab({ metrics, summaryData }: { metrics: any, summaryDat
             lane.laneIdx, 
             seg.start_time, 
             seg.end_time, 
-            `${lane.name}\nStart: ${seg.start_time.toFixed(2)}s | End: ${seg.end_time.toFixed(2)}s`
+            `${lane.name}\n${formatTimeWindowMinSec(seg.start_time, seg.end_time)}`
           ],
           itemStyle: { color: lane.color }
         });
@@ -76,7 +77,7 @@ export function OverviewTab({ metrics, summaryData }: { metrics: any, summaryDat
   return (
     <div className="space-y-8 font-['Inter']">
       <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
-        <MetricCard title="Segments" value={metrics.segmentCount} sub={`${metrics.totalDuration.toFixed(1)}s video`} Icon={Film} />
+        <MetricCard title="Segments" value={metrics.segmentCount} sub={`${formatDurationMinSec(metrics.totalDuration)} video`} Icon={Film} />
         <MetricCard title="QR Detected" value={metrics.totalQrCodes} sub={`${metrics.qrSegments.length} events`} Icon={QrCode} />
         <MetricCard title="Banking Segs" value={metrics.bankingSegs.length} sub={`${(metrics.bankingSegs.length/metrics.segmentCount*100).toFixed(0)}% coverage`} Icon={Building} />
         <MetricCard title="Crypto Segs" value={metrics.cryptoSegs.length} sub={`${(metrics.cryptoSegs.length/metrics.segmentCount*100).toFixed(0)}% coverage`} Icon={Bitcoin} />
@@ -97,7 +98,7 @@ export function OverviewTab({ metrics, summaryData }: { metrics: any, summaryDat
             <ExecCard label="High Tx Likelihood" value={`${metrics.txLikelySegs.length} segments`} />
             <ExecCard label="Failed Transactions" value={`${metrics.failedTxTimes.length} attempts`} />
             <ExecCard label="Tx Executed" value={`${metrics.txExecSegs.length} confirmed`} />
-            <ExecCard label="Video Duration" value={`${metrics.totalDuration.toFixed(1)}s`} />
+            <ExecCard label="Video Duration" value={formatDurationMinSec(metrics.totalDuration)} />
           </div>
         </div>
         
@@ -174,13 +175,13 @@ export function OverviewTab({ metrics, summaryData }: { metrics: any, summaryDat
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <AlertBox 
             title="⬛ QR / Payment Codes Detected" 
-            items={metrics.qrSegments.map((v:any) => `${v.start_time.toFixed(2)}s–${v.end_time.toFixed(2)}s`)} 
+            items={metrics.qrSegments.map((v:any) => formatTimeWindowMinSec(v.start_time, v.end_time))} 
             empty="No QR codes detected" 
             type="qr"
           />
           <AlertBox 
             title="⚡ High-Confidence Transaction Segments" 
-            items={metrics.txLikelySegs.slice(0, 6).map((v:any) => `${v.start_time.toFixed(2)}s–${v.end_time.toFixed(2)}s`)} 
+            items={metrics.txLikelySegs.slice(0, 6).map((v:any) => formatTimeWindowMinSec(v.start_time, v.end_time))} 
             empty="No high-confidence transactions" 
             type="qr"
           />

@@ -7,7 +7,7 @@ from crawler_engine.solvers import (
     close_popups,
     dismiss_role_dialogs
 )
-from crawler_engine.auth import check_and_handle_in_crawl_login
+from crawler_engine.auth import check_and_handle_in_crawl_login, human_type
 
 async def phase_2_context_exploration(page: Page, state_callback=None, creds: dict = None, otp_callback=None):
     """Non-Critical Phase: Contextual exploration to trigger game lobbies."""
@@ -368,6 +368,17 @@ async def wait_with_stuck_detection(
         except Exception:
             continue
 
+        # Check if a new tab / popup opened
+        try:
+            if hasattr(page, 'context') and page.context and len(page.context.pages) > 1:
+                latest_p = page.context.pages[-1]
+                if latest_p != page and not latest_p.is_closed():
+                    logging.info(f"[STUCK-DETECT] ✔ New tab/popup detected ('{latest_p.url}'). Bringing to front...")
+                    await latest_p.bring_to_front()
+                    return "changed"
+        except Exception:
+            pass
+
         if curr_url != url_before:
             logging.info(f"[STUCK-DETECT] ✔ URL changed after {elapsed}ms → action succeeded.")
             return "changed"
@@ -426,8 +437,12 @@ async def wait_with_stuck_detection(
 
 
 async def phase_4_financial_execution(page: Page, state_callback=None, creds: dict = None, otp_callback=None, forensic_store: dict = None):
-    """Critical Phase: Navigate to Deposit/Wallet and trigger QR Code."""
-    logging.info("Phase 4: Financial Execution (Hunting QR Codes)...")
+    """
+    Critical Phase: 4-Hub Universal Multilingual Cashier Navigator.
+    Handles direct buttons, bottom navbars (Account/Wallet), side drawers, and SPA routes
+    with support for English, Hindi, Chinese, Vietnamese, Russian, and Portuguese.
+    """
+    logging.info("Phase 4: Financial Execution (4-Hub Cashier & QR Hunt)...")
     if state_callback:
         state_callback("current_phase", "financial")
 
@@ -438,80 +453,304 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
     try:
         await dismiss_role_dialogs(page)
 
+        # Negative keywords to avoid clicking transaction histories, logs, or turnover statements
+        negative_kws = [
+            "turnover", "history", "statement", "record", "log", "detail",
+            "रिकॉर्ड", "इतिहास", "विवरण", "记录", "明细", "lịch sử", "история", "histórico", "historial"
+        ]
+
+        def is_safe_action_text(txt: str) -> bool:
+            if not txt:
+                return True
+            low = txt.lower()
+            return not any(neg in low for neg in negative_kws)
+
+        cashier_reached = False
+
+        # =========================================================================
+        # HUB 1: Direct On-Screen Deposit / Recharge Button Sweep (Multilingual)
+        # =========================================================================
+        logging.info("[CASHIER-HUB-1] Scanning on-screen direct deposit triggers...")
         primary_deposit_selectors = [
+            # English
             "button:has-text('DEPOSIT')", "button:has-text('Deposit')",
             "a:has-text('DEPOSIT')", "a:has-text('Deposit')",
             "[role='button']:has-text('DEPOSIT')", "[role='button']:has-text('Deposit')",
             "a[href*='deposit' i]", "button[onclick*='deposit' i]",
             ".deposit-btn", ".btn-deposit", "button.deposit", "a.deposit",
-            ".van-button:has-text('Deposit')", ".van-button:has-text('充值')",
-            "button:has-text('Recharge')", "a:has-text('Recharge')",
+            ".van-button:has-text('Deposit')", "button:has-text('Recharge')", "a:has-text('Recharge')",
             "[role='button']:has-text('Recharge')", "button:has-text('Add Money')",
-            "a:has-text('Add Money')", "button:has-text('Cashier')",
-            "a:has-text('Cashier')", "button:has-text('Wallet')", "a:has-text('Wallet')"
+            "a:has-text('Add Money')", "button:has-text('Cashier')", "a:has-text('Cashier')",
+            "button:has-text('Top Up')", "a:has-text('Top Up')", "button:has-text('Add Funds')",
+            
+            # Hindi
+            "button:has-text('जमा')", "a:has-text('जमा')", "[role='button']:has-text('जमा')",
+            "button:has-text('पैसे जोड़ें')", "a:has-text('पैसे जोड़ें')",
+            "button:has-text('रिचार्ज')", "a:has-text('रिचार्ज')",
+            "button:has-text('कैशियर')", "a:has-text('कैशियर')",
+            
+            # Chinese (White-label templates)
+            ".van-button:has-text('充值')", "button:has-text('充值')", "a:has-text('充值')",
+            "[role='button']:has-text('充值')", "button:has-text('存款')", "a:has-text('存款')",
+            "button:has-text('入金')", "a:has-text('入金')",
+            
+            # Vietnamese / Russian / Portuguese / Spanish
+            "button:has-text('Nạp tiền')", "a:has-text('Nạp tiền')",
+            "button:has-text('Пополнить')", "a:has-text('Пополнить')",
+            "button:has-text('Depositar')", "a:has-text('Depositar')",
+            "button:has-text('Recarga')", "a:has-text('Recarga')"
         ]
 
-        clicked = False
         for d_sel in primary_deposit_selectors:
-            locs = page.locator(d_sel)
-            count = await locs.count()
-            for i in range(count):
-                loc = locs.nth(i)
-                if await loc.is_visible():
-                    text_peek = ((await loc.inner_text()) or "").strip()
-                    if any(bad in text_peek.lower() for bad in ["turnover", "history", "statement", "record"]):
-                        continue
-                    logging.info(f"Found targeted Deposit element ({d_sel}: '{text_peek}')! Clicking...")
-                    await loc.scroll_into_view_if_needed()
-                    await page.wait_for_timeout(400)
-                    await loc.click(force=True)
-                    clicked = True
+            try:
+                locs = page.locator(d_sel)
+                count = await locs.count()
+                for i in range(count):
+                    loc = locs.nth(i)
+                    if await loc.is_visible():
+                        text_peek = ((await loc.inner_text()) or "").strip()
+                        if not is_safe_action_text(text_peek):
+                            continue
+                        logging.info(f"[CASHIER-HUB-1] ✔ Found direct Deposit element ({d_sel}: '{text_peek}')! Clicking...")
+                        await loc.scroll_into_view_if_needed()
+                        await page.wait_for_timeout(400)
+                        await loc.click(force=True)
+                        await page.wait_for_timeout(2000)
+                        cashier_reached = True
+                        break
+                if cashier_reached:
                     break
-            if clicked:
-                break
+            except Exception as h1_err:
+                logging.debug(f"[CASHIER-HUB-1] Selector check error: {h1_err}")
 
-        if not clicked:
-            leaf_locators = page.locator("button, a, [role='button'], span, p").filter(
-                has_text=re.compile(r"^\s*(deposit|recharge|cashier|add money|充值)\s*$", re.IGNORECASE)
-            )
-            count = await leaf_locators.count()
-            for i in range(count):
-                loc = leaf_locators.nth(i)
-                if await loc.is_visible():
-                    logging.info("Found exact leaf Deposit element! Clicking...")
-                    await loc.scroll_into_view_if_needed()
-                    await loc.click(force=True)
-                    clicked = True
-                    break
+        # Regex leaf locator fallback for direct deposit
+        if not cashier_reached:
+            try:
+                deposit_regex = re.compile(
+                    r"^\s*(deposit|recharge|cashier|add money|top up|add funds|"
+                    r"जमा|पैसे जोड़ें|रिचार्ज|कैशियर|"
+                    r"充值|存款|入金|"
+                    r"nạp tiền|пополнить|depositar|recarga)\s*$",
+                    re.IGNORECASE
+                )
+                leaf_locators = page.locator("button, a, [role='button'], span, p, div.van-button").filter(
+                    has_text=deposit_regex
+                )
+                count = await leaf_locators.count()
+                for i in range(count):
+                    loc = leaf_locators.nth(i)
+                    if await loc.is_visible():
+                        t = ((await loc.inner_text()) or "").strip()
+                        if not is_safe_action_text(t):
+                            continue
+                        logging.info(f"[CASHIER-HUB-1] ✔ Found exact leaf Deposit element ('{t}')! Clicking...")
+                        await loc.scroll_into_view_if_needed()
+                        await loc.click(force=True)
+                        await page.wait_for_timeout(2000)
+                        cashier_reached = True
+                        break
+            except Exception as leaf_err:
+                logging.debug(f"[CASHIER-HUB-1] Leaf sweep error: {leaf_err}")
 
-        if not clicked:
+        # =========================================================================
+        # HUB 2: Bottom Navbar Sweep (Account / Wallet / Mine -> Inner Deposit)
+        # Specifically handles RajaLucky / 91Club / Daman / Indian Color-Prediction Apps
+        # =========================================================================
+        if not cashier_reached:
+            logging.info("[CASHIER-HUB-2] Direct button not found. Checking Bottom Navbar (Wallet / Account / Mine)...")
+            try:
+                # 1. First priority in Bottom Nav: Wallet Tab
+                wallet_nav_selectors = [
+                    "a:has-text('Wallet')", "button:has-text('Wallet')", "[role='button']:has-text('Wallet')",
+                    ".van-tabbar-item:has-text('Wallet')", "[class*='tabbar']:has-text('Wallet')",
+                    "a:has-text('वॉलेट')", "button:has-text('वॉलेट')", "a:has-text('बटुआ')",
+                    "a:has-text('钱包')", "button:has-text('钱包')", ".van-tabbar-item:has-text('钱包')",
+                    "a:has-text('Ví')", "button:has-text('Ví tiền')", "a:has-text('Кошелек')", "a:has-text('Carteira')"
+                ]
+
+                clicked_bottom_nav = False
+                for w_sel in wallet_nav_selectors:
+                    w_locs = page.locator(w_sel)
+                    if await w_locs.count() > 0:
+                        for idx in range(await w_locs.count()):
+                            w_target = w_locs.nth(idx)
+                            if await w_target.is_visible():
+                                logging.info(f"[CASHIER-HUB-2] Clicking Wallet tab in bottom navbar ({w_sel})...")
+                                await w_target.click(force=True)
+                                await page.wait_for_timeout(2000)
+                                clicked_bottom_nav = True
+                                break
+                    if clicked_bottom_nav:
+                        break
+
+                # 2. Second priority in Bottom Nav: Account / Mine / Profile Tab
+                if not clicked_bottom_nav:
+                    account_nav_selectors = [
+                        "a:has-text('Account')", "button:has-text('Account')", "[role='button']:has-text('Account')",
+                        ".van-tabbar-item:has-text('Account')", "[class*='tabbar']:has-text('Account')",
+                        "a:has-text('Mine')", "button:has-text('Mine')", "[role='button']:has-text('Mine')",
+                        ".van-tabbar-item:has-text('Mine')", "[class*='tabbar']:has-text('Mine')",
+                        "a:has-text('Profile')", "button:has-text('Profile')", "[role='button']:has-text('Profile')",
+                        "a:has-text('My')", "button:has-text('My')", ".van-tabbar-item:has-text('My')",
+                        "a:has-text('Center')", "a:has-text('User')",
+                        
+                        # Hindi
+                        "a:has-text('खाता')", "button:has-text('खाता')", "a:has-text('मेरा')", "a:has-text('प्रोफाइल')",
+                        
+                        # Chinese
+                        "a:has-text('我的')", "button:has-text('我的')", ".van-tabbar-item:has-text('我的')",
+                        "a:has-text('个人中心')", "button:has-text('个人中心')",
+                        
+                        # Vietnamese / Russian / Portuguese / Spanish
+                        "a:has-text('Tài khoản')", "a:has-text('Của tôi')",
+                        "a:has-text('Кабинет')", "a:has-text('Профиль')",
+                        "a:has-text('Conta')", "a:has-text('Perfil')", "a:has-text('Mi cuenta')"
+                    ]
+
+                    for a_sel in account_nav_selectors:
+                        a_locs = page.locator(a_sel)
+                        if await a_locs.count() > 0:
+                            for idx in range(await a_locs.count()):
+                                a_target = a_locs.nth(idx)
+                                if await a_target.is_visible():
+                                    logging.info(f"[CASHIER-HUB-2] Clicking Account/Mine tab in bottom navbar ({a_sel})...")
+                                    await a_target.click(force=True)
+                                    await page.wait_for_timeout(2000)
+                                    clicked_bottom_nav = True
+                                    break
+                        if clicked_bottom_nav:
+                            break
+
+                # 3. If we clicked Wallet or Account, sweep the newly rendered view for the Deposit action button!
+                if clicked_bottom_nav:
+                    await close_popups(page)
+                    inner_deposit_selectors = [
+                        "button:has-text('Deposit')", "a:has-text('Deposit')", "[role='button']:has-text('Deposit')",
+                        "button:has-text('Recharge')", "a:has-text('Recharge')", "[role='button']:has-text('Recharge')",
+                        "button:has-text('Add Money')", "a:has-text('Add Money')",
+                        "button:has-text('जमा')", "a:has-text('जमा')", "button:has-text('रिचार्ज')", "a:has-text('रिचार्ज')",
+                        "button:has-text('充值')", "a:has-text('充值')", ".van-button:has-text('充值')",
+                        "button:has-text('Nạp tiền')", "a:has-text('Nạp tiền')",
+                        "button:has-text('Пополнить')", "a:has-text('Пополнить')",
+                        "button:has-text('Depositar')", "a:has-text('Depositar')",
+                        "[class*='deposit']", "[class*='recharge']", ".van-button--primary"
+                    ]
+
+                    for in_sel in inner_deposit_selectors:
+                        in_locs = page.locator(in_sel)
+                        for in_i in range(await in_locs.count()):
+                            in_target = in_locs.nth(in_i)
+                            if await in_target.is_visible():
+                                in_txt = ((await in_target.inner_text()) or "").strip()
+                                if not is_safe_action_text(in_txt):
+                                    continue
+                                logging.info(f"[CASHIER-HUB-2] ✔ Clicked Deposit inside Account/Wallet view ({in_sel}: '{in_txt}')!")
+                                await in_target.scroll_into_view_if_needed()
+                                await in_target.click(force=True)
+                                await page.wait_for_timeout(2000)
+                                cashier_reached = True
+                                break
+                        if cashier_reached:
+                            break
+
+            except Exception as h2_err:
+                logging.debug(f"[CASHIER-HUB-2] Bottom navbar sweep error: {h2_err}")
+
+        # =========================================================================
+        # HUB 3: Side Drawer / Top Hamburger Menu Sweep (Sportsbook & Exchange Apps)
+        # =========================================================================
+        if not cashier_reached:
+            logging.info("[CASHIER-HUB-3] Checking Side Drawer / Hamburger Menu...")
+            try:
+                hamburger_selectors = [
+                    "button.navbar-toggler", "button[aria-label*='menu' i]", "button[aria-label*='navigation' i]",
+                    ".hamburger", ".menu-icon", ".nav-toggle", "[class*='drawer-toggle']",
+                    "i.fa-bars", "svg[data-icon='bars']", "[class*='header'] button:has(svg)",
+                    "header button:has-text('☰')", "span:has-text('☰')"
+                ]
+                for ham_sel in hamburger_selectors:
+                    ham_loc = page.locator(ham_sel).first
+                    if await ham_loc.count() > 0 and await ham_loc.is_visible():
+                        logging.info(f"[CASHIER-HUB-3] Opening side menu via '{ham_sel}'...")
+                        await ham_loc.click(force=True)
+                        await page.wait_for_timeout(1200)
+
+                        drawer_deposit = page.locator(
+                            "button:has-text('Deposit'), a:has-text('Deposit'), [role='button']:has-text('Deposit'), "
+                            "button:has-text('Cashier'), a:has-text('Cashier'), button:has-text('Banking'), a:has-text('Banking'), "
+                            "button:has-text('Recharge'), a:has-text('Recharge'), button:has-text('जमा'), a:has-text('जमा'), "
+                            "button:has-text('充值'), a:has-text('充值')"
+                        ).first
+                        if await drawer_deposit.count() > 0 and await drawer_deposit.is_visible():
+                            logging.info("[CASHIER-HUB-3] ✔ Found Deposit in side drawer! Clicking...")
+                            await drawer_deposit.click(force=True)
+                            await page.wait_for_timeout(2000)
+                            cashier_reached = True
+                            break
+                    if cashier_reached:
+                        break
+            except Exception as h3_err:
+                logging.debug(f"[CASHIER-HUB-3] Side drawer sweep error: {h3_err}")
+
+        # =========================================================================
+        # HUB 4: Direct SPA Hash Route Fallback
+        # =========================================================================
+        if not cashier_reached:
+            logging.info("[CASHIER-HUB-4] Attempting direct SPA cashier routes...")
             cur_url = page.url
-            for r_suffix in ["/member/finance/deposit", "#/deposit", "#/recharge", "#/wallet/recharge", "/deposit"]:
+            direct_routes = [
+                "#/wallet/recharge", "#/recharge", "#/deposit", "#/wallet/deposit",
+                "#/mine/recharge", "#/main/deposit", "/member/finance/deposit",
+                "/deposit", "/recharge", "/wallet/recharge"
+            ]
+            for r_suffix in direct_routes:
                 try:
                     target_route = cur_url.split("#")[0].rstrip("/") + "/" + r_suffix.lstrip("/")
-                    logging.info(f"Attempting direct SPA cashier route: {target_route}")
+                    logging.info(f"[CASHIER-HUB-4] Probing route: {target_route}")
                     await page.goto(target_route, wait_until="domcontentloaded", timeout=6000)
                     await page.wait_for_timeout(2500)
                     page_html = (await page.content()).lower()
-                    if any(kw in page_html for kw in ["amount", "recharge", "deposit", "upi", "qr"]):
-                        clicked = True
+                    if any(kw in page_html for kw in ["amount", "recharge", "deposit", "upi", "qr", "channel", "पेमेंट", "充值"]):
+                        logging.info(f"[CASHIER-HUB-4] ✔ Successfully landed on cashier page at {target_route}")
+                        cashier_reached = True
                         break
                 except Exception:
                     pass
 
-        if not clicked:
-            logging.warning("Could not locate explicit deposit button, checking page for existing cashier inputs...")
-
         await page.wait_for_timeout(2000)
         await close_popups(page)
 
+        # =========================================================================
+        # 0. WAIT FOR CASHIER DATA TO POPULATE & CLEAR LOADING TOASTS
+        # =========================================================================
+        logging.info("Waiting for cashier API responses and loading indicators to clear...")
+        for wait_i in range(12):
+            is_loading = await page.evaluate("""() => {
+                const toast = document.querySelector('.van-toast, [class*="loading"], .van-loading, .loading-mask');
+                if (!toast) return false;
+                return toast.offsetWidth > 0 && toast.offsetHeight > 0;
+            }""")
+            has_channels = await page.evaluate("""() => {
+                return !!document.querySelector('.van-cell, [class*="channel"], [class*="pay"], [class*="method"], input[name="channel"]');
+            }""")
+            if not is_loading and has_channels and wait_i >= 2:
+                logging.info(f"✔ Cashier UI ready after {(wait_i+1)*600}ms.")
+                break
+            await page.wait_for_timeout(600)
+
+        # =========================================================================
+        # DEPOSIT CHANNEL DETECTION & SCRAPING
+        # =========================================================================
         deposit_channel_patterns = re.compile(
             r"\b(upi|phonepe|paytm|gpay|google pay|bank transfer|net banking|neft|imps|rtgs|"
             r"crypto|bitcoin|usdt|eth|bnb|tron|wallet|qr|qr code|"
             r"whatsapp|whatsapp deposit|agent|cash|p2p|local transfer|"
             r"regular upi|fast upi|upi transfer|instant upi|manual upi|"
             r"card|credit card|debit card|visa|mastercard|"
-            r"paytm wallet|airtel money|jio money|amazon pay)\b",
+            r"paytm wallet|airtel money|jio money|amazon pay|"
+            r"arpay|innate upi|"
+            r"यूपीआई|फोनपे|पेटीएम|बैंक|"
+            r"快捷支付|网银|扫码|虚拟币)\b",
             re.IGNORECASE
         )
 
@@ -520,7 +759,8 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                 const results = new Set();
                 const tabEls = document.querySelectorAll(
                     'a, button, [role="button"], [role="tab"], li, span.tab, .tab-item, ' +
-                    '[class*="tab"], [class*="channel"], [class*="method"], [class*="payment"]'
+                    '[class*="tab"], [class*="channel"], [class*="method"], [class*="payment"], ' +
+                    '.van-radio, .van-cell, [class*="pay-type"]'
                 );
                 for (const el of tabEls) {
                     const text = (el.innerText || el.textContent || '').trim();
@@ -542,7 +782,7 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                     if clean not in matched_channels:
                         matched_channels.append(clean)
 
-            if matched_channels:
+            if matched_channels and forensic_store is not None:
                 existing = forensic_store.get("deposit_channels", [])
                 for ch in matched_channels:
                     if ch not in existing:
@@ -553,52 +793,190 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
         except Exception as e:
             logging.debug(f"Deposit channel scrape error: {e}")
 
-        payment_tabs = page.locator("a, button, [role='button'], [role='tab'], span, li, div").filter(
-            has_text=re.compile(
-                r"\b(upi|phonepe|paytm|gpay|google pay|bank|bank transfer|net banking|crypto|whatsapp|qr code|card)\b",
-                re.IGNORECASE
+        # =========================================================================
+        # 1. PAYMENT METHOD TABS (e.g. UPI-QR, Innate UPI-QR, PAYTM-QR, USDT)
+        # =========================================================================
+        try:
+            top_payment_tabs = page.locator(
+                "[class*='pay-method'] [class*='item'], [class*='payment-item'], "
+                ".van-grid-item, [class*='recharge-type'] [class*='item'], "
+                "[role='tab']"
+            ).filter(
+                has_text=re.compile(r"\b(upi|phonepe|paytm|innate|arpay|qr|usdt)\b", re.IGNORECASE)
             )
-        )
-
-        count = await payment_tabs.count()
-        if count > 0:
-            logging.info(f"Found {count} payment option candidates. Exploring tabs...")
-            for i in range(min(count, 6)):
-                tab = payment_tabs.nth(i)
-                if await tab.is_visible():
-                    tab_text = (await tab.inner_text()).strip()
-                    if len(tab_text) < 35:
-                        logging.info(f"Clicking payment tab: '{tab_text}'")
+            tab_cnt = await top_payment_tabs.count()
+            if tab_cnt > 0:
+                logging.info(f"Found {tab_cnt} top payment method tabs. Clicking primary tab...")
+                for ti in range(min(tab_cnt, 3)):
+                    t_el = top_payment_tabs.nth(ti)
+                    if await t_el.is_visible():
+                        t_txt = ((await t_el.inner_text()) or "").strip().replace("\n", " ")[:40]
+                        logging.info(f"Selecting top payment method tab: '{t_txt}'")
                         try:
-                            await tab.click(force=True)
-                            await page.wait_for_timeout(1800)
-                            post_click_channels = await page.evaluate("""() => {
-                                const results = new Set();
-                                document.querySelectorAll('[class*="channel"], [class*="method"], [class*="tab"], [role="tab"]').forEach(el => {
-                                    const text = (el.innerText || '').trim();
-                                    if (text && text.length < 40) results.add(text);
-                                });
-                                return Array.from(results);
-                            }""")
-                            for ch in post_click_channels:
-                                if deposit_channel_patterns.search(ch):
-                                    existing = forensic_store.setdefault("deposit_channels", [])
-                                    if ch not in existing:
-                                        existing.append(ch)
+                            await t_el.click(force=True)
+                            await page.wait_for_timeout(1000)
+                            break
+                        except Exception:
+                            pass
+        except Exception as tab_e:
+            logging.debug(f"Top payment tab click note: {tab_e}")
+
+        # =========================================================================
+        # 2. PAYMENT CHANNEL SELECTION & EXPANDABLE CHANNEL PICKER RESOLUTION
+        # =========================================================================
+        channel_selected = False
+        try:
+            # Check if channel is already selected or collapsed
+            for ch_attempt in range(3):
+                # A. Check for Collapsed Channel Picker Cards (e.g. RajaLucky 'Select channel' cell)
+                collapsed_channel_triggers = [
+                    ".van-cell:has-text('Select channel')", "div:has-text('Select channel')",
+                    "[class*='cell']:has-text('Select channel')", "[class*='channel']:has-text('Select channel')",
+                    "div:has-text('Choose channel')", "div:has-text('Payment Method')",
+                    "div:has-text('चैनल चुनें')", "div:has-text('भुगतान विधि')",
+                    ".van-cell:has-text('选择通道')", "div:has-text('选择通道')", "div:has-text('支付方式')",
+                    "[class*='select-channel']", "[class*='channel-select']", "[class*='pay-method-select']"
+                ]
+
+                # First check if a channel card is already open on screen
+                active_channel_card = page.locator(
+                    "[class*='payList'] [class*='item'], [class*='pay-list'] [class*='item'], "
+                    "[class*='channel'] [class*='item'], [class*='channels'] [class*='item'], "
+                    "[class*='channel-item'], .van-grid-item, .van-radio, [role='radio'], "
+                    "button, [role='button']"
+                ).filter(
+                    has_text=re.compile(r"^\s*(phonepe_qr|paytm_qr|upi_qr|channel\s*[0-9a-z]+|innate|arpay)\s*$", re.IGNORECASE)
+                ).first
+                if await active_channel_card.count() > 0 and await active_channel_card.is_visible():
+                    c_txt = ((await active_channel_card.inner_text()) or "").strip()[:50]
+                    if len(c_txt) <= 40:
+                        logging.info(f"✔ Visible active channel card already present: '{c_txt}'. Clicking to ensure selection...")
+                        try:
+                            await active_channel_card.click(force=True)
+                            channel_selected = True
+                            await page.wait_for_timeout(800)
+                            break
                         except Exception:
                             pass
 
-        amount_buttons = page.locator("button, a, [role='button'], span, div").filter(
-            has_text=re.compile(r"^\s*(₹?\s*5[,.]?000|₹?\s*1[,.]?000|₹?\s*500)\s*$", re.IGNORECASE)
-        )
-        if await amount_buttons.count() > 0 and await amount_buttons.first.is_visible():
-            logging.info("Found quick deposit amount button! Clicking...")
-            try:
-                await amount_buttons.first.click(force=True)
-                await page.wait_for_timeout(1000)
-            except Exception:
-                pass
+                # If not selected, click trigger to open drawer
+                for trigger_sel in collapsed_channel_triggers:
+                    trig_loc = page.locator(trigger_sel).first
+                    if await trig_loc.count() > 0 and await trig_loc.is_visible():
+                        trig_text = ((await trig_loc.inner_text()) or "").strip()[:50]
+                        logging.info(f"✔ Clicking channel row ('{trig_text}') to expand options (attempt {ch_attempt+1})...")
+                        try:
+                            await trig_loc.scroll_into_view_if_needed()
+                            await trig_loc.click(force=True)
+                            await page.wait_for_timeout(1200)
 
+                            # Look for channel items in popup drawer
+                            popup_channel_options = page.locator(
+                                ".van-action-sheet__item, .van-popup [class*='cell'], .van-popup [class*='item'], "
+                                ".van-dialog [class*='item'], .van-action-sheet [class*='item'], "
+                                "[role='dialog'] [class*='channel'], [role='dialog'] li, "
+                                ".van-popup div:has-text('UPI'), .van-popup div:has-text('Paytm'), "
+                                ".van-popup div:has-text('PhonePe'), .van-popup div:has-text('QR')"
+                            )
+                            p_count = await popup_channel_options.count()
+                            if p_count > 0:
+                                logging.info(f"Found {p_count} channel options in popup sheet. Selecting first option...")
+                                for pi in range(p_count):
+                                    p_opt = popup_channel_options.nth(pi)
+                                    if await p_opt.is_visible():
+                                        p_txt = ((await p_opt.inner_text()) or "").strip()[:60]
+                                        logging.info(f"Clicking popup channel option: '{p_txt}'")
+                                        await p_opt.click(force=True)
+                                        await page.wait_for_timeout(1000)
+                                        channel_selected = True
+                                        if p_txt and forensic_store is not None:
+                                            existing_ch = forensic_store.setdefault("deposit_channels", [])
+                                            if p_txt not in existing_ch:
+                                                existing_ch.append(p_txt)
+                                        break
+                        except Exception as pop_err:
+                            logging.debug(f"Popup channel selection error: {pop_err}")
+                    if channel_selected:
+                        break
+
+                if channel_selected:
+                    break
+                await page.wait_for_timeout(800)
+
+            # B. Check On-Screen Channel Radios / Labels fallback
+            if not channel_selected:
+                channel_labels = page.locator(
+                    "label:has-text('Channel'), "
+                    "label:has(input[name='channel']), "
+                    "label:has(input[type='radio']), "
+                    "[class*='channel'] label, "
+                    ".checkmark, .van-radio, [class*='pay-item']"
+                )
+                lbl_count = await channel_labels.count()
+                if lbl_count > 0:
+                    logging.info(f"Found {lbl_count} channel label candidates. Force-clicking first available...")
+                    for li in range(lbl_count):
+                        lbl = channel_labels.nth(li)
+                        if await lbl.is_visible():
+                            lbl_text = ((await lbl.inner_text()) or "").strip()[:60]
+                            logging.info(f"Clicking channel label: '{lbl_text}'")
+                            try:
+                                await lbl.scroll_into_view_if_needed()
+                                await lbl.click(force=True)
+                                await page.wait_for_timeout(800)
+                                channel_selected = True
+                                if lbl_text and forensic_store is not None:
+                                    existing_ch = forensic_store.setdefault("deposit_channels", [])
+                                    if lbl_text not in existing_ch:
+                                        existing_ch.append(lbl_text)
+                                break
+                            except Exception as l_err:
+                                logging.debug(f"Channel label click failed: {l_err}")
+
+            if channel_selected:
+                logging.info("✔ Deposit channel selected successfully. Amount inputs unlocked!")
+                await page.wait_for_timeout(800)
+            else:
+                logging.warning("No explicit deposit channel selector found — proceeding to amount entry.")
+
+        except Exception as ch_err:
+            logging.warning(f"Channel selection error: {ch_err}")
+
+        # =========================================================================
+        # 3. QUICK AMOUNT CHIP SELECTION (₹500 / ₹1000 / ₹5000)
+        # =========================================================================
+        try:
+            confirm_dialog_btns = page.locator(
+                ".van-dialog__confirm, button:has-text('I want to continue'), "
+                "p:has-text('I want to continue'), button:has-text('Confirm'), "
+                "button.sure, button:has-text('OK'), .van-dialog button"
+            )
+            if await confirm_dialog_btns.count() > 0 and await confirm_dialog_btns.first.is_visible():
+                logging.info("✔ Confirming pre-amount dialog popup...")
+                await confirm_dialog_btns.first.click(force=True)
+                await page.wait_for_timeout(600)
+        except Exception:
+            pass
+
+        amount_buttons = page.locator("button, a, [role='button'], span, div, .van-tag, .van-button").filter(
+            has_text=re.compile(r"^\s*(₹?\s*500|500|₹?\s*1[,.]?000|1000|₹?\s*5[,.]?000|5000)\s*$", re.IGNORECASE)
+        )
+        if await amount_buttons.count() > 0:
+            for ab_i in range(min(await amount_buttons.count(), 3)):
+                ab = amount_buttons.nth(ab_i)
+                if await ab.is_visible():
+                    ab_txt = ((await ab.inner_text()) or "").strip()
+                    logging.info(f"✔ Found quick deposit amount chip ('{ab_txt}')! Clicking...")
+                    try:
+                        await ab.click(force=True)
+                        await page.wait_for_timeout(800)
+                        break
+                    except Exception:
+                        pass
+
+        # =========================================================================
+        # 4. AMOUNT INPUT FIELD FILLING
+        # =========================================================================
         try:
             is_login_modal_open = await page.evaluate("""() => {
                 const modals = [...document.querySelectorAll('div, form, section')].filter(el => {
@@ -614,7 +992,10 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
             if is_login_modal_open:
                 logging.warning("⚠️ Login modal is currently open on screen. Skipping deposit amount injection until authenticated.")
             else:
-                amount_inputs = page.locator("input[name='amount'], input[name*='amount' i], input[placeholder*='amount' i], input[placeholder*='deposit' i]")
+                amount_inputs = page.locator(
+                    "input[name='amount'], input[name*='amount' i], input[placeholder*='amount' i], "
+                    "input[placeholder*='deposit' i], input[placeholder*='राशि' i], input[placeholder*='金额' i]"
+                )
                 cnt = await amount_inputs.count()
                 amount_filled = False
                 for idx in range(cnt):
@@ -633,10 +1014,8 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                         if is_auth_field:
                             continue
 
-                        logging.info("Found visible deposit amount input! Filling 500...")
-                        await inp.focus()
-                        await inp.fill("")
-                        await inp.type("500", delay=30)
+                        logging.info("Found visible deposit amount input! Filling 500 in human-like cadence...")
+                        await human_type(inp, "500", min_delay_ms=80, max_delay_ms=150)
                         await page.wait_for_timeout(500)
                         amount_filled = True
                         break
@@ -651,7 +1030,7 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                             const id = i.id || '';
                             if (isAuthKey(name) || isAuthKey(ph) || isAuthKey(id)) return false;
                             if (i.closest('form[class*="login" i], div[class*="login" i], div[class*="auth" i]')) return false;
-                            return (name === 'amount' || name.toLowerCase().includes('amount') || ph.toLowerCase().includes('amount') || ph.toLowerCase().includes('deposit'));
+                            return (name === 'amount' || name.toLowerCase().includes('amount') || ph.toLowerCase().includes('amount') || ph.toLowerCase().includes('deposit') || ph.includes('金额') || ph.includes('राशि'));
                         });
                         if (inps.length > 0) {
                             const inp = inps[0];
@@ -674,123 +1053,58 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
         except Exception as amt_err:
             logging.debug(f"Amount input injection warning: {amt_err}")
 
-        channel_selected = False
-        try:
-            channel_labels = page.locator(
-                "label:has-text('Channel'), "
-                "label:has(input[name='channel']), "
-                "label:has(input[type='radio']), "
-                "[class*='channel'] label, "
-                ".checkmark"
-            )
-            lbl_count = await channel_labels.count()
-            if lbl_count > 0:
-                logging.info(f"Found {lbl_count} channel label candidates. Force-clicking first available...")
-                for li in range(lbl_count):
-                    lbl = channel_labels.nth(li)
-                    if await lbl.is_visible():
-                        lbl_text = ((await lbl.inner_text()) or "").strip()[:60]
-                        logging.info(f"Clicking channel label: '{lbl_text}'")
-                        try:
-                            await lbl.scroll_into_view_if_needed()
-                            await lbl.click(force=True)
-                            await page.wait_for_timeout(800)
-                            channel_selected = True
-                            if lbl_text:
-                                existing_ch = forensic_store.setdefault("deposit_channels", [])
-                                if lbl_text not in existing_ch:
-                                    existing_ch.append(lbl_text)
-                            break
-                        except Exception as l_err:
-                            logging.debug(f"Channel label click failed: {l_err}")
-
-            if not channel_selected:
-                channel_radio_inputs = page.locator("input[name='channel'], input[type='radio']")
-                radio_count = await channel_radio_inputs.count()
-                if radio_count > 0:
-                    logging.info(f"Found {radio_count} channel radio inputs. Force clicking first...")
-                    for ri in range(radio_count):
-                        radio = channel_radio_inputs.nth(ri)
-                        try:
-                            await radio.click(force=True)
-                            await page.wait_for_timeout(800)
-                            channel_selected = True
-                            break
-                        except Exception as re_err:
-                            logging.debug(f"Radio click failed: {re_err}")
-
-            if not channel_selected:
-                channel_card_locator = page.locator("div, span, li, button").filter(
-                    has_text=re.compile(r"channel\s*[A-Z0-9]+|channel\s*(dq|bq|q|a|b|c|1|2|3)", re.IGNORECASE)
-                )
-                card_count = await channel_card_locator.count()
-                if card_count > 0:
-                    logging.info(f"Found {card_count} channel card elements. Clicking first...")
-                    for ci in range(card_count):
-                        card = channel_card_locator.nth(ci)
-                        if await card.is_visible():
-                            card_text = ((await card.inner_text()) or "").strip()[:60]
-                            logging.info(f"Clicking channel card: '{card_text}'")
-                            try:
-                                await card.scroll_into_view_if_needed()
-                                await card.click(force=True)
-                                await page.wait_for_timeout(800)
-                                channel_selected = True
-                                existing_ch = forensic_store.setdefault("deposit_channels", [])
-                                if card_text and card_text not in existing_ch:
-                                    existing_ch.append(card_text)
-                                break
-                            except Exception:
-                                pass
-
-            if not channel_selected:
-                logging.info("Channel radio fallback: using JS to select first radio...")
-                try:
-                    clicked_val = await page.evaluate("""() => {
-                        const radios = [...document.querySelectorAll('input[name="channel"], input[type="radio"]')];
-                        if (radios.length > 0) {
-                            const r = radios[0];
-                            r.click();
-                            r.checked = true;
-                            r.dispatchEvent(new Event('change', { bubbles: true }));
-                            const lbl = r.closest('label') || r.parentElement;
-                            if (lbl) lbl.click();
-                            return (lbl ? lbl.innerText : r.value || 'unknown').trim().substring(0, 60);
-                        }
-                        return null;
-                    }""")
-                    if clicked_val:
-                        logging.info(f"JS channel selection: '{clicked_val}'")
-                        channel_selected = True
-                        existing_ch = forensic_store.setdefault("deposit_channels", [])
-                        if clicked_val not in existing_ch:
-                            existing_ch.append(clicked_val)
-                        await page.wait_for_timeout(800)
-                except Exception as js_err:
-                    logging.debug(f"JS channel select failed: {js_err}")
-
-            if channel_selected:
-                logging.info("✔ Deposit channel selected. Proceeding to Submit...")
-            else:
-                logging.warning("No deposit channel radio found — Submit may fail if channel is required.")
-
-        except Exception as ch_err:
-            logging.warning(f"Channel selection error: {ch_err}")
-
+        # Audit form issues before submitting
         await audit_form_before_submit(page, forensic_store)
 
+        # =========================================================================
+        # 5. SUBMIT / PAY NOW MULTILINGUAL TRIGGER (Scroll to Bottom First)
+        # =========================================================================
+        try:
+            logging.info("Scrolling down to ensure bottom fixed submit bar is in view...")
+            await page.evaluate("window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' })")
+            await page.wait_for_timeout(600)
+        except Exception:
+            pass
+
         next_selectors = [
-            ".submit_stake_btn12", "button:has-text('SUBMIT')",
-            "button:has-text('Submit')", "button:has-text('Confirm')",
-            "button:has-text('Recharge')", "button:has-text('Pay Now')",
-            "button:has-text('Pay')", "button:has-text('Proceed')",
-            "button:has-text('Next')", "button[type='submit']",
-            "input[type='submit']", "a:has-text('Confirm')",
-            "a:has-text('Submit')", "a:has-text('Recharge')",
+            # Exact amount buttons & styled fixed action bars (e.g. Lottery7/RajaLucky 'Deposit ₹500.00')
+            ".Recharge__container-rechageBtn",
+            "[class*='rechageBtn' i]",
+            "[class*='rechargeBtn' i]",
+            ".Recharge__content-fixed-box > div:last-child",
+            "[class*='content-fixed-box'] > div:last-child",
+            "[class*='fixed-box'] div:has-text('Deposit')",
+            "[class*='content-fixed'] div:has-text('Deposit')",
+            "div:has-text('Deposit ₹500')",
+            "div:has-text('Deposit ₹')",
+            ".van-button:has-text('Deposit ₹')", "button:has-text('Deposit ₹')", "div.van-button:has-text('Deposit ₹')",
+            ".van-button:has-text('Deposit 500')", "button:has-text('Deposit 500')", "div.van-button:has-text('Deposit 500')",
+            ".van-button:has-text('Recharge ₹')", "button:has-text('Recharge ₹')", "div.van-button:has-text('Recharge ₹')",
+            
+            # English standard buttons
+            ".submit_stake_btn12", "button:has-text('SUBMIT')", "button:has-text('Submit')",
+            "button:has-text('Confirm')", "button:has-text('Recharge')", "button:has-text('Pay Now')",
+            "button:has-text('Pay')", "button:has-text('Proceed')", "button:has-text('Next')",
+            "button:has-text('Deposit')", "button[type='submit']", "input[type='submit']",
+            "a:has-text('Confirm')", "a:has-text('Submit')", "a:has-text('Recharge')",
             "a:has-text('Pay')", "[role='button']:has-text('SUBMIT')",
             "[role='button']:has-text('Submit')", "[role='button']:has-text('Confirm')",
             "[role='button']:has-text('Recharge')", ".van-button:has-text('Confirm')",
-            ".van-button:has-text('Recharge')"
+            ".van-button:has-text('Recharge')", ".van-button:has-text('Deposit')",
+            
+            # Hindi
+            "button:has-text('पुष्टि करें')", "button:has-text('जमा करें')",
+            "button:has-text('पे करें')", "button:has-text('आगे बढ़ें')", "button:has-text('भुगतान करें')",
+            
+            # Chinese
+            ".van-button:has-text('立即充值')", "button:has-text('立即充值')", "button:has-text('充值')",
+            "button:has-text('确定')", "button:has-text('确认')", "button:has-text('提交')",
+            "button:has-text('立即支付')",
+            
+            # Vietnamese / Russian / Portuguese / Spanish
+            "button:has-text('Nạp ngay')", "button:has-text('Xác nhận')", "button:has-text('Thanh toán')",
+            "button:has-text('Пополнить')", "button:has-text('Подтвердить')", "button:has-text('Оплатить')",
+            "button:has-text('Confirmar')", "button:has-text('Pagar')", "button:has-text('Continuar')"
         ]
 
         for submit_attempt in range(3):
@@ -800,7 +1114,8 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
             for n_sel in next_selectors:
                 n_loc = page.locator(n_sel)
                 count = await n_loc.count()
-                for idx in range(count):
+                # Iterate from bottom-most matching element to avoid clicking header titles
+                for idx in reversed(range(count)):
                     btn = n_loc.nth(idx)
                     if not await btn.is_visible():
                         continue
@@ -808,13 +1123,29 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                     is_disabled = await btn.get_attribute("disabled")
                     if is_disabled is not None:
                         continue
-                    if any(skip in btn_text for skip in ["history", "record", "turnover", "statement"]):
+                    if any(skip in btn_text for skip in ["history", "record", "turnover", "statement", "रिकॉर्ड", "记录", "lịch sử"]):
                         continue
-                    logging.info(f"Clicking submit ({n_sel}: '{btn_text}')...")
+                    logging.info(f"Clicking bottom submit button ({n_sel}: '{btn_text}')...")
                     try:
                         await btn.scroll_into_view_if_needed()
                         await page.wait_for_timeout(300)
                         await btn.click(force=True)
+                        try:
+                            await page.evaluate("""(el) => {
+                                if (el) {
+                                    el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+                                    el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+                                    el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+                                    el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+                                    el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                                    try {
+                                        el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true }));
+                                        el.dispatchEvent(new TouchEvent('touchend', { bubbles: true }));
+                                    } catch(e) {}
+                                }
+                            }""", await btn.element_handle())
+                        except Exception:
+                            pass
                         submit_clicked = True
                         break
                     except Exception as click_err:
@@ -824,16 +1155,27 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
 
             if not submit_clicked:
                 try:
-                    await page.evaluate("""
+                    js_clicked = await page.evaluate(r"""
                         () => {
-                            const btns = [...document.querySelectorAll('button:not([disabled]), [role=button]:not([disabled])')]
-                                .filter(b => /(confirm|submit|recharge|pay|deposit|proceed)/i.test(b.innerText || ''))
-                                .filter(b => !/(history|record|turnover)/i.test(b.innerText || ''));
-                            if (btns.length > 0) btns[0].click();
+                            const candidates = [...document.querySelectorAll('button:not([disabled]), [role=button]:not([disabled]), .van-button:not([disabled]), div[class*="btn" i]:not([disabled]), div[class*="rechage" i]:not([disabled]), div[class*="recharge" i]:not([disabled]), [class*="fixed-box"] > div:last-child')]
+                                .filter(b => /(deposit\s*₹|deposit\s*500|deposit|recharge\s*₹|recharge|pay\s*now|pay|confirm|submit|proceed|पुष्टि|पे|充值|确定|xác nhận|nạp|оплатить|pagar)/i.test(b.innerText || ''))
+                                .filter(b => !/(history|record|turnover|statement|रिकॉर्ड|记录)/i.test(b.innerText || ''));
+                            if (candidates.length > 0) {
+                                const targetBtn = candidates[candidates.length - 1]; // Pick bottom submit button
+                                targetBtn.scrollIntoView();
+                                targetBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+                                targetBtn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+                                targetBtn.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+                                targetBtn.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+                                targetBtn.click();
+                                return true;
+                            }
+                            return false;
                         }
                     """)
-                    submit_clicked = True
-                    logging.info("JS fallback submit dispatched.")
+                    if js_clicked:
+                        submit_clicked = True
+                        logging.info("JS fallback bottom submit dispatched.")
                 except Exception:
                     pass
 
@@ -849,7 +1191,7 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
             )
 
             if dom_result == "changed":
-                logging.info(f"✔ Submit attempt {submit_attempt + 1} succeeded (DOM changed).")
+                logging.info(f"✔ Submit attempt {submit_attempt + 1} succeeded (DOM/URL/Tab changed).")
                 break
 
             elif dom_result == "recovered":
@@ -864,14 +1206,17 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                     logging.info(f"Error feedback applied: '{err[:100]}'. Retrying...")
                     await page.wait_for_timeout(600)
                     continue
-                logging.warning("Submit stuck with no recoverable error. Moving to QR scan.")
+                logging.warning("Submit stuck with no recoverable error. Moving to QR scan across all tabs.")
                 break
 
-        logging.info("Scanning for QR code / bank details post-submit...")
+        # =========================================================================
+        # QR CODE & BANK MULE EVIDENCE CAPTURE (15 SECONDS MULTI-TAB POLL)
+        # =========================================================================
+        logging.info("Scanning for dynamic QR code / UPI VPA / bank details post-submit...")
         qr_found = False
         bank_found = False
 
-        for poll_iter in range(12):
+        for poll_iter in range(15):
             await page.wait_for_timeout(1000)
             try:
                 all_pages = page.context.pages if hasattr(page, 'context') and page.context else [page]
@@ -887,7 +1232,7 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                             qr_signals = [
                                 "canvas", "[class*='qr']", "[id*='qr']", "img[alt*='qr' i]",
                                 "[class*='barcode']", "[class*='upi-qr']", "[class*='qrcode']",
-                                "img[src*='qr' i]", "svg:has(path)"
+                                "img[src*='qr' i]", "svg:has(path)", "div[data-qr]"
                             ]
                             if not qr_found:
                                 for qr_sel in qr_signals:
@@ -895,7 +1240,8 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                                     if await qr_el.count() > 0 and await qr_el.is_visible():
                                         qr_found = True
                                         logging.info(f"✔ QR code detected ({qr_sel}) in frame/tab '{p.url}' after {poll_iter+1}s")
-                                        forensic_store["qr_detected_post_submit"] = True
+                                        if forensic_store is not None:
+                                            forensic_store["qr_detected_post_submit"] = True
                                         try:
                                             await p.bring_to_front()
                                         except Exception:
@@ -904,11 +1250,13 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
 
                             bank_kws = ["ifsc", "account no", "account number", "bank name",
                                         "vpa", "upi id", "@upi", "@okicici", "@ybl", "@paytm",
+                                        "@okhdfcbank", "@axl", "@sbi", "@kotak",
                                         "account holder", "beneficiary", "payee"]
                             if not bank_found and any(kw in fr_html for kw in bank_kws):
                                 bank_found = True
                                 logging.info(f"✔ Bank/UPI mule details detected in frame/tab '{p.url}' after {poll_iter+1}s")
-                                forensic_store["bank_details_detected"] = True
+                                if forensic_store is not None:
+                                    forensic_store["bank_details_detected"] = True
                                 try:
                                     await p.bring_to_front()
                                 except Exception:
@@ -918,6 +1266,7 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                             pass
 
                 if qr_found or bank_found:
+                    logging.info("✔ Financial evidence captured. Allowing 4s for high-res video recording...")
                     await page.wait_for_timeout(4000)
                     break
 
@@ -925,7 +1274,7 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                 logging.debug(f"Post-submit poll error: {poll_err}")
 
         if not qr_found and not bank_found:
-            logging.warning("No QR/bank details detected. Scrolling for video usefulness.")
+            logging.warning("No dynamic QR/bank details detected. Performing smooth scroll for video forensic usefulness.")
             try:
                 await page.evaluate("window.scrollBy({ top: 300, behavior: 'smooth' })")
                 await page.wait_for_timeout(1500)

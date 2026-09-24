@@ -21,7 +21,7 @@ def normalize_url_for_login(url: str) -> str:
 def get_seed_credentials(target_url: str, current_page_url: str = None) -> dict:
     """
     Parses seed_accounts.csv and returns structured credentials.
-    Performs fuzzy matching across exact domain, subdomains, redirect URLs, and platform names.
+    Uses strict priority scoring so exact domain matches always beat fuzzy name/stem matches.
     """
     csv_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "rules", "seed_accounts.csv")
     if not os.path.exists(csv_path):
@@ -33,32 +33,38 @@ def get_seed_credentials(target_url: str, current_page_url: str = None) -> dict:
     def get_valid(val):
         return str(val).strip() if val and str(val).strip().upper() not in ["N/A", "NONE", ""] else None
 
+    candidates = []
+
     with open(csv_path, mode="r", encoding="utf-8") as f:
         reader = csv.DictReader(f)
         for row in reader:
             db_url = row.get("Url", "")
             db_domain = urlparse(db_url).netloc.replace("www.", "").lower()
             name = (row.get("Name") or "").strip().lower()
-            domain_match = bool(
-                db_domain and (
-                    target_domain == db_domain
-                    or target_domain in db_domain
-                    or db_domain in target_domain
-                    or (page_domain and (page_domain == db_domain or page_domain in db_domain or db_domain in page_domain))
-                )
-            )
+            
+            score = 0
+            # Tier 1: Exact domain match (highest priority)
+            if db_domain and (target_domain == db_domain or page_domain == db_domain):
+                score = 100
+            # Tier 2: Subdomain match
+            elif db_domain and (target_domain.endswith("." + db_domain) or db_domain.endswith("." + target_domain)):
+                score = 75
+            # Tier 3: Domain containment match
+            elif db_domain and (target_domain in db_domain or db_domain in target_domain):
+                score = 50
+            else:
+                target_stem = target_domain.split('.')[0] if target_domain else ""
+                db_stem = db_domain.split('.')[0] if db_domain else ""
+                stem_match = bool(target_stem and db_stem and len(target_stem) >= 4 and target_stem == db_stem)
+                name_match = bool(name and len(name) > 3 and (name == target_stem or name in target_domain or (page_domain and name in page_domain)))
+                
+                # Tier 4: Stem / name match
+                if stem_match:
+                    score = 30
+                elif name_match:
+                    score = 20
 
-            name_match = bool(
-                name
-                and len(name) > 3
-                and (name in target_domain or (page_domain and name in page_domain))
-            )
-
-            target_stem = target_domain.split('.')[0] if target_domain else ""
-            db_stem = db_domain.split('.')[0] if db_domain else ""
-            stem_match = bool(target_stem and db_stem and len(target_stem) >= 4 and (target_stem == db_stem or target_stem in db_stem or db_stem in target_stem))
-
-            if domain_match or name_match or stem_match:
+            if score > 0:
                 otp_val = str(row.get("OTP (Y/N)", "")).strip().lower()
                 captcha_val = str(row.get("Captcha (Y/N)", "")).strip().lower()
                 
@@ -74,16 +80,24 @@ def get_seed_credentials(target_url: str, current_page_url: str = None) -> dict:
 
                 primary_id = mobile or username or email
 
-                return {
-                    "name": row.get("Name", ""),
-                    "username": primary_id,
-                    "mobile": mobile,
-                    "account_id": username,
-                    "email": email,
-                    "password": password,
-                    "otp_required": otp_req,
-                    "captcha_required": captcha_req,
-                    "seed_url": db_url
-                }
+                candidates.append((
+                    score,
+                    {
+                        "name": row.get("Name", ""),
+                        "username": primary_id,
+                        "mobile": mobile,
+                        "account_id": username,
+                        "email": email,
+                        "password": password,
+                        "otp_required": otp_req,
+                        "captcha_required": captcha_req,
+                        "seed_url": db_url
+                    }
+                ))
+
+    if candidates:
+        # Sort by score descending and return the best match
+        candidates.sort(key=lambda x: x[0], reverse=True)
+        return candidates[0][1]
 
     return None

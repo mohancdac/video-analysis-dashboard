@@ -1,5 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import ReactECharts from "echarts-for-react";
+import { formatTimeWindowMinSec, formatDurationMinSec } from "@/lib/utils";
 
 export function BettingTab({ metrics }: { metrics: any }) {
   if (!metrics) return null;
@@ -119,12 +120,12 @@ export function BettingTab({ metrics }: { metrics: any }) {
             {getBettingRuns().map((run, i) => {
               const startSeg = metrics.verdicts[run[0] - 1];
               const endSeg = metrics.verdicts[run[1] - 1] || metrics.verdicts[metrics.verdicts.length - 1];
-              const dur = endSeg && startSeg ? (endSeg.end_time - startSeg.start_time).toFixed(1) : 0;
+              const rawDur = endSeg && startSeg ? Math.max(0, endSeg.end_time - startSeg.start_time) : 0;
               return (
                 <div key={i} className="flex justify-between items-center p-2 bg-slate-50 border border-slate-100 rounded text-sm">
                   <span className="font-mono text-slate-500">#{run[0]}-{run[1]}</span>
-                  <span className="text-xs text-slate-400">{startSeg?.start_time?.toFixed(1)}s - {endSeg?.end_time?.toFixed(1)}s</span>
-                  <span className="bg-amber-100 text-amber-800 text-xs px-2 py-1 rounded font-bold">{dur}s dur ({run[2]} segs)</span>
+                  <span className="text-xs text-slate-400">{formatTimeWindowMinSec(startSeg?.start_time, endSeg?.end_time)}</span>
+                  <span className="bg-amber-100 text-amber-800 text-xs px-2 py-1 rounded font-bold">{formatDurationMinSec(rawDur)} ({run[2]} segs)</span>
                 </div>
               );
             })}

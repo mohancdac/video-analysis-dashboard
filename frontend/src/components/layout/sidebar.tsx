@@ -37,6 +37,8 @@ export function Sidebar() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeTaskId = searchParams.get("task");
+  const currentTab = searchParams.get("tab");
+  const tabParam = currentTab ? `&tab=${currentTab}` : "";
   
   const [tasks, setTasks] = useState<AnalysisTask[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -232,6 +234,21 @@ export function Sidebar() {
           >
             <span className="mr-2">📡</span> OG-PRATS Web Monitor
           </Button>
+
+          <Button
+            variant={!activeTaskId && activeView === "reports" ? "default" : "outline"}
+            className={cn(
+              "w-full justify-start text-xs font-semibold h-9 transition-colors truncate",
+              !activeTaskId && activeView === "reports" 
+                ? "bg-slate-900 text-white hover:bg-slate-800" 
+                : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+            )}
+            onClick={() => {
+              router.push("/?view=reports");
+            }}
+          >
+            <span className="mr-2">📋</span> Past Reports Library
+          </Button>
         </div>
       </div>
 
@@ -305,7 +322,7 @@ export function Sidebar() {
                 return (
                   <button
                     key={item.id}
-                    onClick={() => router.push(`/?task=${item.id}`)}
+                    onClick={() => router.push(`/?task=${item.id}${tabParam}`)}
                     className={cn(
                       "text-[10px] font-mono px-1 py-1 rounded border text-center truncate transition-colors",
                       isActive
@@ -330,7 +347,7 @@ export function Sidebar() {
             value={activeTaskId || ""}
             onChange={(e) => {
               if (e.target.value) {
-                router.push(`/?task=${e.target.value}`);
+                router.push(`/?task=${e.target.value}${tabParam}`);
               }
             }}
             className="w-full bg-slate-50 border border-slate-200 rounded-md h-8 px-2 text-xs text-slate-700 font-mono font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 truncate"
@@ -371,7 +388,7 @@ export function Sidebar() {
                 return (
                   <Link
                     key={task.id}
-                    href={`/?task=${task.id}`}
+                    href={`/?task=${task.id}${tabParam}`}
                     className={cn(
                       "flex flex-col gap-1 px-3 py-2 rounded-md text-xs transition-colors border",
                       isActive

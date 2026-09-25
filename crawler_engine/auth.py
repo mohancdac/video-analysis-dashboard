@@ -10,6 +10,32 @@ from crawler_engine.solvers import (
     wait_for_rendering
 )
 
+async def human_type(locator, text: str, min_delay_ms: int = 60, max_delay_ms: int = 140):
+    """
+    Types text into an input element character-by-character with randomized pauses,
+    simulating realistic human keystrokes to prevent bot/anti-automation detection.
+    """
+    if not text:
+        return
+    await locator.focus()
+    await locator.fill("")  # clear field
+    await locator.page.wait_for_timeout(random.randint(100, 250))
+    for char in str(text):
+        await locator.type(char, delay=random.randint(min_delay_ms, max_delay_ms))
+        if random.random() < 0.2:  # 20% chance of micro-pause
+            await locator.page.wait_for_timeout(random.randint(120, 300))
+    try:
+        await locator.evaluate("""(el) => {
+            const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+            if (nativeSetter) { nativeSetter.call(el, el.value); }
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+            el.dispatchEvent(new Event('blur', { bubbles: true }));
+        }""")
+    except Exception:
+        pass
+
+
 async def switch_login_tab(page: Page, tab_type: str = "account", search_scope=None) -> bool:
     """
     Switches between 'Phone/Mobile Login' and 'Account/User ID Login' tabs on lottery and gaming platforms.
@@ -40,6 +66,103 @@ async def switch_login_tab(page: Page, tab_type: str = "account", search_scope=N
     except Exception:
         pass
     return False
+
+
+async def ensure_terms_and_agreements_checked(page: Page, search_scope=None) -> int:
+    """
+    Finds and checks all terms of service, legal age (18+), privacy policy,
+    and agreement checkboxes/toggles in login and registration forms.
+    Handles native inputs (including CSS-hidden opacity:0 inputs), custom UI widgets, and label elements.
+    """
+    scope = search_scope if search_scope is not None else page
+    checked_count = 0
+    
+    # 1. Direct JavaScript DOM pass (handles native & CSS-hidden checkboxes with event dispatch)
+    try:
+        js_checked = await scope.evaluate("""
+            container => {
+                let count = 0;
+                const root = container || document;
+                const checkboxes = root.querySelectorAll('input[type="checkbox"]');
+                checkboxes.forEach(cb => {
+                    if (!cb.checked) {
+                        cb.checked = true;
+                        cb.dispatchEvent(new Event('input', { bubbles: true }));
+                        cb.dispatchEvent(new Event('change', { bubbles: true }));
+                        if (cb.id) {
+                            const label = root.querySelector(`label[for="${cb.id}"]`);
+                            if (label) {
+                                label.click();
+                            }
+                        }
+                        const parentLabel = cb.closest('label');
+                        if (parentLabel) {
+                            parentLabel.click();
+                        }
+                        count++;
+                    }
+                });
+                return count;
+            }
+        """)
+        if js_checked > 0:
+            logging.info(f"✔ [Checkbox Engine] Checked {js_checked} checkbox(es) via DOM dispatch.")
+            checked_count += js_checked
+    except Exception as e:
+        logging.debug(f"DOM checkbox evaluation notice: {e}")
+
+    # 2. Custom UI Checkbox Elements (Vant, Ant Design, Element, custom CSS divs/spans)
+    custom_selectors = [
+        '[role="checkbox"]:not([aria-checked="true"])',
+        '.van-checkbox:not(.van-checkbox--checked)',
+        '.ant-checkbox:not(.ant-checkbox-checked)',
+        '.el-checkbox:not(.is-checked)',
+        '.custom-checkbox:not(.checked)',
+        '.checkbox:not(.checked)',
+        '.check-box:not(.checked)',
+        'span.checkmark',
+        '.van-checkbox__icon',
+        '.custom-control-label'
+    ]
+    for c_sel in custom_selectors:
+        try:
+            locs = scope.locator(c_sel)
+            c_count = await locs.count()
+            for i in range(c_count):
+                el = locs.nth(i)
+                if await el.is_visible():
+                    logging.info(f"✔ [Checkbox Engine] Clicking custom checkbox widget: '{c_sel}'...")
+                    await el.click(force=True)
+                    checked_count += 1
+                    await page.wait_for_timeout(150)
+        except Exception:
+            pass
+
+    # 3. Label & Text-Based Agreement Checkboxes (Terms, Policy, Legal Age, Rules)
+    agreement_keywords = re.compile(
+        r"(terms|rules|policy|privacy|agree|legal\s*age|18\+|confirm|proceed|read\s*and|conditions|read)",
+        re.IGNORECASE
+    )
+    try:
+        labels = scope.locator("label, div, span, p").filter(has_text=agreement_keywords)
+        l_count = await labels.count()
+        for i in range(min(l_count, 6)):
+            lbl = labels.nth(i)
+            if await lbl.is_visible():
+                txt = (await lbl.inner_text()).strip()
+                if 4 < len(txt) < 180:
+                    has_unchecked = await lbl.locator("input[type='checkbox']:not(:checked)").count() > 0
+                    has_cb_role = await lbl.locator("[role='checkbox']").count() > 0
+                    classes = (await lbl.get_attribute("class") or "").lower()
+                    if has_unchecked or has_cb_role or "checkbox" in classes or "check" in classes:
+                        logging.info(f"✔ [Checkbox Engine] Clicking agreement label: '{txt[:45]}...'")
+                        await lbl.click(force=True)
+                        checked_count += 1
+                        await page.wait_for_timeout(150)
+    except Exception:
+        pass
+
+    return checked_count
 
 
 async def switch_from_register_to_login(page: Page) -> bool:
@@ -110,14 +233,22 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
 
         if not modal_open and not active_iframe:
             header_selectors = [
+                "header [class*='login' i]", ".header [class*='login' i]",
+                "[class*='header'] [class*='login' i]",
+                "[class*='nav'] [class*='login' i]",
                 ".site-header a[href*='login']",
                 ".buttons__login_bar--login",
                 "a[href*='/login']",
-                "button:has-text('Log In')",
-                "a:has-text('Log In')",
-                "button:has-text('Login')",
-                "a:has-text('Login')"
+                ".nav-btn.login", ".nav-btn:has-text('Log in')", ".nav-btn:has-text('Login')",
+                "button:has-text('Log In')", "button:has-text('Log in')", "button:has-text('Login')",
+                "a:has-text('Log In')", "a:has-text('Log in')", "a:has-text('Login')",
+                "div.login", "div[class*='login-btn' i]", "div[class*='loginBtn' i]",
+                "span:text-is('Log In')", "span:text-is('Log in')", "span:text-is('Login')",
+                "div:text-is('Log In')", "div:text-is('Log in')", "div:text-is('Login')",
+                "[role='button']:has-text('Log In')", "[role='button']:has-text('Login')",
+                "div:has-text('Log In')", "div:has-text('Log in')", "div:has-text('Login')"
             ]
+            clicked_login_header = False
             for sel in header_selectors:
                 cands = page.locator(sel)
                 c_count = await cands.count()
@@ -125,10 +256,13 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                     cand = cands.nth(i)
                     if await cand.is_visible():
                         btn_text = (await cand.inner_text()).strip()
-                        if len(btn_text) < 40:
-                            logging.info(f"Found visible header login trigger ('{btn_text}'). Clicking...")
-                            await cand.click()
+                        if "register" in btn_text.lower() and "login" in btn_text.lower():
+                            continue  # Skip composite parent wrapper
+                        if 1 < len(btn_text) < 40 and any(k in btn_text.lower() for k in ["log in", "login", "sign in"]):
+                            logging.info(f"Found visible header login trigger ('{btn_text}' via {sel}). Clicking...")
+                            await cand.click(force=True)
                             await page.wait_for_timeout(2500)
+                            clicked_login_header = True
                             for frame in page.frames:
                                 if frame != page.main_frame:
                                     try:
@@ -139,8 +273,30 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                                     except Exception:
                                         pass
                             break
-                if modal_open or active_iframe:
+                if modal_open or active_iframe or clicked_login_header:
                     break
+
+            # If still on home page and no input is found, attempt direct route navigation
+            if not modal_open and not active_iframe and await page.locator("input:not([type='hidden'])").count() == 0:
+                cur_url = page.url
+                base_url = cur_url.split("#")[0].rstrip("/")
+                login_routes = [
+                    base_url + "/login",
+                    base_url + "/#/login",
+                    base_url + "/user/login",
+                    base_url + "/#/user/login",
+                    base_url + "/account/login"
+                ]
+                for login_route in login_routes:
+                    logging.info(f"No on-screen login inputs found. Probing direct login route: {login_route}")
+                    try:
+                        await page.goto(login_route, wait_until="domcontentloaded", timeout=8000)
+                        await page.wait_for_timeout(2000)
+                        if await page.locator("input[type='password'], input[placeholder*='password' i], input[type='number'], input[type='tel']").count() > 0:
+                            logging.info(f"✔ Successfully landed on login route: {login_route}")
+                            break
+                    except Exception as route_e:
+                        logging.debug(f"Direct login route attempt notice: {route_e}")
 
         active_modal = None
         for m_sel in ['.loginModal', '[class*="loginModal"], [class*="login-modal"]', '[role="dialog"]', '.van-popup', '.modal']:
@@ -175,27 +331,41 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
 
         async def submit_credentials_attempt(target_id: str, is_mobile_attempt: bool) -> bool:
             try:
+                # Dynamically resolve search scope (modal or page)
+                current_scope = search_scope
+                try:
+                    if current_scope != page and hasattr(current_scope, "count") and await current_scope.count() == 0:
+                        current_scope = page
+                except Exception:
+                    current_scope = page
+
                 if is_mobile_attempt:
-                    await switch_login_tab(page, "mobile", search_scope)
+                    await switch_login_tab(page, "mobile", current_scope)
                 else:
-                    await switch_login_tab(page, "account", search_scope)
+                    await switch_login_tab(page, "account", current_scope)
                 await page.wait_for_timeout(600)
 
                 user_selectors = []
                 if is_mobile_attempt:
                     user_selectors.extend([
-                        'input[type="tel"]',
-                        'input[type="number"]',
-                        'input[name*="phone" i]',
+                        'input[name="userNumber"]',
+                        'input[name*="usernumber" i]',
+                        'input[name="mobile"]',
                         'input[name*="mobile" i]',
+                        'input[name="phone"]',
+                        'input[name*="phone" i]',
+                        'input[placeholder*="phone number" i]',
                         'input[placeholder*="mobile" i]',
                         'input[placeholder*="phone" i]',
-                        'input[name*="usernumber" i]',
-                        'input[placeholder*="number" i]:not([placeholder*="+91"])',
-                        '.van-field__control[type="tel"]'
+                        'input[type="tel"]',
+                        'input[type="number"]',
+                        '.van-field__control[type="tel"]',
+                        'input[placeholder*="number" i]:not([placeholder*="+91"])'
                     ])
                 else:
                     user_selectors.extend([
+                        'input[name="userEmail"]',
+                        'input[name*="useremail" i]',
                         'input[type="email"]',
                         'input[name*="email" i]',
                         'input[placeholder*="email" i]',
@@ -214,18 +384,22 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                 user_selectors.extend([
                     'input#username',
                     'input[name="username"]',
+                    'input[name="userNumber"]',
                     'input[type="text"]:not([placeholder*="search" i]):not([placeholder*="+91"])',
                     'input:not([type="password"]):not([type="checkbox"]):not([type="hidden"]):not([placeholder*="search" i]):not([placeholder*="+91"])'
                 ])
 
                 user_input = None
                 for selector in user_selectors:
-                    locs = search_scope.locator(selector)
-                    count = await locs.count()
-                    for i in range(count):
-                        cand = locs.nth(i)
-                        if await cand.is_visible():
-                            user_input = cand
+                    for test_scope in [current_scope, page]:
+                        locs = test_scope.locator(selector)
+                        count = await locs.count()
+                        for i in range(count):
+                            cand = locs.nth(i)
+                            if await cand.is_visible():
+                                user_input = cand
+                                break
+                        if user_input:
                             break
                     if user_input:
                         break
@@ -248,72 +422,54 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                     except Exception as attr_err:
                         logging.debug(f"Could not read field attributes: {attr_err}")
 
-                logging.info(f"Injecting identifier ({formatted_id}) [mobile_attempt={is_mobile_attempt}]...")
-                await user_input.focus()
-                await page.wait_for_timeout(random.randint(150, 300))
-                await user_input.fill("")
-                await user_input.fill(formatted_id)
-                await page.wait_for_timeout(random.randint(150, 300))
-                try:
-                    await user_input.evaluate("""(el) => {
-                        const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
-                        if (nativeSetter) { nativeSetter.call(el, el.value); }
-                        el.dispatchEvent(new Event('input', { bubbles: true }));
-                        el.dispatchEvent(new Event('change', { bubbles: true }));
-                        el.dispatchEvent(new Event('blur', { bubbles: true }));
-                    }""")
-                except Exception:
-                    pass
+                logging.info(f"Injecting identifier ({formatted_id}) [mobile_attempt={is_mobile_attempt}] in human-like cadence...")
+                await human_type(user_input, formatted_id, min_delay_ms=70, max_delay_ms=130)
 
                 pass_input = None
-                pass_locs = search_scope.locator('input#password, input[name="password"], input[type="password"]')
-                for p_idx in range(await pass_locs.count()):
-                    p_cand = pass_locs.nth(p_idx)
-                    if await p_cand.is_visible():
-                        pass_input = p_cand
+                for test_scope in [current_scope, page]:
+                    pass_locs = test_scope.locator('input#password, input[name="password"], input[type="password"], input[placeholder*="password" i]')
+                    for p_idx in range(await pass_locs.count()):
+                        p_cand = pass_locs.nth(p_idx)
+                        if await p_cand.is_visible():
+                            pass_input = p_cand
+                            break
+                    if pass_input:
                         break
 
                 if not pass_input:
                     # 2-Step Login Traversal: check for Next / Continue / Proceed buttons
-                    next_btns = search_scope.locator("button, input[type='button'], a, div[role='button']").filter(
-                        has_text=re.compile(r"^\s*(next|continue|proceed|下一步|继续)\s*$", re.IGNORECASE)
-                    )
-                    if await next_btns.count() > 0:
-                        for n_i in range(await next_btns.count()):
-                            n_cand = next_btns.nth(n_i)
-                            if await n_cand.is_visible():
-                                logging.info("2-Step Login detected: Clicking 'Next'/'Continue' button to reveal password step...")
-                                await n_cand.click()
-                                await page.wait_for_timeout(1000)
-                                pass_locs = search_scope.locator('input#password, input[name="password"], input[type="password"]')
-                                for p_idx in range(await pass_locs.count()):
-                                    p_cand = pass_locs.nth(p_idx)
-                                    if await p_cand.is_visible():
-                                        pass_input = p_cand
-                                        break
-                                break
+                    for test_scope in [current_scope, page]:
+                        next_btns = test_scope.locator("button, input[type='button'], a, div[role='button']").filter(
+                            has_text=re.compile(r"^\s*(next|continue|proceed|下一步|继续)\s*$", re.IGNORECASE)
+                        )
+                        if await next_btns.count() > 0:
+                            for n_i in range(await next_btns.count()):
+                                n_cand = next_btns.nth(n_i)
+                                if await n_cand.is_visible():
+                                    logging.info("2-Step Login detected: Clicking 'Next'/'Continue' button to reveal password step...")
+                                    await n_cand.click()
+                                    await page.wait_for_timeout(1000)
+                                    pass_locs = page.locator('input#password, input[name="password"], input[type="password"], input[placeholder*="password" i]')
+                                    for p_idx in range(await pass_locs.count()):
+                                        p_cand = pass_locs.nth(p_idx)
+                                        if await p_cand.is_visible():
+                                            pass_input = p_cand
+                                            break
+                                    break
+                        if pass_input:
+                            break
 
                 if pass_input:
-                    await pass_input.focus()
-                    await page.wait_for_timeout(random.randint(150, 300))
-                    await pass_input.fill("")
-                    await pass_input.fill(password_val)
-                    await page.wait_for_timeout(random.randint(150, 300))
-                    try:
-                        await pass_input.evaluate("""(el) => {
-                            const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
-                            if (nativeSetter) { nativeSetter.call(el, el.value); }
-                            el.dispatchEvent(new Event('input', { bubbles: true }));
-                            el.dispatchEvent(new Event('change', { bubbles: true }));
-                            el.dispatchEvent(new Event('blur', { bubbles: true }));
-                        }""")
-                    except Exception:
-                        pass
+                    logging.info("Injecting password in human-like cadence...")
+                    await human_type(pass_input, password_val, min_delay_ms=70, max_delay_ms=130)
                 else:
                     logging.info("Password field not matched by type='password'. Using Tab navigation...")
                     await page.keyboard.press("Tab")
                     await page.wait_for_timeout(random.randint(200, 400))
-                    await page.keyboard.type(password_val, delay=random.randint(70, 130))
+                    for p_char in str(password_val):
+                        await page.keyboard.type(p_char, delay=random.randint(70, 130))
+                        if random.random() < 0.2:
+                            await page.wait_for_timeout(random.randint(100, 200))
 
                 await page.wait_for_timeout(random.randint(300, 500))
 
@@ -332,23 +488,12 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                     for c_sel in captcha_input_selectors:
                         c_loc = search_scope.locator(c_sel).first
                         if await c_loc.count() > 0 and await c_loc.is_visible():
-                            logging.info(f"Filling graphic captcha ({captcha_code}) into {c_sel}...")
-                            await c_loc.focus()
-                            await page.wait_for_timeout(random.randint(200, 400))
-                            await c_loc.fill(captcha_code)
-                            await page.wait_for_timeout(random.randint(400, 700))
+                            logging.info(f"Filling graphic captcha ({captcha_code}) into {c_sel} in human-like cadence...")
+                            await human_type(c_loc, captcha_code, min_delay_ms=60, max_delay_ms=120)
                             break
 
-                checkboxes = search_scope.locator("input[type='checkbox']")
-                chk_count = await checkboxes.count()
-                for c_idx in range(chk_count):
-                    chk = checkboxes.nth(c_idx)
-                    try:
-                        if await chk.is_visible() and not await chk.is_checked():
-                            logging.info(f"Checking required terms/age checkbox {c_idx}...")
-                            await chk.check(force=True)
-                    except Exception:
-                        pass
+                # Ensure all terms, legal age (18+), and privacy agreement checkboxes are checked
+                await ensure_terms_and_agreements_checked(page, search_scope)
 
                 await page.wait_for_timeout(random.randint(300, 600))
 
@@ -401,6 +546,19 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                         await pass_input.press("Enter")
                     else:
                         await page.keyboard.press("Enter")
+
+                # Post-submit validation interception: if a tooltip like "Please check this box" appears, retry immediately
+                await page.wait_for_timeout(600)
+                validation_tooltips = page.locator("[role='tooltip'], .tooltip, .van-toast, [class*='tooltip'], [class*='popover']").filter(
+                    has_text=re.compile(r"(check\s*this\s*box|agree|terms|rules|legal\s*age|proceed)", re.IGNORECASE)
+                )
+                if await validation_tooltips.count() > 0 and await validation_tooltips.first.is_visible():
+                    logging.info("⚠️ Detected agreement validation tooltip. Re-clicking checkboxes and retrying submit...")
+                    await ensure_terms_and_agreements_checked(page, search_scope)
+                    if submit_btn and await submit_btn.is_visible():
+                        await submit_btn.click(force=True)
+                    elif pass_input and await pass_input.count() > 0:
+                        await pass_input.press("Enter")
 
                 slider_res = await solve_slider_puzzle(page, search_scope)
                 if slider_res and forensic_store is not None:

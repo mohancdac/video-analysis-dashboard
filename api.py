@@ -121,6 +121,11 @@ app.mount("/outputs", StaticFiles(directory="outputs"), name="outputs")
 os.makedirs("uploads", exist_ok=True)
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
+@app.get("/health")
+@app.get("/healthz")
+def health_check():
+    return {"status": "ok", "service": "Video Intel Dashboard API"}
+
 @app.on_event("startup")
 def clean_stale_tasks_on_startup():
     """Marks any leftover 'processing' tasks as interrupted if the server restarted."""
@@ -652,6 +657,7 @@ async def run_sequential_investigations(
 
 
 @app.post("/api/v1/investigate")
+@app.post("/v1/investigate")
 async def start_investigation(
     req: InvestigateRequest,
     background_tasks: BackgroundTasks
@@ -791,6 +797,64 @@ def submit_otp(task_id: int, req: OTPRequest):
     return JSONResponse(status_code=404, content={"detail": "Crawler not waiting for OTP or not found"})
 
 
+@app.get("/tasks/active")
+@app.get("/api/tasks/active")
+def get_active_tasks(db: Session = Depends(get_db)):
+    """Returns all currently pending, processing, or waiting-for-otp tasks."""
+    active_tasks = db.query(VideoTask).filter(
+        VideoTask.status.in_(["processing", "pending", "waiting_for_otp", "running"])
+    ).order_by(VideoTask.id.desc()).all()
+    
+    result = []
+    for t in active_tasks:
+        c_state = CRAWLER_STATES.get(t.id, {})
+        result.append({
+            "id": t.id,
+            "original_filename": t.original_filename,
+            "status": t.status,
+            "progress": c_state.get("progress", t.progress),
+            "crawler_state": c_state.get("crawler_state") or c_state.get("status"),
+            "current_phase": c_state.get("current_phase", "running"),
+            "created_at": t.created_at.isoformat() if t.created_at else None
+        })
+    return result
+
+
+@app.post("/tasks/{task_id}/cancel")
+@app.post("/api/tasks/{task_id}/cancel")
+def cancel_task(task_id: int, db: Session = Depends(get_db)):
+    """Cancels an ongoing processing task and releases crawler state."""
+    task = db.query(VideoTask).filter(VideoTask.id == task_id).first()
+    if not task:
+        return JSONResponse(status_code=404, content={"detail": f"Task #{task_id} not found."})
+    
+    if task_id in CRAWLER_STATES:
+        CRAWLER_STATES[task_id]["status"] = "cancelled"
+        if "event" in CRAWLER_STATES[task_id]:
+            CRAWLER_STATES[task_id]["event"].set()
+        CRAWLER_STATES.pop(task_id, None)
+        
+    task.status = "error"
+    task.error_message = "Task cancelled by user / team administrator."
+    db.commit()
+    return {"success": True, "message": f"Task #{task_id} has been cancelled."}
+
+
+@app.post("/system/clean-stale")
+@app.post("/api/system/clean-stale")
+def clean_stale_tasks_endpoint(db: Session = Depends(get_db)):
+    """Cleans up any hung tasks from interrupted sessions."""
+    stale = db.query(VideoTask).filter(VideoTask.status.in_(["processing", "pending", "waiting_for_otp"])).all()
+    cleaned = 0
+    for t in stale:
+        if t.id not in CRAWLER_STATES:
+            t.status = "error"
+            t.error_message = "Cleaned up: Task was interrupted or worker died."
+            cleaned += 1
+    db.commit()
+    return {"cleaned_tasks": cleaned}
+
+
 @app.get("/analyses")
 def list_analyses(db: Session = Depends(get_db)):
     """Lists all completed analyses from the database."""
@@ -830,12 +894,14 @@ def list_analyses_detailed(db: Session = Depends(get_db)):
 
 
 @app.get("/api/v1/ingestion/callbacks")
+@app.get("/v1/ingestion/callbacks")
 def list_callback_history(limit: int = 50):
     """Returns recent callbacks dispatched to OG-PRATS."""
     return get_callback_history(limit=limit)
 
 
 @app.post("/api/v1/ingestion/callbacks/retry/{task_id}")
+@app.post("/v1/ingestion/callbacks/retry/{task_id}")
 def retry_callback_for_task(task_id: int, db: Session = Depends(get_db)):
     """Manually re-dispatches evidence callback for a completed investigation task."""
     task = db.query(VideoTask).filter(VideoTask.id == task_id).first()
@@ -895,7 +961,7 @@ def get_analysis_summary(task_id: str, db: Session = Depends(get_db)):
         return JSONResponse(status_code=400, content={"detail": "Invalid task ID format"})
         
     task = db.query(VideoTask).filter(VideoTask.id == task_id_int).first()
-    if not task or task.status != "complete":
+    if not task or task.status not in ["complete", "completed"]:
         return JSONResponse(status_code=404, content={"detail": "Analysis not found or not completed"})
         
     summary = db.query(AnalysisSummary).filter(AnalysisSummary.task_id == task_id_int).first()

@@ -21,6 +21,7 @@ from crawler_engine.legal_harvester import (
     harvest_footer_legal_intelligence
 )
 from crawler_engine.auth import (
+    ensure_terms_and_agreements_checked,
     switch_login_tab,
     switch_from_register_to_login,
     phase_1_authentication,
@@ -51,6 +52,7 @@ __all__ = [
     "phase_homepage_apk_hunt",
     "perform_smooth_footer_journey",
     "harvest_footer_legal_intelligence",
+    "ensure_terms_and_agreements_checked",
     "switch_login_tab",
     "switch_from_register_to_login",
     "phase_1_authentication",

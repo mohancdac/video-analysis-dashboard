@@ -21,6 +21,24 @@ if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
 from engine.entity_extractor import extract_forensic_intelligence
+import re
+
+
+def _clean_user_facing_text(text: str) -> str:
+    """Sanitizes user-facing text to ensure heavy 'forensic' terminology is replaced with clean, natural words."""
+    if not text or not isinstance(text, str):
+        return text
+    text = re.sub(r'\bforensic narrative assessment\b', 'screenshot summary', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensic assessment\b', 'assessment', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensic summary\b', 'screenshot summary', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensic evidence\b', 'clear evidence', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensic details\b', 'evidence details', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensic observations\b', 'key observations', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensic takeaways\b', 'observations & takeaways', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensic proof frame\b', 'proof frame', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensics\b', 'investigation', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bforensic\b', 'evidence', text, flags=re.IGNORECASE)
+    return text
 
 
 def _image_to_base64(img_path):
@@ -261,12 +279,14 @@ def generate_html_report(output_dir, task_id=None, complaint_id=None):
         # Separate Extracted Keywords from Screenshot Summary
         keywords_section = ""
         summary_section = ai_summary
-        if "**Extracted Keywords**" in ai_summary:
-            parts = ai_summary.split("**Screenshot Summary**")
+        ai_summary_norm = re.sub(r'\*\*Forensic (?:Narrative Assessment|Summary)\*\*', '**Screenshot Summary**', ai_summary, flags=re.IGNORECASE)
+        if "**Extracted Keywords**" in ai_summary_norm:
+            parts = ai_summary_norm.split("**Screenshot Summary**")
             kw_part = parts[0].replace("**Extracted Keywords**", "").strip()
-            keywords_section = kw_part
+            keywords_section = _clean_user_facing_text(kw_part)
             if len(parts) > 1:
                 summary_section = parts[1].strip()
+        summary_section = _clean_user_facing_text(summary_section)
 
         img_tag = f'''
         <div style="text-align: center; margin-bottom: 15px;">
@@ -394,11 +414,11 @@ def generate_html_report(output_dir, task_id=None, complaint_id=None):
                             <span style="background: rgba(56, 189, 248, 0.15); color: {badge_color}; border: 1px solid {badge_color}; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: bold;">{q_cat}</span>
                         </div>
                         <div style="font-size: 11.5px; color: #cbd5e1; margin-bottom: 6px; font-style: italic; background: rgba(0,0,0,0.25); padding: 6px 10px; border-radius: 4px; border-left: 3px solid {badge_color};">
-                            <strong style="color: #f8fafc; font-style: normal;">Forensic Assessment:</strong> {q_brief}
+                            <strong style="color: #f8fafc; font-style: normal;">Assessment:</strong> {q_brief}
                         </div>
                         <div><span style="color: #94a3b8;">Decoded Payload:</span> <code style="color: #38bdf8; font-size: 11px; word-break: break-all;">{q_payload}</code></div>
                         {extra_entities}
-                        <div style="font-size: 10px; color: #64748b; margin-top: 4px;">Source: {q_frame} &nbsp;•&nbsp; Decoded via pyzbar forensic scanner</div>
+                        <div style="font-size: 10px; color: #64748b; margin-top: 4px;">Source: {q_frame} &nbsp;•&nbsp; Decoded via pyzbar scanner</div>
                     </div>
                 </div>
             </div>
@@ -870,7 +890,7 @@ def generate_html_report(output_dir, task_id=None, complaint_id=None):
         <div class="card" style="border-top: 4px solid #38bdf8;">
             <h2>💡 3. Key Findings & Video Takeaways</h2>
             <p style="font-size: 13px; color: #94a3b8; margin-top: 0;">
-                Executive synthesis and forensic observations compiled across the recorded video.
+                Executive synthesis and key observations compiled across the recorded video.
             </p>
             <ul style="padding-left: 20px; margin: 12px 0 0 0;">
                 {takeaways_html}

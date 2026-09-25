@@ -233,15 +233,20 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
 
         if not modal_open and not active_iframe:
             header_selectors = [
+                "header [class*='login' i]", ".header [class*='login' i]",
+                "[class*='header'] [class*='login' i]",
+                "[class*='nav'] [class*='login' i]",
                 ".site-header a[href*='login']",
                 ".buttons__login_bar--login",
                 "a[href*='/login']",
                 ".nav-btn.login", ".nav-btn:has-text('Log in')", ".nav-btn:has-text('Login')",
-                "div.login", "div:has-text('Log In')", "div:has-text('Log in')", "div:has-text('Login')",
                 "button:has-text('Log In')", "button:has-text('Log in')", "button:has-text('Login')",
                 "a:has-text('Log In')", "a:has-text('Log in')", "a:has-text('Login')",
-                "span:has-text('Log In')", "span:has-text('Log in')", "span:has-text('Login')",
-                "[role='button']:has-text('Log In')", "[role='button']:has-text('Login')"
+                "div.login", "div[class*='login-btn' i]", "div[class*='loginBtn' i]",
+                "span:text-is('Log In')", "span:text-is('Log in')", "span:text-is('Login')",
+                "div:text-is('Log In')", "div:text-is('Log in')", "div:text-is('Login')",
+                "[role='button']:has-text('Log In')", "[role='button']:has-text('Login')",
+                "div:has-text('Log In')", "div:has-text('Log in')", "div:has-text('Login')"
             ]
             clicked_login_header = False
             for sel in header_selectors:
@@ -251,6 +256,8 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                     cand = cands.nth(i)
                     if await cand.is_visible():
                         btn_text = (await cand.inner_text()).strip()
+                        if "register" in btn_text.lower() and "login" in btn_text.lower():
+                            continue  # Skip composite parent wrapper
                         if 1 < len(btn_text) < 40 and any(k in btn_text.lower() for k in ["log in", "login", "sign in"]):
                             logging.info(f"Found visible header login trigger ('{btn_text}' via {sel}). Clicking...")
                             await cand.click(force=True)
@@ -269,15 +276,25 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                 if modal_open or active_iframe or clicked_login_header:
                     break
 
-            # If still on home page and no input is found, attempt SPA route navigation to #/login
+            # If still on home page and no input is found, attempt direct route navigation
             if not modal_open and not active_iframe and await page.locator("input:not([type='hidden'])").count() == 0:
                 cur_url = page.url
-                if "#/" in cur_url or "login" not in cur_url.lower():
-                    login_route = cur_url.split("#")[0].rstrip("/") + "/#/login"
-                    logging.info(f"No on-screen login inputs found. Navigating directly to SPA login route: {login_route}")
+                base_url = cur_url.split("#")[0].rstrip("/")
+                login_routes = [
+                    base_url + "/login",
+                    base_url + "/#/login",
+                    base_url + "/user/login",
+                    base_url + "/#/user/login",
+                    base_url + "/account/login"
+                ]
+                for login_route in login_routes:
+                    logging.info(f"No on-screen login inputs found. Probing direct login route: {login_route}")
                     try:
                         await page.goto(login_route, wait_until="domcontentloaded", timeout=8000)
                         await page.wait_for_timeout(2000)
+                        if await page.locator("input[type='password'], input[placeholder*='password' i], input[type='number'], input[type='tel']").count() > 0:
+                            logging.info(f"✔ Successfully landed on login route: {login_route}")
+                            break
                     except Exception as route_e:
                         logging.debug(f"Direct login route attempt notice: {route_e}")
 

@@ -594,12 +594,35 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                 await page.wait_for_timeout(random.randint(300, 600))
 
                 submit_selectors = [
-                    "#login-btn-id", ".login-btn1", "button[type='submit']",
-                    ".van-button--primary", "input[type='submit']",
-                    "button:has-text('Login')", "button:has-text('LOGIN')",
-                    "button:has-text('Log in')", "button:has-text('Sign In')",
-                    "button:has-text('Submit')", "button:has-text('Confirm')",
-                    ".login-btn", ".submit-btn"
+                    "#insideLoginSubmitClick",
+                    "[id*='LoginSubmit' i]",
+                    "[id*='loginSubmit' i]",
+                    "[id*='login_submit' i]",
+                    "#login-btn-id",
+                    ".login-btn1",
+                    ".ui-button--primary",
+                    ".ui-button:has-text('Login')",
+                    ".ui-button:has-text('Log in')",
+                    ".van-button--primary",
+                    ".van-button:has-text('Login')",
+                    ".van-button:has-text('Log in')",
+                    "button[type='submit']",
+                    "input[type='submit']",
+                    "button:text-is('Login')",
+                    "button:text-is('Log in')",
+                    "button:text-is('Log In')",
+                    "button:text-is('LOGIN')",
+                    "button:has-text('Login')",
+                    "button:has-text('LOGIN')",
+                    "button:has-text('Log in')",
+                    "button:has-text('Sign In')",
+                    "button:has-text('Submit')",
+                    "button:has-text('Confirm')",
+                    "button:has-text('登录')",
+                    ".login-btn",
+                    ".submit-btn",
+                    "[role='button']:has-text('Login')",
+                    "[role='button']:has-text('Log in')"
                 ]
 
                 submit_btn = None
@@ -610,6 +633,9 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                         for i in range(count):
                             cand = locs.nth(i)
                             if await cand.is_visible() and not await cand.is_disabled():
+                                btn_txt = ((await cand.inner_text()) or "").strip().lower()
+                                if any(x in btn_txt for x in ["password login", "code login", "quick login", "register"]):
+                                    continue
                                 submit_btn = cand
                                 break
                         if submit_btn:
@@ -625,17 +651,41 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                         for i in range(count):
                             cand = locs.nth(i)
                             if await cand.is_visible():
+                                btn_txt = ((await cand.inner_text()) or "").strip().lower()
+                                if any(x in btn_txt for x in ["password login", "code login", "quick login", "register"]):
+                                    continue
                                 submit_btn = cand
                                 break
                         if submit_btn:
                             break
 
                 if submit_btn:
-                    logging.info("Clicking login submit button...")
+                    logging.info("Clicking login submit button via multi-channel events...")
+                    # 1. Direct Playwright force click
                     try:
-                        await submit_btn.evaluate("btn => { btn.removeAttribute('disabled'); btn.click(); }")
-                    except Exception:
-                        await submit_btn.click(force=True)
+                        await submit_btn.click(force=True, timeout=2000)
+                    except Exception as click_err:
+                        logging.debug(f"Direct force click notice: {click_err}")
+
+                    # 2. Synthetic Pointer/Mouse/Touch DOM event dispatch
+                    try:
+                        await submit_btn.evaluate("""btn => {
+                            btn.removeAttribute('disabled');
+                            ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(evt => {
+                                btn.dispatchEvent(new MouseEvent(evt, { bubbles: true, cancelable: true, view: window }));
+                            });
+                            btn.click();
+                        }""")
+                    except Exception as eval_err:
+                        logging.debug(f"DOM event dispatch notice: {eval_err}")
+
+                    # 3. Coordinate-level bounding box pointer click
+                    try:
+                        box = await submit_btn.bounding_box()
+                        if box:
+                            await page.mouse.click(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+                    except Exception as mouse_err:
+                        logging.debug(f"Bounding box mouse click notice: {mouse_err}")
                 else:
                     logging.info("Submitting login form via Enter on password input...")
                     if pass_input and await pass_input.count() > 0:

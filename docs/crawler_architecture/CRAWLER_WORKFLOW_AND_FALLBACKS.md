@@ -83,6 +83,12 @@ Handles login modals, dedicated pages, and registration redirects with a 4-tier 
   - Extends `alt_candidates` to include platform nicknames/custom handles from seed accounts when standard mobile and account IDs are exhausted.
 * **Human Cadence Typing**:
   - Injects credentials character-by-character with 70–130ms randomized delays and dispatches native `input`, `change`, and `keydown` events.
+* **Multi-Channel Submit Event Pipeline & Tab Pill Disambiguation**:
+  - **The Problem**: Modern mobile SPAs (Vue 3, Vant, React) listen to touch/pointer events rather than simple JavaScript `btn.click()`. Also, navigational pills (like `"Password Login"` or `"Code login"`) share the text `"Login"` and can intercept submit selectors.
+  - **The Solution**: 
+    1. Selectors filter out navigational pills and tabs.
+    2. Submissions fire across 3 synchronized channels: Playwright CDP force click (`click(force=True)`), synthetic DOM event dispatch (`pointerdown` → `mousedown` → `pointerup` → `mouseup` → `click`), and direct bounding-box mouse clicks (`page.mouse.click(x, y)`).
+
 
 ---
 

@@ -50,11 +50,11 @@ def compute_buffer_hashes(buffer):
 def fetch_ssl_certificate_info(domain: str) -> dict:
     """Connects via SSL/TLS socket to extract live X.509 certificate SHA-256 fingerprint & SANs."""
     if not domain or domain == "N/A":
-        return {"sha256": "N/A", "sans": [], "sans_str": "N/A"}
+        return {"sha256": "N/A", "sha256_formatted": "N/A", "sans": [], "sans_str": "N/A"}
 
     clean_domain = domain.replace("https://", "").replace("http://", "").split("/")[0].split(":")[0].strip()
     if not clean_domain:
-        return {"sha256": "N/A", "sans": [], "sans_str": "N/A"}
+        return {"sha256": "N/A", "sha256_formatted": "N/A", "sans": [], "sans_str": "N/A"}
 
     try:
         import socket
@@ -64,16 +64,62 @@ def fetch_ssl_certificate_info(domain: str) -> dict:
             with ctx.wrap_socket(sock, server_hostname=clean_domain) as ssock:
                 der = ssock.getpeercert(binary_form=True)
                 sha256_hash = hashlib.sha256(der).hexdigest()
+                sha256_formatted = ":".join([sha256_hash[i:i+2].upper() for i in range(0, len(sha256_hash), 2)])
                 cert = ssock.getpeercert() or {}
                 sans = [item[1] for item in cert.get('subjectAltName', []) if item[0] == 'DNS']
                 return {
                     "sha256": sha256_hash,
+                    "sha256_formatted": sha256_formatted,
                     "sans": sans,
                     "sans_str": ", ".join(sans[:8]) if sans else f"{clean_domain}, *.{clean_domain}"
                 }
     except Exception as e:
         logging.debug(f"fetch_ssl_certificate_info error for {clean_domain}: {e}")
-        return {"sha256": "N/A", "sans": [], "sans_str": "N/A"}
+        return {"sha256": "N/A", "sha256_formatted": "N/A", "sans": [], "sans_str": "N/A"}
+
+
+def fetch_network_info(domain: str) -> dict:
+    """Resolves DNS IP and retrieves hosting provider (ISP/ASN) and geolocation."""
+    if not domain or domain == "N/A":
+        return {"ip": "N/A", "isp": "N/A", "location": "N/A", "asn": "N/A"}
+    clean_domain = domain.replace("https://", "").replace("http://", "").split("/")[0].split(":")[0].strip()
+    if not clean_domain:
+        return {"ip": "N/A", "isp": "N/A", "location": "N/A", "asn": "N/A"}
+    
+    import socket
+    ip_addr = "N/A"
+    try:
+        ip_addr = socket.gethostbyname(clean_domain)
+    except Exception:
+        pass
+    
+    isp = "N/A"
+    location = "N/A"
+    asn = "N/A"
+    if ip_addr != "N/A":
+        try:
+            import urllib.request
+            req = urllib.request.Request(
+                f"http://ip-api.com/json/{ip_addr}?fields=status,country,regionName,city,isp,org,as",
+                headers={"User-Agent": "Mozilla/5.0"}
+            )
+            with urllib.request.urlopen(req, timeout=3) as resp:
+                data = json.loads(resp.read().decode())
+                if data.get("status") == "success":
+                    city = data.get("city", "")
+                    country = data.get("country", "")
+                    location = f"{city}, {country}".strip(", ") if city or country else "N/A"
+                    isp = data.get("isp") or data.get("org") or "N/A"
+                    asn = data.get("as", "N/A")
+        except Exception:
+            pass
+            
+    return {
+        "ip": ip_addr,
+        "isp": isp,
+        "location": location,
+        "asn": asn
+    }
 
 
 def find_source_video(task_id, base_dir="."):
@@ -522,9 +568,11 @@ def extract_forensic_intelligence(output_dir, video_path=None, task_id=None, com
             "footer_links": legal_intel.get("footer_links", [])
         },
         "ssl_intelligence": fetch_ssl_certificate_info(target_domain),
+        "network_info": fetch_network_info(target_domain),
         "payment_gateway_wire_evidence": {
             "intercepted": len(payment_wire_apis) > 0,
             "count": len(payment_wire_apis),
             "endpoints": payment_wire_apis
         }
     }
+

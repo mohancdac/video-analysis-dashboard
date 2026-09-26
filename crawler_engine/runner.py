@@ -7,7 +7,7 @@ from playwright.async_api import async_playwright, Page
 from playwright_stealth import Stealth
 
 from crawler_engine.credentials import normalize_url_for_login, get_seed_credentials
-from crawler_engine.solvers import wait_for_rendering, bypass_splash_screen
+from crawler_engine.solvers import wait_for_rendering, bypass_splash_screen, solve_cloudflare_turnstile
 from crawler_engine.apk_hunter import harvest_and_dismiss_popups, phase_homepage_apk_hunt
 from crawler_engine.legal_harvester import perform_smooth_footer_journey, harvest_footer_legal_intelligence
 from crawler_engine.auth import phase_1_authentication
@@ -143,6 +143,7 @@ async def crawl_and_record(
                 logging.error(f"Commit navigation fallback failed: {e}")
 
         await wait_for_rendering(page, timeout_ms=8000)
+        await solve_cloudflare_turnstile(page)
 
         await bypass_splash_screen(page, wait_timeout=3.0)
         await harvest_and_dismiss_popups(page, forensic_store, clean_domain)

@@ -87,6 +87,8 @@ def get_seed_credentials(target_url: str, current_page_url: str = None) -> dict:
                         "username": primary_id,
                         "mobile": mobile,
                         "account_id": username,
+                        "username_val": username,
+                        "nickname": username,
                         "email": email,
                         "password": password,
                         "otp_required": otp_req,

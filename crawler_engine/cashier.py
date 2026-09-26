@@ -5,7 +5,8 @@ from playwright.async_api import Page
 from crawler_engine.solvers import (
     solve_slider_puzzle,
     close_popups,
-    dismiss_role_dialogs
+    dismiss_role_dialogs,
+    solve_cloudflare_turnstile
 )
 from crawler_engine.auth import check_and_handle_in_crawl_login, human_type
 
@@ -719,6 +720,7 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
 
         await page.wait_for_timeout(2000)
         await close_popups(page)
+        await solve_cloudflare_turnstile(page)
 
         # =========================================================================
         # 0. WAIT FOR CASHIER DATA TO POPULATE & CLEAR LOADING TOASTS

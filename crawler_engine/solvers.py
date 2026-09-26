@@ -463,3 +463,65 @@ async def solve_graphic_captcha(page: Page) -> str:
                 logging.warning(f"Captcha OCR error on {sel}: {err}")
 
     return ""
+
+
+async def solve_cloudflare_turnstile(page: Page, timeout_sec: float = 6.0) -> bool:
+    """
+    Detects and automatically solves Cloudflare Turnstile / 'Verify you are human' challenge interstitials.
+    Zero-overhead: returns immediately if no Cloudflare challenge is present on screen.
+    """
+    try:
+        # Fast non-blocking check
+        has_cf = await page.locator("iframe[src*='challenges.cloudflare.com'], iframe[src*='turnstile'], div:has-text('Verify you are human'), div:has-text('Performing security verification'), .cf-turnstile").count() > 0
+        if not has_cf:
+            return False
+
+        logging.info("🛡 Cloudflare Turnstile / Challenge detected on page. Initiating human solver...")
+        start_t = time.time()
+
+        while time.time() - start_t < timeout_sec:
+            solved = False
+
+            # Check inside frames
+            for frame in page.frames:
+                try:
+                    if "cloudflare" in (frame.url or "").lower() or "challenge" in (frame.url or "").lower():
+                        cb = frame.locator("input[type='checkbox'], div.ctp-checkbox-label, span.mark, div#challenge-stage, label.ctp-checkbox-label").first
+                        if await cb.count() > 0 and await cb.is_visible():
+                            box = await cb.bounding_box()
+                            if box:
+                                target_x = box["x"] + box["width"] / 2 + random.uniform(-4, 4)
+                                target_y = box["y"] + box["height"] / 2 + random.uniform(-4, 4)
+                                await page.mouse.move(target_x, target_y, steps=random.randint(8, 15))
+                                await page.wait_for_timeout(random.randint(150, 300))
+                                await page.mouse.down()
+                                await page.wait_for_timeout(random.randint(50, 120))
+                                await page.mouse.up()
+                                logging.info(f"✔ Clicked Cloudflare Turnstile checkbox inside iframe: {frame.url}")
+                                solved = True
+                                break
+                except Exception as frame_e:
+                    logging.debug(f"Turnstile frame check notice: {frame_e}")
+
+            # Top-level fallback
+            if not solved:
+                try:
+                    top_cb = page.locator("input[type='checkbox'], div.ctp-checkbox-label, [aria-label*='human' i]").first
+                    if await top_cb.count() > 0 and await top_cb.is_visible():
+                        await top_cb.click(force=True)
+                        logging.info("✔ Clicked top-level Cloudflare checkbox trigger.")
+                        solved = True
+                except Exception:
+                    pass
+
+            await page.wait_for_timeout(1500)
+            still_has_cf = await page.locator("iframe[src*='challenges.cloudflare.com'], div:has-text('Performing security verification')").count() > 0
+            if not still_has_cf:
+                logging.info("✔ Cloudflare Turnstile verification cleared successfully!")
+                return True
+
+        return False
+    except Exception as e:
+        logging.debug(f"Cloudflare Turnstile handler notice: {e}")
+        return False
+

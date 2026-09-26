@@ -82,8 +82,18 @@ async def harvest_footer_legal_intelligence(page: Page, base_url: str, domain: s
         }""")
 
         onpage_text = footer_info.get("text", "")
-        links = footer_info.get("links", [])
-        legal_data["footer_links"] = links[:15]
+        # Filter out WAF / Cloudflare challenge links & text
+        waf_keywords = ["cloudflare", "challenges.cloudflare", "recaptcha", "hcaptcha", "utm_source=challenge"]
+        clean_links = [
+            l for l in links
+            if not any(b in l.get("href", "").lower() or b in l.get("text", "").lower() for b in waf_keywords)
+        ]
+        legal_data["footer_links"] = clean_links[:15]
+
+        # Ignore onpage_text if it is purely a Cloudflare/WAF challenge page
+        is_waf_page = "performance and security by cloudflare" in onpage_text.lower() or "ray id:" in onpage_text.lower()
+        if is_waf_page:
+            onpage_text = re.sub(r"Ray ID:[^\n]+|Performance and Security by Cloudflare|Privacy", "", onpage_text, flags=re.IGNORECASE).strip()
 
         lic_match = re.search(r"\b((?:[0-9]{3,5}/[A-Z]{2,5}|GLH-[A-Z0-9\-]+|[A-Z0-9]{4,10}/[A-Z0-9]{3,6}|OGL/[0-9]{4}/[0-9]{3,4}/[0-9]{3,4}))\b", onpage_text)
         if lic_match:
@@ -107,14 +117,14 @@ async def harvest_footer_legal_intelligence(page: Page, base_url: str, domain: s
             legal_data["company_name"] = corp_match.group(1).strip()
 
         emails = set(re.findall(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,7}\b", onpage_text))
-        legal_data["official_emails"] = list(emails)
+        legal_data["official_emails"] = [e for e in emails if "cloudflare" not in e.lower()]
 
-        for l in links:
+        for l in clean_links:
             href = l.get("href", "").strip()
             href_lower = href.lower()
             if href_lower.startswith("mailto:"):
                 clean_email = href.split(":", 1)[1].split("?")[0].strip()
-                if clean_email and clean_email not in legal_data["official_emails"]:
+                if clean_email and clean_email not in legal_data["official_emails"] and "cloudflare" not in clean_email.lower():
                     legal_data["official_emails"].append(clean_email)
             elif "t.me/" in href_lower or "telegram.me/" in href_lower:
                 if href not in legal_data["official_telegrams"]:
@@ -128,7 +138,7 @@ async def harvest_footer_legal_intelligence(page: Page, base_url: str, domain: s
                 elif href not in legal_data["official_whatsapps"]:
                     legal_data["official_whatsapps"].append(href)
 
-        target_subpages = [l for l in links if any(k in l.get("text", "").lower() for k in ["about", "terms", "license", "company", "rules", "policy"])]
+        target_subpages = [l for l in clean_links if any(k in l.get("text", "").lower() for k in ["about", "terms", "license", "company", "rules", "policy"])]
 
         for sp in target_subpages[:3]:
             bg_page = None
@@ -164,7 +174,7 @@ async def harvest_footer_legal_intelligence(page: Page, base_url: str, domain: s
                             break
                 sub_emails = set(re.findall(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,7}\b", sub_text))
                 for em in sub_emails:
-                    if em not in legal_data["official_emails"]:
+                    if em not in legal_data["official_emails"] and "cloudflare" not in em.lower():
                         legal_data["official_emails"].append(em)
                 if not legal_data.get("disclaimer_text"):
                     disc_match = re.search(r"(disclaimer|responsible\s*gaming|18\+|gambling\s*is|not\s*a\s*licensed)[^\n]{0,300}", sub_text, re.IGNORECASE)
@@ -179,7 +189,7 @@ async def harvest_footer_legal_intelligence(page: Page, base_url: str, domain: s
                     except Exception:
                         pass
 
-        if not legal_data.get("disclaimer_text"):
+        if not legal_data.get("disclaimer_text") and not is_waf_page:
             legal_data["disclaimer_text"] = onpage_text[:1000]
         forensic_store["legal_intelligence"] = legal_data
         logging.info(f"✔ Legal Intelligence Harvested: Company: '{legal_data['company_name']}', Reg: '{legal_data['registration_number']}', License: '{legal_data['license_number']}', Emails: {legal_data['official_emails']}")

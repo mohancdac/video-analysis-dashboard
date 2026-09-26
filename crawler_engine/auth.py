@@ -72,6 +72,7 @@ async def ensure_terms_and_agreements_checked(page: Page, search_scope=None) -> 
     """
     Finds and checks all terms of service, legal age (18+), privacy policy,
     and agreement checkboxes/toggles in login and registration forms.
+    Excludes mode-switch toggles (e.g. 'This is the account', 'This is the mobile phone').
     Handles native inputs (including CSS-hidden opacity:0 inputs), custom UI widgets, and label elements.
     """
     scope = search_scope if search_scope is not None else page
@@ -85,6 +86,16 @@ async def ensure_terms_and_agreements_checked(page: Page, search_scope=None) -> 
                 const root = container || document;
                 const checkboxes = root.querySelectorAll('input[type="checkbox"]');
                 checkboxes.forEach(cb => {
+                    const parentText = (cb.parentElement ? cb.parentElement.innerText : '').toLowerCase();
+                    const labelText = (cb.id ? (root.querySelector(`label[for="${cb.id}"]`) || {}).innerText || '' : '').toLowerCase();
+                    const combined = (parentText + ' ' + labelText + ' ' + (cb.name || '') + ' ' + (cb.id || '')).toLowerCase();
+                    
+                    // Strictly ignore mode switches (e.g. "This is the account", "This is the mobile phone")
+                    const isModeSwitch = (combined.includes('account') && combined.includes('this is')) || 
+                                         (combined.includes('mobile') && combined.includes('this is')) ||
+                                         (combined.includes('phone') && combined.includes('this is'));
+                    if (isModeSwitch) return;
+
                     if (!cb.checked) {
                         cb.checked = true;
                         cb.dispatchEvent(new Event('input', { bubbles: true }));
@@ -131,6 +142,15 @@ async def ensure_terms_and_agreements_checked(page: Page, search_scope=None) -> 
             for i in range(c_count):
                 el = locs.nth(i)
                 if await el.is_visible():
+                    txt = ((await el.inner_text()) or "").lower()
+                    p_txt = ""
+                    try:
+                        p_txt = ((await el.evaluate("e => e.parentElement ? e.parentElement.innerText : ''")) or "").lower()
+                    except Exception:
+                        pass
+                    combined = txt + " " + p_txt
+                    if ("account" in combined and "this is" in combined) or ("mobile" in combined and "this is" in combined) or ("phone" in combined and "this is" in combined):
+                        continue
                     logging.info(f"✔ [Checkbox Engine] Clicking custom checkbox widget: '{c_sel}'...")
                     await el.click(force=True)
                     checked_count += 1
@@ -150,6 +170,9 @@ async def ensure_terms_and_agreements_checked(page: Page, search_scope=None) -> 
             lbl = labels.nth(i)
             if await lbl.is_visible():
                 txt = (await lbl.inner_text()).strip()
+                low_txt = txt.lower()
+                if ("account" in low_txt and "this is" in low_txt) or ("mobile" in low_txt and "this is" in low_txt):
+                    continue
                 if 4 < len(txt) < 180:
                     has_unchecked = await lbl.locator("input[type='checkbox']:not(:checked)").count() > 0
                     has_cb_role = await lbl.locator("[role='checkbox']").count() > 0
@@ -315,6 +338,7 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
         mobile_val = creds.get("mobile")
         account_id_val = creds.get("account_id")
         username_val = creds.get("username")
+        nickname_val = creds.get("nickname") or creds.get("username_val")
         email_val = creds.get("email") or creds.get("email_id")
         password_val = creds.get("password") or "Shinchan@2001"
 
@@ -322,6 +346,8 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
             account_id_val = re.sub(r"\s*\(.*?\)", "", str(account_id_val)).strip()
         if username_val:
             username_val = re.sub(r"\s*\(.*?\)", "", str(username_val)).strip()
+        if nickname_val:
+            nickname_val = re.sub(r"\s*\(.*?\)", "", str(nickname_val)).strip()
         if email_val:
             email_val = re.sub(r"\s*\(.*?\)", "", str(email_val)).strip()
         if mobile_val:
@@ -345,22 +371,43 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                     await switch_login_tab(page, "account", current_scope)
                 await page.wait_for_timeout(600)
 
+                # Form-level mode switches (e.g., "This is the mobile phone number" vs "This is the account")
+                try:
+                    if is_mobile_attempt:
+                        mob_toggle = current_scope.locator("label, div, span, p").filter(
+                            has_text=re.compile(r"^\s*(this is the mobile|mobile phone number|phone number|手机号?)\s*$", re.IGNORECASE)
+                        )
+                        if await mob_toggle.count() > 0 and await mob_toggle.first.is_visible():
+                            await mob_toggle.first.click(force=True)
+                            await page.wait_for_timeout(200)
+                    else:
+                        acct_toggle = current_scope.locator("label, div, span, p").filter(
+                            has_text=re.compile(r"^\s*(this is the account|account login|profile login|账号)\s*$", re.IGNORECASE)
+                        )
+                        if await acct_toggle.count() > 0 and await acct_toggle.first.is_visible():
+                            await acct_toggle.first.click(force=True)
+                            await page.wait_for_timeout(200)
+                except Exception:
+                    pass
+
                 user_selectors = []
                 if is_mobile_attempt:
                     user_selectors.extend([
+                        'input[placeholder*="phone number" i]:not([readonly])',
+                        'input[placeholder*="mobile" i]:not([readonly])',
+                        'input[placeholder*="phone" i]:not([readonly])',
                         'input[name="userNumber"]',
                         'input[name*="usernumber" i]',
                         'input[name="mobile"]',
                         'input[name*="mobile" i]',
                         'input[name="phone"]',
                         'input[name*="phone" i]',
-                        'input[placeholder*="phone number" i]',
-                        'input[placeholder*="mobile" i]',
-                        'input[placeholder*="phone" i]',
-                        'input[type="tel"]',
-                        'input[type="number"]',
+                        'input[type="tel"]:not([readonly])',
+                        'input[type="number"]:not([readonly])',
                         '.van-field__control[type="tel"]',
-                        'input[placeholder*="number" i]:not([placeholder*="+91"])'
+                        '.van-field__control[type="text"]',
+                        'input[placeholder*="number" i]:not([placeholder*="+91"]):not([placeholder*="+"]):not([readonly])',
+                        'input[placeholder*="telephone" i]:not([readonly])'
                     ])
                 else:
                     user_selectors.extend([
@@ -385,8 +432,8 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                     'input#username',
                     'input[name="username"]',
                     'input[name="userNumber"]',
-                    'input[type="text"]:not([placeholder*="search" i]):not([placeholder*="+91"])',
-                    'input:not([type="password"]):not([type="checkbox"]):not([type="hidden"]):not([placeholder*="search" i]):not([placeholder*="+91"])'
+                    'input[type="text"]:not([placeholder*="search" i]):not([placeholder*="+91"]):not([readonly])',
+                    'input:not([type="password"]):not([type="checkbox"]):not([type="hidden"]):not([placeholder*="search" i]):not([placeholder*="+91"]):not([readonly])'
                 ])
 
                 user_input = None
@@ -397,12 +444,61 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                         for i in range(count):
                             cand = locs.nth(i)
                             if await cand.is_visible():
+                                # Prevent Country Dial-Code Dropdown / Prefix Box Hijack
+                                try:
+                                    is_readonly = (await cand.get_attribute("readonly")) is not None
+                                    is_disabled = (await cand.get_attribute("disabled")) is not None
+                                    val = ((await cand.input_value()) or "").strip()
+                                    aria_label = ((await cand.get_attribute("aria-label")) or "").lower()
+                                    ph = ((await cand.get_attribute("placeholder")) or "").lower()
+
+                                    if is_disabled:
+                                        continue
+
+                                    if is_mobile_attempt:
+                                        if is_readonly and ("+91" in val or "91" in val or "+" in val or "country" in aria_label or "code" in aria_label):
+                                            logging.debug(f"Skipping readonly country code prefix widget ({val})")
+                                            continue
+                                        if val in ["+91", "91", "+", "+1", "+44", "+86", "+84"] and ph in ["", "+91", "91", "+"]:
+                                            logging.debug(f"Skipping static country dial-code input ({val})")
+                                            continue
+                                        if "country" in aria_label or "dial" in aria_label:
+                                            continue
+                                except Exception:
+                                    pass
+
                                 user_input = cand
                                 break
                         if user_input:
                             break
                     if user_input:
                         break
+
+                # Explicit Compound / Split Phone Input Sibling Fallback
+                if is_mobile_attempt and not user_input:
+                    split_selectors = [
+                        ".country-select ~ input, [class*='country'] ~ input, [class*='prefix'] ~ input, [class*='dial'] ~ input",
+                        "div:has(span:has-text('+91')) input:not([value*='+91'])",
+                        "div:has(div:has-text('+91')) input:not([value*='+91'])",
+                        "div:has(span:has-text('+')) input:not([value*='+']):not([readonly])",
+                        ".van-field:has(.van-field__left-icon) input",
+                        "div[class*='phone'] input:not([readonly])",
+                        "div[class*='mobile'] input:not([readonly])"
+                    ]
+                    for s_sel in split_selectors:
+                        try:
+                            s_locs = current_scope.locator(s_sel)
+                            s_count = await s_locs.count()
+                            for s_i in range(s_count):
+                                s_cand = s_locs.nth(s_i)
+                                if await s_cand.is_visible() and (await s_cand.get_attribute("readonly")) is None:
+                                    logging.info(f"✔ [Compound Phone Resolver] Found subscriber number input via split selector: {s_sel}")
+                                    user_input = s_cand
+                                    break
+                            if user_input:
+                                break
+                        except Exception:
+                            pass
 
                 if not user_input:
                     logging.warning(f"Could not locate identifier input field for target '{target_id}'.")
@@ -664,6 +760,11 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
             clean_em = re.sub(r"\s*\(.*?\)", "", str(email_val)).strip()
             if clean_em and clean_em not in alt_candidates:
                 alt_candidates.append(clean_em)
+
+        if nickname_val:
+            clean_nick = re.sub(r"\s*\(.*?\)", "", str(nickname_val)).strip()
+            if clean_nick and clean_nick not in alt_candidates:
+                alt_candidates.append(clean_nick)
 
         # Build Non-Destructive Mobile Candidates Queue
         mobile_candidates = []

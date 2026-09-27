@@ -218,7 +218,11 @@ async def run_batch(accounts, concurrency=4):
                 "--no-sandbox",
                 "--disable-setuid-sandbox",
                 "--disable-gpu",
-                "--disable-dev-shm-usage"
+                "--disable-dev-shm-usage",
+                "--enable-features=SharedArrayBuffer,WebAssemblyTiering",
+                "--disable-background-timer-throttling",
+                "--disable-backgrounding-occluded-windows",
+                "--disable-renderer-backgrounding"
             ]
         )
 

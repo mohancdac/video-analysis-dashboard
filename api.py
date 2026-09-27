@@ -1062,3 +1062,49 @@ def get_analysis_report_alias(task_id: str, format: str = "html", db: Session = 
     return export_analysis_report(task_id=task_id, export_format=format, db=db)
 
 
+# =========================================================================
+# 🧪 Automated Forensic Benchmark & Quality Test Suite Endpoints
+# =========================================================================
+from crawler_engine.benchmark_manager import benchmark_manager
+
+class BenchmarkStartRequest(BaseModel):
+    mode: str = "fast_auth"
+    limit: Optional[int] = None
+    site: Optional[str] = None
+    concurrency: int = 3
+
+@app.post("/benchmark/start")
+@app.post("/api/benchmark/start")
+async def start_seed_benchmark(req: BenchmarkStartRequest):
+    """Starts concurrent automated benchmark across seeded accounts."""
+    res = await benchmark_manager.start_benchmark(
+        mode=req.mode,
+        limit=req.limit,
+        site_filter=req.site,
+        concurrency=req.concurrency
+    )
+    return res
+
+@app.get("/benchmark/status")
+@app.get("/api/benchmark/status")
+def get_seed_benchmark_status():
+    """Returns real-time progress, live ETA, active browser targets, and KPI metrics."""
+    return benchmark_manager.get_status()
+
+@app.post("/benchmark/stop")
+@app.post("/api/benchmark/stop")
+async def stop_seed_benchmark():
+    """Stops the active benchmark run."""
+    return await benchmark_manager.stop_benchmark()
+
+@app.get("/benchmark/report/html")
+@app.get("/api/benchmark/report/html")
+def get_seed_benchmark_html():
+    """Serves the latest interactive HTML benchmark scorecard."""
+    report_path = Path("outputs/benchmark_results/benchmark_report_latest.html")
+    if not report_path.exists():
+        return JSONResponse(status_code=404, content={"detail": "Benchmark report not found. Run a benchmark first."})
+    return FileResponse(str(report_path), media_type="text/html")
+
+
+

@@ -163,6 +163,24 @@ streamlit run dashboard.py --server.address 0.0.0.0 --server.port 8501
 
 ---
 
+### Terminal 3: Automated Seed Account Forensic Benchmark Suite
+To test all or a subset of seed accounts after making any code change (evaluating Login, QR codes, Company details, Social links, and APKs):
+
+```bash
+# Test top 5 seed accounts (Fast verification, ~45 seconds)
+./venv/bin/python scripts/benchmark_seed_accounts.py --limit 5
+
+# Test a specific target website (e.g. Puntit, Tashan, etc.)
+./venv/bin/python scripts/benchmark_seed_accounts.py --site puntit
+
+# Test ALL 130+ seed accounts with 4 concurrent workers
+./venv/bin/python scripts/benchmark_seed_accounts.py --all --concurrency 4
+```
+* Generates an interactive scorecard in terminal with percentage pass rates.
+* Generates an interactive HTML dashboard: `outputs/benchmark_results/benchmark_report_latest.html`.
+
+---
+
 ## 6. 🔄 How an Investigation Task Runs (Lifecycle Walkthrough)
 
 When you submit a URL (e.g., `https://www.puntit-cricket.com`) in the dashboard:

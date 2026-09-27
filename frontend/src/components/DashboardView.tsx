@@ -21,6 +21,7 @@ import { WebInvestigatorView } from "./operations/WebInvestigatorView";
 import { ManualUploadView } from "./operations/ManualUploadView";
 import { OgPratsMonitorView } from "./operations/OgPratsMonitorView";
 import { PastReportsArchiveView } from "./operations/PastReportsArchiveView";
+import { BenchmarkView } from "./operations/BenchmarkView";
 
 export default function DashboardView() {
   const router = useRouter();
@@ -140,6 +141,16 @@ export default function DashboardView() {
         >
           📋 Past Reports Library
         </button>
+        <button
+          onClick={() => router.push("/?view=benchmark")}
+          className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
+            !taskId && activeView === "benchmark"
+              ? "bg-white text-slate-900 shadow-sm"
+              : "text-slate-600 hover:text-slate-900"
+          }`}
+        >
+          🧪 Seed Benchmark Suite
+        </button>
       </div>
 
       <button
@@ -161,6 +172,7 @@ export default function DashboardView() {
         {activeView === "upload" && <ManualUploadView />}
         {activeView === "og_prats" && <OgPratsMonitorView />}
         {activeView === "reports" && <PastReportsArchiveView />}
+        {activeView === "benchmark" && <BenchmarkView />}
       </div>
     );
   }

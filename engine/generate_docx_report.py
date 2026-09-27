@@ -850,13 +850,24 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     addr = legal_data.get("registered_address") or "N/A"
 
     # Official Social Support Channels
+    social_intel = intel.get("social_intelligence", {})
     support_channels = []
-    for wa in legal_data.get("official_whatsapps", []):
+    for wa in legal_data.get("official_whatsapps", []) or social_intel.get("whatsapps", []):
         support_channels.append(f"WhatsApp: {wa}")
-    for tg in legal_data.get("official_telegrams", []):
+    for tg in legal_data.get("official_telegrams", []) or social_intel.get("telegrams", []):
         support_channels.append(f"Telegram: {tg}")
-    for em in legal_data.get("official_emails", []):
+    for yt in social_intel.get("youtubes", []):
+        support_channels.append(f"YouTube: {yt}")
+    for insta in social_intel.get("instagrams", []):
+        support_channels.append(f"Instagram: {insta}")
+    for fb in social_intel.get("facebooks", []):
+        support_channels.append(f"Facebook: {fb}")
+    for tw in social_intel.get("twitters", []):
+        support_channels.append(f"X/Twitter: {tw}")
+    for em in legal_data.get("official_emails", []) or social_intel.get("support_emails", []):
         support_channels.append(f"Email: {em}")
+    for lc in social_intel.get("live_chat_widgets", []):
+        support_channels.append(f"LiveChat: {lc}")
     support_disp = ", ".join(support_channels) if support_channels else "N/A (Concealed on platform)"
 
     obs_lines = []

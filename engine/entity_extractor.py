@@ -496,12 +496,44 @@ def extract_forensic_intelligence(output_dir, video_path=None, task_id=None, com
 
     apk_list = crawler_forensics.get("apks", [])
     legal_intel = crawler_forensics.get("legal_intelligence", {})
+    social_intel = crawler_forensics.get("social_intelligence", {})
     payment_wire_apis = crawler_forensics.get("payment_apis", [])
+    promo_qrs = crawler_forensics.get("promo_qr_codes", [])
+
+    # Incorporate promo QR codes discovered during pre-dismissal phase
+    for pq in promo_qrs:
+        p_raw = pq.get("raw_payload")
+        if p_raw and p_raw not in seen_qr_payloads:
+            seen_qr_payloads.add(p_raw)
+            qr_detected = True
+            pq_idx = len(all_qr_evidence) + 1
+            pq_record = {
+                "index": pq_idx,
+                "category": pq.get("category", "CRYPTO_PAYMENT" if "crypto" in pq.get("purpose", "").lower() else "OTHER"),
+                "purpose": pq.get("purpose", "Promotional Modal QR Payload"),
+                "brief": pq.get("brief", "Pre-dismissal promotional QR code."),
+                "target": pq.get("target", p_raw),
+                "raw_payload": p_raw,
+                "merchant_name": pq.get("merchant_name") or "N/A",
+                "upi_id": pq.get("upi_id") or "N/A",
+                "amount": pq.get("amount") or "N/A",
+                "currency": pq.get("currency") or "INR",
+                "transaction_note": pq.get("transaction_note") or "N/A",
+                "transaction_ref": pq.get("transaction_ref") or "N/A",
+                "proof_frame": pq.get("proof_frame"),
+                "frame_name": "promo_banner_modal",
+                "timestamp": 0.0,
+                "qr_crop_path": pq.get("qr_crop_path"),
+                "details": pq.get("details", {})
+            }
+            all_qr_evidence.append(pq_record)
+            if not primary_qr:
+                primary_qr = pq_record
 
     # Cross-correlate official support emails and telegrams if found
-    official_emails = legal_intel.get("official_emails", [])
-    official_tgs = legal_intel.get("official_telegrams", [])
-    official_was = legal_intel.get("official_whatsapps", [])
+    official_emails = list(dict.fromkeys(legal_intel.get("official_emails", []) + social_intel.get("support_emails", [])))
+    official_tgs = list(dict.fromkeys(legal_intel.get("official_telegrams", []) + social_intel.get("telegrams", [])))
+    official_was = list(dict.fromkeys(legal_intel.get("official_whatsapps", []) + social_intel.get("whatsapps", [])))
 
     return {
         "case_metadata": {
@@ -550,6 +582,16 @@ def extract_forensic_intelligence(output_dir, video_path=None, task_id=None, com
             "official_emails": official_emails,
             "official_telegrams": official_tgs,
             "official_whatsapps": official_was
+        },
+        "social_intelligence": {
+            "telegrams": official_tgs,
+            "whatsapps": official_was,
+            "youtubes": social_intel.get("youtubes", []),
+            "instagrams": social_intel.get("instagrams", []),
+            "facebooks": social_intel.get("facebooks", []),
+            "twitters": social_intel.get("twitters", []),
+            "support_emails": official_emails,
+            "live_chat_widgets": social_intel.get("live_chat_widgets", [])
         },
         "apk_evidence": {
             "apk_discovered": len(apk_list) > 0,

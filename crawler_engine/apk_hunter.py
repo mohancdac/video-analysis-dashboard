@@ -6,6 +6,7 @@ import logging
 import hashlib
 from datetime import datetime
 from urllib.parse import urlparse, urljoin
+import cv2
 from playwright.async_api import Page
 from crawler_engine.solvers import dismiss_role_dialogs, close_popups
 
@@ -143,11 +144,60 @@ async def inspect_and_harvest_dialog_apks(page: Page, forensic_store: dict = Non
         logging.debug(f"inspect_and_harvest_dialog_apks error: {e}")
 
 
+async def inspect_and_harvest_dialog_promos(page: Page, forensic_store: dict = None, domain: str = ""):
+    """
+    Phase 1.1: Pre-Dismissal Promo Banner & Modal Scanner.
+    Inspects visible modals, dialogs, and floating promotion overlays for:
+    - On-screen QR codes (Crypto deposit wallets, UPI QR promos)
+    - WhatsApp and Telegram promotional channels
+    before any dismissal buttons are clicked.
+    """
+    if forensic_store is None:
+        return
+    try:
+        # Check if any modal/dialog/announcement overlay is currently visible
+        has_dialog = await page.evaluate("""() => {
+            const dialogs = document.querySelectorAll(
+                '[role="dialog"], [aria-modal="true"], .van-dialog, .van-popup, .modal, .ant-modal, ' +
+                '[class*="dialog"], [class*="modal"], [class*="announcement"], [class*="notice"], [class*="promo"]'
+            );
+            for (const d of dialogs) {
+                const r = d.getBoundingClientRect();
+                if (r.width > 50 && r.height > 50 && window.getComputedStyle(d).display !== 'none') {
+                    return true;
+                }
+            }
+            return false;
+        }""")
+
+        if has_dialog:
+            logging.info("📸 [PRE-DISMISSAL] Detected visible promotional modal/banner. Capturing frame for QR & promo scan...")
+            screenshot_bytes = await page.screenshot(full_page=False)
+            if screenshot_bytes:
+                import numpy as np
+                nparr = np.frombuffer(screenshot_bytes, np.uint8)
+                img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+                if img is not None:
+                    from engine.qr_scanner import scan_all_qr_codes
+                    promo_qrs = scan_all_qr_codes(img)
+                    for q in promo_qrs:
+                        raw_payload = q.get("raw_payload")
+                        if raw_payload:
+                            promo_list = forensic_store.setdefault("promo_qr_codes", [])
+                            if raw_payload not in [p.get("raw_payload") for p in promo_list]:
+                                promo_list.append(q)
+                                logging.info(f"✔ [PRE-DISMISSAL] Detected Promo QR Code: {q.get('purpose')} -> {raw_payload[:60]}")
+    except Exception as e:
+        logging.debug(f"Pre-dismissal promo scan error: {e}")
+
+
 async def harvest_and_dismiss_popups(page: Page, forensic_store: dict = None, domain: str = ""):
-    """Inspects modals for APKs then safely dismisses popups."""
+    """Inspects modals for APKs and Promo QRs/Contacts then safely dismisses popups."""
+    await inspect_and_harvest_dialog_promos(page, forensic_store, domain)
     await inspect_and_harvest_dialog_apks(page, forensic_store, page.url, domain)
     await dismiss_role_dialogs(page)
     await close_popups(page)
+
 
 
 async def phase_homepage_apk_hunt(page: Page, forensic_store: dict = None, base_url: str = "", domain: str = ""):

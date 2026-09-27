@@ -8,7 +8,8 @@ from crawler_engine.solvers import (
     wait_for_rendering,
     close_popups,
     bypass_splash_screen,
-    solve_graphic_captcha
+    solve_graphic_captcha,
+    wait_and_solve_altcha
 )
 from crawler_engine.apk_hunter import (
     download_apk_in_background,
@@ -46,6 +47,7 @@ __all__ = [
     "close_popups",
     "bypass_splash_screen",
     "solve_graphic_captcha",
+    "wait_and_solve_altcha",
     "download_apk_in_background",
     "inspect_and_harvest_dialog_apks",
     "harvest_and_dismiss_popups",

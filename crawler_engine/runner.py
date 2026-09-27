@@ -10,6 +10,7 @@ from crawler_engine.credentials import normalize_url_for_login, get_seed_credent
 from crawler_engine.solvers import wait_for_rendering, bypass_splash_screen, solve_cloudflare_turnstile
 from crawler_engine.apk_hunter import harvest_and_dismiss_popups, phase_homepage_apk_hunt
 from crawler_engine.legal_harvester import perform_smooth_footer_journey, harvest_footer_legal_intelligence
+from crawler_engine.social_harvester import harvest_social_channels, merge_social_intelligence
 from crawler_engine.auth import phase_1_authentication
 from crawler_engine.cashier import (
     phase_2_context_exploration,
@@ -62,7 +63,11 @@ async def crawl_and_record(
                 "--no-sandbox",
                 "--disable-setuid-sandbox",
                 "--disable-gpu",
-                "--disable-dev-shm-usage"
+                "--disable-dev-shm-usage",
+                "--enable-features=SharedArrayBuffer,WebAssemblyTiering",
+                "--disable-background-timer-throttling",
+                "--disable-backgrounding-occluded-windows",
+                "--disable-renderer-backgrounding"
             ]
         )
         context = await browser.new_context(
@@ -80,13 +85,17 @@ async def crawl_and_record(
         async def handle_payment_response(response):
             try:
                 resp_url = response.url.lower()
-                if any(kw in resp_url for kw in ["pay", "order", "deposit", "gateway", "cashier", "upi", "checkout", "recharge"]):
+                if any(kw in resp_url for kw in ["pay", "order", "deposit", "gateway", "cashier", "upi", "checkout", "recharge", "crypto", "wallet"]):
                     ct = response.headers.get("content-type", "").lower()
                     if "application/json" in ct or "text/json" in ct:
                         json_data = await response.json()
                         if isinstance(json_data, dict):
-                            keys_str = " ".join(json_data.keys()).lower()
-                            if any(k in keys_str for k in ["vpa", "upi", "order", "amount", "merchant", "qrcode", "pay_url", "url", "qr"]):
+                            keys_str = " ".join(str(k) for k in json_data.keys()).lower()
+                            vals_str = json.dumps(json_data).lower()
+                            if any(k in keys_str + vals_str for k in [
+                                "vpa", "upi", "order", "amount", "merchant", "qrcode", "pay_url", "url", "qr",
+                                "trc20", "bep20", "usdt", "wallet", "ifsc", "account", "bank"
+                            ]):
                                 api_record = {
                                     "url": response.url,
                                     "status": response.status,
@@ -148,6 +157,15 @@ async def crawl_and_record(
         await bypass_splash_screen(page, wait_timeout=3.0)
         await harvest_and_dismiss_popups(page, forensic_store, clean_domain)
 
+        # STAGE 1: Pre-Login Social & Support Footprint (Public)
+        try:
+            pre_social = await harvest_social_channels(page, stage="pre_login")
+            forensic_store["social_intelligence"] = merge_social_intelligence(
+                forensic_store.get("social_intelligence", {}), pre_social
+            )
+        except Exception as s_err:
+            logging.debug(f"Pre-login social harvesting notice: {s_err}")
+
         creds = get_seed_credentials(url, current_page_url=page.url)
 
         if creds:
@@ -172,6 +190,16 @@ async def crawl_and_record(
 
         await phase_2_context_exploration(page, state_callback, creds=creds, otp_callback=otp_callback)
         await phase_3_affiliate_profile(page, state_callback, creds=creds, otp_callback=otp_callback)
+
+        # STAGE 2: Post-Login Social & Support Footprint (VIP / Member Drawers)
+        try:
+            post_social = await harvest_social_channels(page, stage="post_login")
+            forensic_store["social_intelligence"] = merge_social_intelligence(
+                forensic_store.get("social_intelligence", {}), post_social
+            )
+        except Exception as s_err2:
+            logging.debug(f"Post-login social harvesting notice: {s_err2}")
+
         await phase_4_financial_execution(page, state_callback, creds=creds, otp_callback=otp_callback, forensic_store=forensic_store)
 
         if state_callback:

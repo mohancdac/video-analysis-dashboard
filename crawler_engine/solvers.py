@@ -3,6 +3,8 @@ import re
 import time
 import random
 import logging
+import json
+import hashlib
 import base64
 import cv2
 import numpy as np
@@ -524,4 +526,212 @@ async def solve_cloudflare_turnstile(page: Page, timeout_sec: float = 6.0) -> bo
     except Exception as e:
         logging.debug(f"Cloudflare Turnstile handler notice: {e}")
         return False
+
+
+async def wait_and_solve_altcha(page: Page, search_scope=None, timeout_sec: float = 8.0) -> bool:
+    """
+    Detects, synchronizes with, and automatically solves ALTCHA WebAssembly Proof-of-Work (PoW) challenges.
+    
+    1. Checks if an ALTCHA widget (<altcha-widget>), hidden input (`input[name="altcha"]`), or active challenge is present.
+    2. If present:
+       - Automatically activates the widget if needed (clicking unverified checkbox / dispatching activation).
+       - Waits for the client's WebAssembly / WebWorker solver to complete (`state === 'verified'` or non-empty input).
+       - Fast Fallback: If client WASM worker is slow or throttled, extracts the challenge (salt, challenge hash, maxnumber, algorithm, signature),
+         solves the SHA-256 Proof-of-Work directly in Python (< 0.2s), and injects the verified payload base64 string into the DOM
+         and dispatches reactive events.
+    3. Zero overhead on sites without ALTCHA: returns immediately in < 5ms.
+    """
+    scope = search_scope if search_scope is not None else page
+    try:
+        # Fast non-blocking detection in DOM
+        altcha_info = await page.evaluate('''() => {
+            const widget = document.querySelector('altcha-widget, [data-altcha], .altcha, [class*="altcha"]');
+            const input = document.querySelector('input[name="altcha"], input[name*="altcha" i], [data-name="altcha"]');
+            
+            if (!widget && !input && !window._altchaChallenge && !window.altcha) {
+                return { detected: false };
+            }
+            
+            let state = 'unverified';
+            let val = '';
+            let challengeData = null;
+            let challengeUrl = '';
+            
+            if (widget) {
+                state = widget.getAttribute('state') || widget.state || 'unverified';
+                val = widget.getAttribute('value') || widget.value || '';
+                challengeUrl = widget.getAttribute('challengeurl') || '';
+                const cJson = widget.getAttribute('challengejson') || (widget._challenge ? JSON.stringify(widget._challenge) : null);
+                if (cJson) {
+                    try { challengeData = JSON.parse(cJson); } catch(e) {}
+                }
+            }
+            
+            if (input && !val) {
+                val = input.value || '';
+                if (val && val.length > 20) {
+                    state = 'verified';
+                }
+            }
+            
+            return {
+                detected: true,
+                state: state,
+                value: val,
+                hasWidget: Boolean(widget),
+                hasInput: Boolean(input),
+                hasShadow: Boolean(widget && widget.shadowRoot),
+                challengeUrl: challengeUrl,
+                challengeData: challengeData
+            };
+        }''')
+        
+        if not altcha_info or not altcha_info.get("detected"):
+            return False
+            
+        logging.info("🛡 ALTCHA WebAssembly Proof-of-Work challenge detected on page. Initiating synchronization...")
+        
+        # 1. If already solved/verified with valid token
+        if altcha_info.get("state") == "verified" and altcha_info.get("value") and len(altcha_info.get("value")) > 20:
+            logging.info("✔ ALTCHA Proof-of-Work is already verified and populated.")
+            return True
+            
+        # 2. Trigger native verification if unverified
+        try:
+            await page.evaluate('''() => {
+                const widget = document.querySelector('altcha-widget');
+                if (widget) {
+                    if (widget.shadowRoot) {
+                        const cb = widget.shadowRoot.querySelector('input[type="checkbox"]');
+                        if (cb && !cb.checked) {
+                            cb.click();
+                        }
+                    }
+                    if (typeof widget.verify === 'function') {
+                        try { widget.verify(); } catch(e) {}
+                    }
+                }
+            }''')
+        except Exception as trig_e:
+            logging.debug(f"ALTCHA trigger notice: {trig_e}")
+            
+        # 3. Wait for client WebAssembly / WebWorker solver
+        start_t = time.time()
+        while time.time() - start_t < min(timeout_sec, 3.5):
+            await page.wait_for_timeout(300)
+            status = await page.evaluate('''() => {
+                const widget = document.querySelector('altcha-widget, [data-altcha], .altcha, [class*="altcha"]');
+                const input = document.querySelector('input[name="altcha"], input[name*="altcha" i], [data-name="altcha"]');
+                const val = (widget ? (widget.getAttribute('value') || widget.value || '') : '') || (input ? input.value : '');
+                const state = widget ? (widget.getAttribute('state') || widget.state || '') : '';
+                return {
+                    is_verified: (state === 'verified' || (val && val.length > 20)),
+                    value: val
+                };
+            }''')
+            if status.get("is_verified"):
+                logging.info("✔ ALTCHA WebAssembly worker solved Proof-of-Work successfully.")
+                return True
+                
+        # 4. Fast Fallback: Solve SHA-256 Proof-of-Work in Python
+        logging.info("⚙ Client ALTCHA worker taking longer than expected. Solving PoW in Python engine fallback...")
+        
+        challenge_obj = altcha_info.get("challengeData")
+        if not challenge_obj:
+            # Try to extract challenge from DOM or fetch challenge URL
+            challenge_obj = await page.evaluate('''async (url) => {
+                const widget = document.querySelector('altcha-widget');
+                if (widget && widget._challenge) return widget._challenge;
+                if (window._altchaChallenge) return window._altchaChallenge;
+                
+                const cUrl = url || (widget ? widget.getAttribute('challengeurl') : '') || '/api/altcha';
+                try {
+                    const resp = await fetch(cUrl, { method: 'POST', headers: { 'Accept': 'application/json' } });
+                    if (resp.ok) {
+                        return await resp.json();
+                    }
+                    // Try GET fallback
+                    const resp2 = await fetch(cUrl, { method: 'GET', headers: { 'Accept': 'application/json' } });
+                    if (resp2.ok) {
+                        return await resp2.json();
+                    }
+                } catch(e) {}
+                return null;
+            }''', altcha_info.get("challengeUrl"))
+            
+        if challenge_obj and isinstance(challenge_obj, dict) and challenge_obj.get("challenge") and challenge_obj.get("salt"):
+            algo = challenge_obj.get("algorithm", "SHA-256").upper()
+            target_hash = challenge_obj.get("challenge")
+            salt = challenge_obj.get("salt")
+            signature = challenge_obj.get("signature", "")
+            max_num = int(challenge_obj.get("maxnumber", 2500000))
+            
+            logging.info(f"Solving ALTCHA challenge in Python ({algo}, max={max_num}, salt='{salt[:8]}...')...")
+            pow_start = time.time()
+            salt_b = salt.encode('utf-8')
+            sol_number = None
+            
+            if "SHA-512" in algo:
+                for n in range(max_num + 1):
+                    if hashlib.sha512(salt_b + str(n).encode('utf-8')).hexdigest() == target_hash:
+                        sol_number = n
+                        break
+            else:
+                for n in range(max_num + 1):
+                    if hashlib.sha256(salt_b + str(n).encode('utf-8')).hexdigest() == target_hash:
+                        sol_number = n
+                        break
+                        
+            if sol_number is not None:
+                took_ms = int((time.time() - pow_start) * 1000)
+                payload_dict = {
+                    "algorithm": challenge_obj.get("algorithm", "SHA-256"),
+                    "challenge": target_hash,
+                    "number": sol_number,
+                    "salt": salt,
+                    "signature": signature,
+                    "took": took_ms
+                }
+                b64_payload = base64.b64encode(json.dumps(payload_dict, separators=(',', ':')).encode('utf-8')).decode('utf-8')
+                
+                # Inject solution into DOM and reactive components
+                await page.evaluate('''(payloadB64) => {
+                    const inputs = document.querySelectorAll('input[name="altcha"], input[name*="altcha" i], [data-name="altcha"]');
+                    inputs.forEach(inp => {
+                        inp.value = payloadB64;
+                        inp.dispatchEvent(new Event('input', { bubbles: true }));
+                        inp.dispatchEvent(new Event('change', { bubbles: true }));
+                    });
+                    
+                    const widgets = document.querySelectorAll('altcha-widget, [data-altcha], .altcha, [class*="altcha"]');
+                    widgets.forEach(w => {
+                        w.value = payloadB64;
+                        w.setAttribute('value', payloadB64);
+                        w.setAttribute('state', 'verified');
+                        if (w.shadowRoot) {
+                            const cb = w.shadowRoot.querySelector('input[type="checkbox"]');
+                            if (cb) cb.checked = true;
+                        }
+                        try {
+                            w.dispatchEvent(new CustomEvent('statechange', { detail: { state: 'verified' } }));
+                            w.dispatchEvent(new CustomEvent('serververification', { detail: { payload: payloadB64 } }));
+                        } catch(e) {}
+                    });
+                    
+                    window._altcha = payloadB64;
+                }''', b64_payload)
+                
+                logging.info(f"✔ Successfully solved ALTCHA PoW in Python (number={sol_number} in {took_ms}ms) and injected into DOM.")
+                await page.wait_for_timeout(300)
+                return True
+            else:
+                logging.warning(f"Could not find matching PoW number within max={max_num}.")
+        else:
+            logging.warning("ALTCHA challenge payload could not be extracted from DOM/Network.")
+            
+        return False
+    except Exception as e:
+        logging.debug(f"ALTCHA solver handler notice: {e}")
+        return False
+
 

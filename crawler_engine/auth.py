@@ -5,6 +5,7 @@ from playwright.async_api import Page
 from crawler_engine.solvers import (
     solve_slider_puzzle,
     solve_graphic_captcha,
+    wait_and_solve_altcha,
     close_popups,
     bypass_splash_screen,
     wait_for_rendering
@@ -591,6 +592,9 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                 # Ensure all terms, legal age (18+), and privacy agreement checkboxes are checked
                 await ensure_terms_and_agreements_checked(page, search_scope)
 
+                # Synchronize and solve any ALTCHA WebAssembly Proof-of-Work challenge
+                await wait_and_solve_altcha(page, search_scope=search_scope, timeout_sec=8.0)
+
                 await page.wait_for_timeout(random.randint(300, 600))
 
                 submit_selectors = [
@@ -693,14 +697,16 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                     else:
                         await page.keyboard.press("Enter")
 
-                # Post-submit validation interception: if a tooltip like "Please check this box" appears, retry immediately
-                await page.wait_for_timeout(600)
-                validation_tooltips = page.locator("[role='tooltip'], .tooltip, .van-toast, [class*='tooltip'], [class*='popover']").filter(
-                    has_text=re.compile(r"(check\s*this\s*box|agree|terms|rules|legal\s*age|proceed)", re.IGNORECASE)
+                # Post-submit validation interception: if a tooltip or error toast appears, retry immediately
+                await page.wait_for_timeout(800)
+                validation_tooltips = page.locator("[role='tooltip'], .tooltip, .van-toast, [class*='tooltip'], [class*='popover'], .toast, .alert, .el-message, [class*='toast']").filter(
+                    has_text=re.compile(r"(check\s*this\s*box|agree|terms|rules|legal\s*age|proceed|something\s*went\s*wrong|try\s*again|altcha)", re.IGNORECASE)
                 )
                 if await validation_tooltips.count() > 0 and await validation_tooltips.first.is_visible():
-                    logging.info("⚠️ Detected agreement validation tooltip. Re-clicking checkboxes and retrying submit...")
+                    err_txt = (await validation_tooltips.first.inner_text()).strip()
+                    logging.info(f"⚠️ Detected post-submit validation/rejection notice ('{err_txt}'). Re-checking agreements & re-solving ALTCHA PoW...")
                     await ensure_terms_and_agreements_checked(page, search_scope)
+                    await wait_and_solve_altcha(page, search_scope=search_scope, timeout_sec=8.0)
                     if submit_btn and await submit_btn.is_visible():
                         await submit_btn.click(force=True)
                     elif pass_input and await pass_input.count() > 0:

@@ -6,7 +6,7 @@ The **Automated Forensic Crawler Engine** is an autonomous, self-healing, multi-
 It is engineered to seamlessly handle diverse web architectures including:
 - **UI Frameworks**: Vue.js / Vant UI, React / Ant Design, Angular, Flutter Web, and custom Single Page Applications (SPAs).
 - **Multilingual Environments**: English, Hindi (हिंदी), Chinese (中文), Vietnamese (Tiếng Việt), Russian (Русский), Portuguese (Português), and Spanish (Español).
-- **Anti-Bot Defenses**: Cloudflare Turnstile, GeeTest / Vant slider puzzles, alphanumeric graphic captchas, and WAF interstitials.
+- **Anti-Bot & PoW Defenses**: ALTCHA WebAssembly Proof-of-Work (PoW), Cloudflare Turnstile, GeeTest / Vant slider puzzles, alphanumeric graphic captchas, and WAF interstitials.
 
 ---
 
@@ -14,30 +14,76 @@ It is engineered to seamlessly handle diverse web architectures including:
 
 ```mermaid
 flowchart TD
-    A["0. Initialization & Stealth Setup"] --> B["1. Navigation & Splash Bypass"]
-    B --> C["2. Phase 1: Multi-Tier Authentication"]
-    C --> D["3. APK Hunt & Footer Legal Harvesting"]
-    D --> E["4. Phase 2 & 3: Context & Affiliate Exploration"]
-    E --> F["5. Phase 4: 4-Hub Multilingual Cashier & Payment Extraction"]
-    F --> G["6. Forensic Aggregation & Evidence Reporting"]
+    A["0. Initialization & Stealth Setup (WASM / Threading Flags)"] --> B["1. Navigation, Splash Bypass & Pre-Dismissal QR Hunt"]
+    B --> C["2. Stage 1: Pre-Login Social & Public Intelligence"]
+    C --> D["3. Phase 1: Multi-Tier Authentication & ALTCHA PoW Solver"]
+    D --> E["4. Stage 2: Post-Login Member Socials & Legal Harvesting"]
+    E --> F["5. Phase 2 & 3: Context & Affiliate Exploration"]
+    F --> G["6. Phase 4: 4-Hub Multilingual Cashier & Payment Extraction"]
+    G --> H["7. Forensic Aggregation & Evidence Reporting (DOCX/PDF/JSON)"]
 ```
 
 ---
 
 ## 🔍 Detailed Module-by-Module Fallback Architecture
 
-### 1. 🛡️ Stealth Orchestration & Network Observer (`crawler_engine/runner.py`)
+### 1. 🛡️ Stealth Orchestration & WASM Runtime Optimization (`crawler_engine/runner.py`)
 Responsible for browser lifecycle, viewport management, full-session video recording, and real-time network payload inspection.
 
 * **Anti-Bot Stealth**: Disables `navigator.webdriver`, masks Chromium automation flags (`--disable-blink-features=AutomationControlled`), and randomizes user interactions.
+* **WebAssembly & Multi-Threading Optimization**:
+  - Headless Chromium by default aggressively throttles background timers and WebWorkers.
+  - **Fallback Flags**: Configured with `--enable-features=SharedArrayBuffer,WebAssemblyTiering`, `--disable-background-timer-throttling`, `--disable-backgrounding-occluded-windows`, and `--disable-renderer-backgrounding` so WebAssembly workers (such as ALTCHA PoW engines) execute at native multi-core CPU speed.
 * **Payment API Interception**: Global asynchronous `response` listener inspects JSON payloads across all network traffic for merchant parameters:
-  - Intercepts keys: `vpa`, `upi`, `order`, `amount`, `merchant`, `qrcode`, `pay_url`, `url`, `qr`.
+  - Intercepts keys: `vpa`, `upi`, `order`, `amount`, `merchant`, `qrcode`, `pay_url`, `url`, `qr`, `trc20`, `usdt`, `ifsc`, `account`.
 * **Multi-Tab / Gateway Observer**:
   - **Fallback Mechanism**: When a payment gateway opens in a **new tab or popup window** (`context.on("page")`), the crawler binds the stealth layer and response interceptors to the new tab and brings it to the front (`bring_to_front()`) without losing the parent session.
 
 ---
 
-### 2. 🧩 Interstitial, Captcha & Dialog Solvers (`crawler_engine/solvers.py`)
+### 2. ⚡ ALTCHA WebAssembly & Proof-of-Work (PoW) Solver Architecture (`crawler_engine/solvers.py`)
+Protects against modern Proof-of-Work verification gates (deployed on platforms like Puntit, etc.).
+
+```text
+┌────────────────────────────────────────────────────────────────────────┐
+│                   ALTCHA PoW DUAL-ENGINE SOLVER                        │
+├────────────────────────────────────────────────────────────────────────┤
+│ 1. Zero-Overhead Fast DOM Check (< 5ms on standard pages)              │
+│ 2. Native WebWorker / Shadow-DOM Activation & State Synchronization    │
+│ 3. Asynchronous Poll for Client Completion (state === 'verified')     │
+│ 4. Fast Python Fallback Engine: Solves SHA-256 PoW in ~0.10s          │
+│ 5. Base64 JSON Payload Construction & DOM / Event Injection           │
+│ 6. Post-Submit Error Interception & Automatic Re-Challenge Loop        │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+#### How ALTCHA Proof-of-Work Works:
+1. The platform issues a challenge JSON from `/api/altcha`:
+   ```json
+   {
+     "algorithm": "SHA-256",
+     "challenge": "e8d64188f6a455a004b901ddb84b55e88862cfbb05e1974de05ee90cb944eb95",
+     "maxnumber": 2000000,
+     "salt": "a4d3cfecbfa966394db4380ec5",
+     "signature": "..."
+   }
+   ```
+2. The client must find an integer `number` in range `0..maxnumber` such that `SHA256(salt + str(number)) == challenge`.
+3. The solution payload is Base64-encoded and submitted inside `<input type="hidden" name="altcha" value="...">`.
+4. **The Headless Failure Mode**: If headless Chromium throttles WebWorkers, or if form submission occurs before the worker finishes, the server returns rejection code `ls_014` (`"Something went wrong please try again"`).
+
+#### Our 3-Layer Solution:
+1. **Browser Runtime Unthrottling**: Multi-threading and shared array buffers are enabled during launch.
+2. **Hybrid Python Fallback Solver (`wait_and_solve_altcha`)**:
+   - If the browser worker is delayed beyond 3s, Python extracts the challenge (`salt`, `challenge`, `maxnumber`, `signature`) and solves the SHA-256 hash search directly in Python C-bindings in **~0.10s**.
+   - Injects the Base64 token into `input[name="altcha"]`, sets `altcha-widget` state to `verified`, and dispatches `input`, `change`, and custom reactive events.
+3. **Pre-Submit Synchronization & Self-Healing Re-Try**:
+   - `crawler_engine/auth.py` synchronizes before clicking submit to guarantee the token is populated.
+   - If an `ls_014` or `"Something went wrong"` toast appears, it re-fetches a fresh challenge, re-solves, and re-submits automatically.
+
+---
+
+### 3. 🧩 Interstitial, Captcha & Dialog Solvers (`crawler_engine/solvers.py`)
 Ensures that visual blockers, security challenges, and modals do not halt the crawl.
 
 * **Cloudflare Turnstile Solver**:
@@ -53,8 +99,20 @@ Ensures that visual blockers, security challenges, and modals do not halt the cr
 
 ---
 
-### 3. 🔐 Phase 1: Multi-Tier Authentication Engine (`crawler_engine/auth.py`)
-Handles login modals, dedicated pages, and registration redirects with a 4-tier cascading fallback queue.
+### 4. 🌐 Dual-Stage Social & Support Channel Harvester (`crawler_engine/social_harvester.py`)
+Extracts operator identity and communication channels across two distinct visibility phases:
+
+1. **Stage 1 (Pre-Login / Public)**:
+   - Scans landing pages and footers for public channels: Telegram (`t.me`, `@channel`), WhatsApp (`wa.me`, `+91`), Instagram, YouTube, Facebook, Twitter/X, LiveChat widgets, and App APK downloads.
+2. **Stage 2 (Post-Login / Authenticated Member)**:
+   - Traverses user profile, wallet, and support drawers to uncover **private VIP support handles**, direct payment agent numbers, and internal CRM chat links invisible to the public.
+3. **Forensic Deduplication & Evidence Mapping**:
+   - Normalizes handles, strips tracking tags, and merges data into `forensic_store["social_intelligence"]` for automatic presentation in DOCX and PDF evidentiary reports.
+
+---
+
+### 5. 🔐 Phase 1: Multi-Tier Authentication Engine (`crawler_engine/auth.py`)
+Handles login modals, dedicated pages, and registration redirects with a cascading fallback queue.
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -64,8 +122,10 @@ Handles login modals, dedicated pages, and registration redirects with a 4-tier 
 │ 2. 3-Tier Mobile Queue ([10-digit] ➔ [91+10-digit] ➔ [+91+10-digit])   │
 │ 3. Compound / Split Phone Input Sibling Resolver                       │
 │ 4. Tab Switch Fallback (Phone Tab ➔ Account / Username / Email Tab)   │
-│ 5. Auto-Checking Terms, Privacy & Legal 18+ Checkboxes                 │
-│ 6. 2-Step Login Traversal (Next / Continue / Proceed Buttons)          │
+│ 5. Safe Terms & Legal 18+ Checkbox Engine (with Mode-Switch Shield)    │
+│ 6. ALTCHA Proof-of-Work Solver Synchronization                         │
+│ 7. 2-Step Login Traversal (Next / Continue / Proceed Buttons)          │
+│ 8. Multi-Channel Submit Pipeline (CDP + Synthetic DOM + Bounding Box)  │
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -74,26 +134,22 @@ Handles login modals, dedicated pages, and registration redirects with a 4-tier 
   - **Fallback Mechanism**: Distinguishes between the country dial-code trigger box (`[ 🇮🇳 +91 ▾ ]`) and the actual subscriber input box (`input[placeholder*='Phone Number']`). Skips read-only prefix triggers and targets the adjacent sibling input.
 * **Tab Switch Fallback**:
   - If mobile login fails, automatically switches tabs to **Account / User ID / Member Code** and inputs alternative seed credentials.
-* **Terms & Legal Checkbox Engine**:
+* **Terms & Legal Checkbox Engine with Mode-Switch Shield**:
   - Automatically checks unchecked checkboxes for terms of service, privacy policies, and 18+ age confirmations via native event dispatches.
   - **Mode-Switch Protection**: Strictly excludes field-mode toggles (e.g. *"This is the account"*, *"This is the mobile phone"*) to prevent accidental flipping of form authentication modes.
-* **Form-Level Mode Toggle Handler**:
-  - Dynamically activates the corresponding mode toggle (`"This is the mobile phone number"` vs `"This is the account"`) based on active candidate tier.
-* **Nickname / Custom ID Fallback**:
-  - Extends `alt_candidates` to include platform nicknames/custom handles from seed accounts when standard mobile and account IDs are exhausted.
 * **Human Cadence Typing**:
   - Injects credentials character-by-character with 70–130ms randomized delays and dispatches native `input`, `change`, and `keydown` events.
 * **Multi-Channel Submit Event Pipeline & Tab Pill Disambiguation**:
-  - **The Problem**: Modern mobile SPAs (Vue 3, Vant, React) listen to touch/pointer events rather than simple JavaScript `btn.click()`. Also, navigational pills (like `"Password Login"` or `"Code login"`) share the text `"Login"` and can intercept submit selectors.
-  - **The Solution**: 
-    1. Selectors filter out navigational pills and tabs.
-    2. Submissions fire across 3 synchronized channels: Playwright CDP force click (`click(force=True)`), synthetic DOM event dispatch (`pointerdown` → `mousedown` → `pointerup` → `mouseup` → `click`), and direct bounding-box mouse clicks (`page.mouse.click(x, y)`).
-
+  - Selectors filter out navigational pills (e.g. `"Password Login"` or `"Code login"`).
+  - Submissions fire across 3 synchronized channels: Playwright CDP force click (`click(force=True)`), synthetic DOM event dispatch (`pointerdown` → `mousedown` → `pointerup` → `mouseup` → `click`), and direct bounding-box mouse clicks (`page.mouse.click(x, y)`).
 
 ---
 
-### 4. 📱 APK Intelligence & Legal Harvesting (`crawler_engine/apk_hunter.py`, `crawler_engine/legal_harvester.py`)
+### 6. 📱 Pre-Dismissal Promo QR & APK Intelligence (`crawler_engine/apk_hunter.py`, `crawler_engine/legal_harvester.py`)
 
+* **Pre-Dismissal Promo QR Scanner**:
+  - Promotional dialogs often display VIP Telegram QRs or Crypto deposit addresses that disappear once closed.
+  - **Fallback Mechanism**: Inspects modal images, canvas elements, and background styles with `pyzbar` / OpenCV before dismissing any popup, capturing evidence immediately.
 * **APK Hunter**:
   - Scans for downloadable `.apk` links, modal triggers, and direct download buttons.
   - Intercepts download streams to extract package names, version codes, and file hashes.
@@ -106,7 +162,7 @@ Handles login modals, dedicated pages, and registration redirects with a 4-tier 
 
 ---
 
-### 5. 💳 Phase 4: 4-Hub Cashier & Financial Execution (`crawler_engine/cashier.py`)
+### 7. 💳 Phase 4: 4-Hub Cashier & Financial Execution (`crawler_engine/cashier.py`)
 Navigates complex white-label cashiers and extracts banking details, UPI IDs, and QR codes.
 
 ```text
@@ -132,9 +188,28 @@ Navigates complex white-label cashiers and extracts banking details, UPI IDs, an
 
 ---
 
-### 6. 📊 Forensic Aggregation & Multi-Format Reporting (`engine/entity_extractor.py`, `engine/generate_docx_report.py`)
+### 8. 📊 Forensic Aggregation & Multi-Format Reporting (`engine/entity_extractor.py`, `engine/generate_docx_report.py`)
 
 * **Forensic Data Store (`crawler_forensics.json`)**:
   - Stores all structured findings: SSL Certificate SHA-256 fingerprint, server IP/ASN geolocation, decoded UPI VPAs (`upi://pay?...`), bank account numbers, IFSC codes, UTR requirements, and screenshots.
 * **Synchronized Reporting**:
-  - Generates forensic **DOCX**, **PDF**, and **HTML** reports with standardized time formatting (`min + sec`), embedded QR codes, and evidentiary tables.
+  - Generates forensic **DOCX**, **PDF**, and **HTML** reports with standardized time formatting (`min + sec`), embedded QR codes, social intelligence tables, and evidentiary screenshots.
+
+---
+
+## 📋 Complete Fallback Quick-Reference Matrix
+
+| Category | Challenge / Edge Case | Root Cause / Behavior | Automated Fallback Solution | Implementation File |
+| :--- | :--- | :--- | :--- | :--- |
+| **WASM / PoW** | ALTCHA PoW Challenge | WebWorker throttled in headless mode or premature submit | Multi-threaded Chromium launch flags + Native sync + Python SHA-256 Solver (<0.10s) | [`crawler_engine/solvers.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/solvers.py) |
+| **Social Intelligence** | Socials Hidden Behind Login | Member-only VIP channels hidden on public landing page | Dual-Stage Harvester (Stage 1 Public + Stage 2 Post-Login member crawl) | [`crawler_engine/social_harvester.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/social_harvester.py) |
+| **Popups & Evidence** | Promo Modals with QRs | Crypto / Telegram QRs vanish once modal is dismissed | Pre-Dismissal QR & Image Hunter captures evidence before dialog close | [`crawler_engine/apk_hunter.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/apk_hunter.py) |
+| **Authentication** | Checkbox Mode Flipping | Checking checkboxes accidentally flips "This is mobile" toggle | Mode-Switch Protection regex shields mode toggles while checking 18+ & TOS | [`crawler_engine/auth.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/auth.py) |
+| **Authentication** | Mobile Format Incompatibility | Server expects 10-digit, 91+10-digit, or +91+10-digit | 3-Tier Non-Destructive Mobile Candidate Queue | [`crawler_engine/auth.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/auth.py) |
+| **Authentication** | SPA Touch/Pointer Submit | Standard `btn.click()` ignored by Vue/React mobile touch listeners | Multi-channel firing (CDP force click + synthetic pointer/mouse events + bounding-box click) | [`crawler_engine/auth.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/auth.py) |
+| **Captcha** | Slider Puzzle Verification | Drag-and-drop puzzle piece verification gate | OpenCV edge template matching (`cv2.matchTemplate`) + bezier mouse drag | [`crawler_engine/solvers.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/solvers.py) |
+| **Captcha** | Cloudflare Turnstile | "Verify you are human" iframe challenge | Nested iframe traversal + bounding-box randomized bezier click trajectory | [`crawler_engine/solvers.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/solvers.py) |
+| **Cashier / Deposit** | Payment Gateway Popup Tab | Gateway opens in new window/tab, losing session observer | Multi-Tab Observer binds stealth & network listener to `context.on("page")` | [`crawler_engine/runner.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/runner.py) |
+| **Cashier / Deposit** | Hidden Deposit Button | Deposit button buried in sidebar or bottom navigation bar | 4-Hub Cascading Cashier Navigator (Direct ➔ Bottom Nav ➔ Side Drawer ➔ Route Injection) | [`crawler_engine/cashier.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/cashier.py) |
+| **Cashier / Deposit** | Form Validation Blockers | Missing full name, email, or unselected deposit channel chip | 3-Level Self-Healing Form Engine (Pre-audit ➔ Error reader ➔ Stuck alternative sweep) | [`crawler_engine/cashier.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/cashier.py) |
+

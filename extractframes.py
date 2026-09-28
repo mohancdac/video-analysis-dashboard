@@ -436,6 +436,7 @@ def extractFrames(videoPath, outputDir="frames", sampleSeconds=1.0, progress_cal
 
     segments = []
     currentSegment = None
+    seen_payment_signatures = set()
 
     # Thresholds used to detect screen changes
     similarityThreshold = 0.75
@@ -674,6 +675,31 @@ def extractFrames(videoPath, outputDir="frames", sampleSeconds=1.0, progress_cal
                     ),
                     quality=75
                 )
+
+                # --- STANDALONE PAYMENT SEGMENT INJECTION ---
+                # The user requested that if a frame has QR codes or payment details, we explicitly
+                # create a 1-frame segment for it so it displays alongside normal segments.
+                _extracted_amts = extract_amounts(norm_text)
+                _extracted_cps = extract_counterparties(norm_text)
+                _qr_payloads = [q.get("raw_payload") for q in detected_qrs if q.get("raw_payload")] if 'detected_qrs' in locals() and screen_changing else []
+                
+                if _qr_payloads or _extracted_amts or _extracted_cps:
+                    sig = tuple(sorted(_qr_payloads)) + tuple(sorted(_extracted_amts)) + tuple(sorted(_extracted_cps))
+                    if sig not in seen_payment_signatures:
+                        seen_payment_signatures.add(sig)
+                        
+                        pay_seg = startSegment(ts, frameIndex)
+                        pay_seg["endTime"] = ts
+                        for amt in _extracted_amts:
+                            pay_seg["amounts"][amt] += 1
+                        for cp in _extracted_cps:
+                            pay_seg["counterparties"][cp] += 1
+                        pay_seg["qrTexts"] = list(_qr_payloads)
+                        pay_seg["ocr_text"] = norm_text
+                        pay_seg["tokens"] = tokens
+                        
+                        attachProofFrame(pay_seg, frames_dir)
+                        segments.append(pay_seg)
 
                 logging.info(
                     f"Frame {frameIndex} at {ts:.2f}s | similarity={similarity:.2f} | lowCount={lowCount}"

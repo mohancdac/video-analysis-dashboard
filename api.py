@@ -1102,6 +1102,20 @@ async def stop_seed_benchmark():
 def get_seed_benchmark_html():
     """Serves the latest interactive HTML benchmark scorecard."""
     report_path = Path("outputs/benchmark_results/benchmark_report_latest.html")
+    json_path = Path("outputs/benchmark_results/benchmark_report_latest.json")
+    
+    results = benchmark_manager.job_state.get("results")
+    if (not results or len(results) == 0) and json_path.exists():
+        try:
+            with open(json_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                results = data.get("results", data) if isinstance(data, dict) else data
+        except Exception:
+            pass
+
+    if results and len(results) > 0:
+        benchmark_manager.render_html_report(results, str(report_path))
+
     if not report_path.exists():
         return JSONResponse(status_code=404, content={"detail": "Benchmark report not found. Run a benchmark first."})
     return FileResponse(str(report_path), media_type="text/html")

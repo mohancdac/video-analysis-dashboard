@@ -29,7 +29,7 @@ from crawler_engine.solvers import (
     solve_cloudflare_turnstile,
     wait_and_solve_altcha
 )
-from crawler_engine.apk_hunter import harvest_and_dismiss_popups
+from crawler_engine.apk_hunter import harvest_and_dismiss_popups, phase_homepage_apk_hunt
 from crawler_engine.social_harvester import harvest_social_channels, merge_social_intelligence
 from crawler_engine.legal_harvester import harvest_footer_legal_intelligence
 from crawler_engine.auth import phase_1_authentication
@@ -292,6 +292,9 @@ class BenchmarkManager:
             with open(json_path, "w", encoding="utf-8") as f:
                 json.dump(self.job_state, f, indent=2)
 
+            html_path = os.path.join(OUTPUT_DIR, "benchmark_report_latest.html")
+            self.render_html_report(self.job_state["results"], html_path)
+
         except asyncio.CancelledError:
             self.job_state["status"] = "STOPPED"
         except Exception as e:
@@ -377,6 +380,7 @@ class BenchmarkManager:
 
             # 2. Pre-dismissal popup scan (APKs & QRs)
             await harvest_and_dismiss_popups(page, forensic_store, clean_domain)
+            await phase_homepage_apk_hunt(page, forensic_store, norm_url, clean_domain)
 
             # 3. Stage 1: Public Social Intelligence
             try:
@@ -387,7 +391,7 @@ class BenchmarkManager:
 
             # 4. Footer Legal Intelligence (Operator name, license)
             try:
-                await harvest_footer_legal_intelligence(page, forensic_store)
+                await harvest_footer_legal_intelligence(page, norm_url, clean_domain, forensic_store)
             except Exception:
                 pass
 
@@ -471,6 +475,208 @@ class BenchmarkManager:
             await context.close()
 
         return score
+
+    @staticmethod
+    def render_html_report(results: List[Dict[str, Any]], report_file: str):
+        total = len(results)
+        if total == 0:
+            return
+
+        success_logins = sum(1 for r in results if r.get("login_status") == "SUCCESS")
+        otp_logins = sum(1 for r in results if r.get("login_status") == "OTP_REQUIRED")
+        effective_logins = success_logins + otp_logins
+        pay_detected = sum(1 for r in results if r.get("qr_detected"))
+        comp_detected = sum(1 for r in results if r.get("company_detected"))
+        soc_detected = sum(1 for r in results if r.get("social_detected"))
+        apk_detected = sum(1 for r in results if r.get("apk_detected"))
+
+        def pct(num):
+            return f"{(num / total) * 100:.1f}%" if total > 0 else "0%"
+
+        rows_html = ""
+        for r in results:
+            l_stat = r.get("login_status", "UNKNOWN")
+            if l_stat == "SUCCESS":
+                l_color = "#10b981"
+            elif l_stat == "OTP_REQUIRED":
+                l_color = "#f59e0b"
+            elif l_stat == "SKIPPED_NO_PASSWORD":
+                l_color = "#94a3b8"
+            elif l_stat == "TIMEOUT":
+                l_color = "#f97316"
+            else:
+                l_color = "#ef4444"
+
+            p_color = "#10b981" if r.get("qr_detected") else "#64748b"
+            c_color = "#10b981" if r.get("company_detected") else "#64748b"
+            s_color = "#10b981" if r.get("social_detected") else "#64748b"
+            a_color = "#10b981" if r.get("apk_detected") else "#64748b"
+
+            filter_classes = f"row-item l-{l_stat.lower()}"
+            if r.get("qr_detected"):
+                filter_classes += " has-qr"
+            if r.get("company_detected"):
+                filter_classes += " has-company"
+            if r.get("social_detected"):
+                filter_classes += " has-social"
+
+            rows_html += f"""
+            <tr class="{filter_classes}" data-name="{(r.get('name') or '').lower()}" data-domain="{(r.get('domain') or '').lower()}">
+                <td><strong>#{r.get('row_id')}</strong></td>
+                <td><strong>{r.get('name')}</strong><br><a href="{r.get('url')}" target="_blank" style="color:#38bdf8; text-decoration:none; font-size:11px">{r.get('domain')} ↗</a></td>
+                <td><span class="badge" style="background:{l_color}22; color:{l_color}; border:1px solid {l_color}">{l_stat}</span><br><small style="color:#94a3b8">{r.get('login_detail', '')}</small></td>
+                <td><span class="badge" style="background:{p_color}22; color:{p_color}; border:1px solid {p_color}">{'YES' if r.get('qr_detected') else 'NO'}</span><br><small style="color:#94a3b8">{r.get('payment_detail', '')}</small></td>
+                <td><span class="badge" style="background:{c_color}22; color:{c_color}; border:1px solid {c_color}">{'YES' if r.get('company_detected') else 'NO'}</span><br><small style="color:#94a3b8">{r.get('company_detail', '')}</small></td>
+                <td><span class="badge" style="background:{s_color}22; color:{s_color}; border:1px solid {s_color}">{'YES' if r.get('social_detected') else 'NO'}</span><br><small style="color:#94a3b8">{r.get('social_detail', '')}</small></td>
+                <td><span class="badge" style="background:{a_color}22; color:{a_color}; border:1px solid {a_color}">{'YES' if r.get('apk_detected') else 'NO'}</span><br><small style="color:#94a3b8">{r.get('apk_detail', '')}</small></td>
+                <td><span style="color:#cbd5e1; font-weight:600">{r.get('duration_sec', 0)}s</span></td>
+            </tr>
+            """
+
+        html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Seed Account Forensic Benchmark Scorecard ({total} Platforms)</title>
+    <style>
+        body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0b1120; color: #f8fafc; margin: 0; padding: 24px; }}
+        .header {{ margin-bottom: 24px; border-bottom: 1px solid #1e293b; padding-bottom: 16px; display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px; }}
+        h1 {{ margin: 0; font-size: 24px; color: #38bdf8; display: flex; align-items: center; gap: 10px; }}
+        .kpi-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-bottom: 24px; }}
+        .kpi-card {{ background: #111c33; padding: 18px; border-radius: 12px; border: 1px solid #1e293b; box-shadow: 0 4px 12px rgba(0,0,0,0.3); }}
+        .kpi-card .num {{ font-size: 30px; font-weight: bold; margin-top: 6px; color: #38bdf8; }}
+        .kpi-card .sub {{ font-size: 12px; color: #94a3b8; margin-top: 4px; }}
+        .toolbar {{ display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 16px; flex-wrap: wrap; background: #111c33; padding: 12px 16px; border-radius: 10px; border: 1px solid #1e293b; }}
+        .filter-buttons {{ display: flex; gap: 6px; flex-wrap: wrap; }}
+        .filter-btn {{ background: #1e293b; border: 1px solid #334155; color: #94a3b8; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 6px; cursor: pointer; transition: all 0.2s; }}
+        .filter-btn:hover, .filter-btn.active {{ background: #0284c7; color: #fff; border-color: #38bdf8; }}
+        .search-box {{ background: #0f172a; border: 1px solid #334155; color: #f8fafc; padding: 7px 12px; border-radius: 6px; font-size: 12px; width: 260px; }}
+        .search-box:focus {{ outline: none; border-color: #38bdf8; }}
+        table {{ width: 100%; border-collapse: collapse; background: #111c33; border-radius: 12px; overflow: hidden; font-size: 13px; border: 1px solid #1e293b; }}
+        th, td {{ padding: 12px 14px; text-align: left; border-bottom: 1px solid #1e293b; vertical-align: top; }}
+        th {{ background: #0a0f1d; color: #94a3b8; font-weight: 700; text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px; position: sticky; top: 0; }}
+        tr:hover {{ background: #162444; }}
+        .badge {{ display: inline-block; padding: 3px 8px; border-radius: 5px; font-size: 11px; font-weight: bold; text-transform: uppercase; }}
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div>
+            <h1>🧪 Autonomous Crawler Forensic Benchmark Scorecard</h1>
+            <div style="color: #94a3b8; font-size: 13px; margin-top: 4px;">
+                Generated on {datetime.now().strftime("%Y-%m-%d %H:%M:%S")} | Total Websites Evaluated: <strong>{total}</strong>
+            </div>
+        </div>
+        <div>
+            <span style="font-size:12px; color:#10b981; font-weight:600; background:#10b98122; border:1px solid #10b981; padding:4px 10px; border-radius:6px">● Fully Evaluated</span>
+        </div>
+    </div>
+
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="sub">1. Authentication Success</div>
+            <div class="num" style="color: #10b981">{effective_logins} / {total}</div>
+            <div class="sub">{pct(effective_logins)} ({success_logins} full + {otp_logins} OTP)</div>
+        </div>
+        <div class="kpi-card">
+            <div class="sub">2. Payment / QR Detected</div>
+            <div class="num" style="color: #38bdf8">{pay_detected} / {total}</div>
+            <div class="sub">{pct(pay_detected)} Cashier channels found</div>
+        </div>
+        <div class="kpi-card">
+            <div class="sub">3. Company & License Info</div>
+            <div class="num" style="color: #a855f7">{comp_detected} / {total}</div>
+            <div class="sub">{pct(comp_detected)} Operating entities scraped</div>
+        </div>
+        <div class="kpi-card">
+            <div class="sub">4. Social Channels Harvested</div>
+            <div class="num" style="color: #f59e0b">{soc_detected} / {total}</div>
+            <div class="sub">{pct(soc_detected)} Telegram/WhatsApp found</div>
+        </div>
+        <div class="kpi-card">
+            <div class="sub">5. APK Downloads Found</div>
+            <div class="num" style="color: #ec4899">{apk_detected} / {total}</div>
+            <div class="sub">{pct(apk_detected)} Android packages discovered</div>
+        </div>
+    </div>
+
+    <div class="toolbar">
+        <div class="filter-buttons">
+            <button class="filter-btn active" onclick="setFilter('all')">All ({total})</button>
+            <button class="filter-btn" onclick="setFilter('success')">Logged In ({success_logins})</button>
+            <button class="filter-btn" onclick="setFilter('otp')">OTP Required ({otp_logins})</button>
+            <button class="filter-btn" onclick="setFilter('failed')">Failed / Blocked</button>
+            <button class="filter-btn" onclick="setFilter('qr')">QR / UPI ({pay_detected})</button>
+            <button class="filter-btn" onclick="setFilter('social')">Socials ({soc_detected})</button>
+        </div>
+        <input type="text" id="searchInput" class="search-box" onkeyup="filterRows()" placeholder="Search platform or domain...">
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Row</th>
+                <th>Platform / Target</th>
+                <th>Authentication</th>
+                <th>Payment / QR</th>
+                <th>Company / License</th>
+                <th>Social Channels</th>
+                <th>Mobile APK</th>
+                <th>Duration</th>
+            </tr>
+        </thead>
+        <tbody id="tableBody">
+            {rows_html}
+        </tbody>
+    </table>
+
+    <script>
+        let currentFilter = 'all';
+
+        function setFilter(type) {{
+            currentFilter = type;
+            document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
+            event.target.classList.add('active');
+            filterRows();
+        }}
+
+        function filterRows() {{
+            const search = document.getElementById('searchInput').value.toLowerCase();
+            const rows = document.querySelectorAll('.row-item');
+
+            rows.forEach(row => {{
+                const name = row.getAttribute('data-name') || '';
+                const domain = row.getAttribute('data-domain') || '';
+                const matchesSearch = name.includes(search) || domain.includes(search);
+
+                let matchesFilter = true;
+                if (currentFilter === 'success') {{
+                    matchesFilter = row.classList.contains('l-success');
+                }} else if (currentFilter === 'otp') {{
+                    matchesFilter = row.classList.contains('l-otp_required');
+                }} else if (currentFilter === 'failed') {{
+                    matchesFilter = row.classList.contains('l-failed') || row.classList.contains('l-timeout') || row.classList.contains('l-unreachable');
+                }} else if (currentFilter === 'qr') {{
+                    matchesFilter = row.classList.contains('has-qr');
+                }} else if (currentFilter === 'social') {{
+                    matchesFilter = row.classList.contains('has-social');
+                }}
+
+                if (matchesSearch && matchesFilter) {{
+                    row.style.display = '';
+                }} else {{
+                    row.style.display = 'none';
+                }}
+            }});
+        }}
+    </script>
+</body>
+</html>
+"""
+        with open(report_file, "w", encoding="utf-8") as f:
+            f.write(html)
+        logging.info(f"✔ Interactive HTML benchmark scorecard written to: {report_file}")
 
 
 # Global singleton instance

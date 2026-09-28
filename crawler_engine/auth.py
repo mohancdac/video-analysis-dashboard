@@ -791,6 +791,9 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                 error_toast = page.locator(".van-toast--fail, .van-toast--text, [role='alert'], .el-message--error, .ant-message-error, .toast-error, .error-message, .alert-danger")
                 if await error_toast.count() > 0 and await error_toast.first.is_visible():
                     err_txt = (await error_toast.first.inner_text()).strip()
+                    if any(w in err_txt.lower() for w in ["locked", "disabled", "error: 116", "error 116", "frozen", "banned", "account lock"]):
+                        logging.error(f"Fatal Account Lockout Detected: '{err_txt}'. Aborting all retries.")
+                        raise RuntimeError(f"ACCOUNT_LOCKED: {err_txt}")
                     if any(w in err_txt.lower() for w in ["invalid", "error", "incorrect", "not found", "wrong", "fail", "does not exist"]):
                         logging.warning(f"Login rejection/error toast visible: '{err_txt}'")
                         return False

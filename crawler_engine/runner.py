@@ -127,6 +127,13 @@ async def crawl_and_record(
 
         await Stealth().apply_stealth_async(page)
 
+        # === similarity-collector (added) : START ===
+        _collector = None
+        if os.environ.get("COLLECTOR_ENABLED", "").strip().lower() in ("1", "true", "yes", "on"):
+            from crawler_engine.collector import attach as _collector_attach
+            _collector = await _collector_attach(page, context, task_id, clean_domain, url)
+        # === similarity-collector (added) : END ===
+
         logging.info(f"Navigating to {normalized_url}...")
         nav_success = False
         for attempt in range(2):
@@ -218,6 +225,11 @@ async def crawl_and_record(
                 state_callback("crawler_forensics", forensic_store)
         except Exception as e:
             logging.warning(f"Failed to persist crawler forensics: {e}")
+
+        # === similarity-collector (added) : START ===
+        if _collector:
+            await _collector.finish(forensic_store)
+        # === similarity-collector (added) : END ===
 
         logging.info("Crawler finished all phases. Flushing video buffer (2s)...")
         for i in range(2):

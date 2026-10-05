@@ -557,6 +557,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         ("3. Observations Based on Usage and Gameplay", "4"),
         ("4. Screenshots", "5"),
         ("5. Financial/Payment Details", "6"),
+        ("6. Intercepted Network & Payment Gateway Endpoints", "7"),
     ]
     for item_text, page_num in toc_items:
         p_item = doc.add_paragraph()
@@ -1189,6 +1190,177 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
             r_a = p_a.add_run(a)
             r_a.font.name = "Courier New"
             r_a.font.bold = True
+
+    doc.add_paragraph().paragraph_format.space_after = Pt(14)
+
+    # -------------------------------------------------------------
+    # SECTION 6: INTERCEPTED NETWORK & PAYMENT GATEWAY ENDPOINTS
+    # -------------------------------------------------------------
+    doc.add_page_break()
+    h6 = doc.add_paragraph()
+    h6.paragraph_format.space_before = Pt(14)
+    h6.paragraph_format.space_after = Pt(6)
+    r_h6 = h6.add_run("6. Intercepted Network & Payment Gateway Endpoints")
+    r_h6.bold = True
+    r_h6.font.size = Pt(14)
+    r_h6.font.color.rgb = RGBColor(54, 96, 145)
+
+    p_net_narrative = doc.add_paragraph()
+    p_net_narrative.paragraph_format.space_after = Pt(8)
+    p_net_narrative.add_run(
+        "During automated cashier exploration and deposit sequence execution, dynamic network telemetry intercepted "
+        "the underlying REST API transactions initiated across the platform's payment pipeline. This evidentiary record "
+        "documents the exact technical endpoints, merchant order identifiers, third-party payment aggregator gateways, "
+        "and beneficiary settlement parameters utilized to route illicit funds."
+    )
+
+    cf_path = os.path.join(output_dir, "crawler_forensics.json")
+    network_endpoints = []
+    if os.path.exists(cf_path):
+        try:
+            with open(cf_path, "r", encoding="utf-8") as f:
+                cf_data = json.load(f)
+                network_endpoints = cf_data.get("network_endpoints") or []
+                if not network_endpoints and cf_data.get("payment_apis"):
+                    for idx, p_api in enumerate(cf_data.get("payment_apis", []), 1):
+                        network_endpoints.append({
+                            "phase": "Cashier Traversal",
+                            "action_trigger": "Background Payment API Call",
+                            "endpoint_url": p_api.get("url", ""),
+                            "method": p_api.get("method", "GET"),
+                            "status": p_api.get("status", 200),
+                            "merchant_order_id": "",
+                            "gateway_txn_id": "",
+                            "payee_vpa": "",
+                            "beneficiary_name": "",
+                            "cashier_url": "",
+                            "raw_upi_intent": "",
+                            "timestamp": ""
+                        })
+        except Exception:
+            pass
+
+    if network_endpoints:
+        tbl_net = doc.add_table(rows=1, cols=5)
+        tbl_net.alignment = WD_TABLE_ALIGNMENT.CENTER
+        _set_table_grid_borders(tbl_net, "B0C4DE")
+
+        headers_net = [
+            ("#", 0.4),
+            ("Phase & User Action", 1.5),
+            ("Intercepted Endpoint URL", 2.2),
+            ("Method & Status", 0.9),
+            ("Captured Forensic Parameters", 1.8)
+        ]
+
+        hdr_row = tbl_net.rows[0]
+        hdr_row._tr.get_or_add_trPr().append(parse_xml(f'<w:tblHeader {nsdecls("w")}/>'))
+        for idx, (col_name, col_width) in enumerate(headers_net):
+            cell = hdr_row.cells[idx]
+            cell.width = Inches(col_width)
+            _set_cell_background(cell, "1F4E79")
+            _set_cell_margins(cell, top=120, bottom=120, left=100, right=100)
+            p = cell.paragraphs[0]
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            r = p.add_run(col_name)
+            r.bold = True
+            r.font.name = "Arial"
+            r.font.size = Pt(9)
+            r.font.color.rgb = RGBColor(255, 255, 255)
+
+        for i, ep in enumerate(network_endpoints[:25], 1):
+            row_cells = tbl_net.add_row().cells
+            bg_color = "F9FBFD" if i % 2 == 0 else "FFFFFF"
+
+            for c_i, cell in enumerate(row_cells):
+                cell.width = Inches(headers_net[c_i][1])
+                _set_cell_background(cell, bg_color)
+                _set_cell_margins(cell, top=100, bottom=100, left=100, right=100)
+
+            # Col 0: Index
+            p0 = row_cells[0].paragraphs[0]
+            p0.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            r0 = p0.add_run(str(i))
+            r0.font.name = "Arial"
+            r0.font.size = Pt(8.5)
+
+            # Col 1: Phase & Action
+            p1 = row_cells[1].paragraphs[0]
+            r1_ph = p1.add_run(f"[{ep.get('phase', 'Cashier Traversal')}]\n")
+            r1_ph.bold = True
+            r1_ph.font.name = "Arial"
+            r1_ph.font.size = Pt(8.5)
+            r1_ph.font.color.rgb = RGBColor(31, 78, 121)
+            r1_act = p1.add_run(ep.get("action_trigger", "Interaction Triggered"))
+            r1_act.font.name = "Arial"
+            r1_act.font.size = Pt(8)
+
+            # Col 2: Endpoint URL
+            p2 = row_cells[2].paragraphs[0]
+            ep_url = ep.get("endpoint_url", "")
+            r2 = p2.add_run(ep_url)
+            r2.font.name = "Courier New"
+            r2.font.size = Pt(8)
+
+            # Col 3: Method & Status
+            p3 = row_cells[3].paragraphs[0]
+            p3.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            method_str = str(ep.get("method", "POST")).upper()
+            status_str = str(ep.get("status", 200))
+            r3_m = p3.add_run(f"{method_str}\n")
+            r3_m.bold = True
+            r3_m.font.name = "Arial"
+            r3_m.font.size = Pt(8.5)
+            r3_s = p3.add_run(status_str)
+            r3_s.font.name = "Arial"
+            r3_s.font.size = Pt(8)
+            if status_str in ["200", "201"]:
+                r3_s.font.color.rgb = RGBColor(22, 101, 52)
+            else:
+                r3_s.font.color.rgb = RGBColor(185, 28, 28)
+
+            # Col 4: Captured Parameters
+            p4 = row_cells[4].paragraphs[0]
+            params_parts = []
+            if ep.get("merchant_order_id"):
+                params_parts.append(("Order ID: ", ep.get("merchant_order_id")))
+            if ep.get("gateway_txn_id"):
+                params_parts.append(("Txn ID: ", ep.get("gateway_txn_id")))
+            if ep.get("payee_vpa"):
+                params_parts.append(("Payee VPA: ", ep.get("payee_vpa")))
+            if ep.get("beneficiary_name"):
+                params_parts.append(("Beneficiary: ", ep.get("beneficiary_name")))
+            if ep.get("cashier_url"):
+                params_parts.append(("Gateway URL: ", ep.get("cashier_url")))
+            if ep.get("raw_upi_intent"):
+                intent_short = ep.get("raw_upi_intent")[:35] + "..." if len(ep.get("raw_upi_intent")) > 35 else ep.get("raw_upi_intent")
+                params_parts.append(("UPI Intent: ", intent_short))
+
+            if params_parts:
+                for k, v in params_parts:
+                    rk = p4.add_run(k)
+                    rk.bold = True
+                    rk.font.name = "Arial"
+                    rk.font.size = Pt(7.5)
+                    rv = p4.add_run(f"{v}\n")
+                    rv.font.name = "Courier New" if "@" in v or "http" in v or "upi" in v else "Arial"
+                    rv.font.size = Pt(7.5)
+                    if "@" in v:
+                        rv.font.color.rgb = RGBColor(185, 28, 28)
+                        rv.bold = True
+            else:
+                r_none = p4.add_run("Session Telemetry Confirmed")
+                r_none.font.name = "Arial"
+                r_none.font.size = Pt(8)
+                r_none.font.italic = True
+    else:
+        p_no_ep = doc.add_paragraph()
+        r_no = p_no_ep.add_run(
+            "No dynamic external payment aggregator REST endpoints were intercepted during this execution; "
+            "financial transactions on the target platform were processed via direct static UI presentation or peer-to-peer messaging."
+        )
+        r_no.font.italic = True
+        r_no.font.size = Pt(9.5)
 
     doc.add_paragraph().paragraph_format.space_after = Pt(14)
     doc.save(out_path)

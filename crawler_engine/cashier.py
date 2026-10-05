@@ -1,6 +1,9 @@
 import re
+import json
 import asyncio
 import logging
+from datetime import datetime
+from urllib.parse import parse_qs, unquote, urlparse
 from playwright.async_api import Page
 from crawler_engine.solvers import (
     solve_slider_puzzle,
@@ -437,6 +440,105 @@ async def wait_with_stuck_detection(
     return "stuck"
 
 
+def _parse_upi_intent_string(intent_str: str) -> dict:
+    """Extracts pa (VPA), pn (payee name), and amount from raw upi://pay URI."""
+    if not intent_str or "upi://" not in intent_str:
+        return {}
+    try:
+        q_part = intent_str.split("?", 1)[1] if "?" in intent_str else intent_str
+        params = parse_qs(q_part)
+        pa = params.get("pa", [None])[0]
+        pn = params.get("pn", [None])[0]
+        am = params.get("am", [None])[0]
+        return {
+            "vpa": unquote(pa).strip() if pa else None,
+            "payee_name": unquote(pn).strip() if pn else None,
+            "amount": unquote(am).strip() if am else None
+        }
+    except Exception:
+        return {}
+
+
+def _deep_find_urls(obj) -> list:
+    """Recursively extracts HTTP URLs from arbitrary nested JSON payloads."""
+    urls = []
+    if isinstance(obj, dict):
+        for _, v in obj.items():
+            if isinstance(v, (dict, list)):
+                urls.extend(_deep_find_urls(v))
+            elif isinstance(v, str) and v.startswith("http") and not any(x in v for x in [".png", ".jpg", ".svg", ".css", ".js", ".woff"]):
+                urls.append(v)
+    elif isinstance(obj, list):
+        for item in obj:
+            urls.extend(_deep_find_urls(item))
+    return urls
+
+
+async def resolve_order_cancellation_hurdle(page: Page) -> bool:
+    """
+    Solves 3-step order cancellation popups (e.g. Vant UI .van-dialog on WinAdda, 51Game, DMFirst)
+    where an uncompleted previous order blocks new deposit channel selection.
+    """
+    try:
+        content = (await page.content()).lower()
+        if not any(k in content for k in ["order not completed", "cancel transaction", "want to use another payment method", "cancel order", "cancel this order"]):
+            return False
+
+        logging.info("[CASHIER] Order cancellation hurdle detected. Resolving 3-step sequence...")
+
+        # Step 1: Click "Cancel order" link
+        step1_target = page.locator("text=/Cancel\\s*order/i").last
+        if await step1_target.count() > 0 and await step1_target.is_visible():
+            logging.info("[CASHIER] Step 1: Clicking 'Cancel order'...")
+            await step1_target.scroll_into_view_if_needed()
+            await step1_target.click(force=True)
+            await page.wait_for_timeout(1000)
+        else:
+            embedded = page.locator("*:has-text('cancel this order')").last
+            if await embedded.count() > 0 and await embedded.is_visible():
+                box = await embedded.bounding_box()
+                if box:
+                    target_x = box["x"] + box["width"] - 45
+                    target_y = box["y"] + (box["height"] / 2)
+                    await page.mouse.click(target_x, target_y)
+                    await page.wait_for_timeout(1000)
+
+        # Step 2: Select Reason & Click "Confirm Cancellation"
+        reason_loc = page.locator("text=/Want to use another payment method/i").first
+        if not (await reason_loc.count() > 0 and await reason_loc.is_visible()):
+            reason_loc = page.locator("text=/continue payment/i").first
+
+        if await reason_loc.count() > 0 and await reason_loc.is_visible():
+            logging.info("[CASHIER] Step 2: Selecting cancellation reason...")
+            await reason_loc.scroll_into_view_if_needed()
+            await reason_loc.click(force=True)
+            await page.wait_for_timeout(600)
+
+        sheet_confirm = page.locator("button:has-text('Confirm Cancellation'), div:text-is('Confirm Cancellation')").last
+        if await sheet_confirm.count() > 0 and await sheet_confirm.is_visible():
+            logging.info("[CASHIER] Step 2: Clicking bottom sheet 'Confirm Cancellation'...")
+            await sheet_confirm.scroll_into_view_if_needed()
+            await sheet_confirm.click(force=True)
+            await page.wait_for_timeout(1000)
+
+        # Step 3: Confirm in secondary alert
+        alert_confirm = page.locator(".van-dialog, [role='dialog']").locator("button:has-text('Confirm Cancellation'), div:text-is('Confirm Cancellation')").first
+        if not (await alert_confirm.count() > 0 and await alert_confirm.is_visible()):
+            alert_confirm = page.locator("text=/Confirm Cancellation/i").last
+
+        if await alert_confirm.count() > 0 and await alert_confirm.is_visible():
+            logging.info("[CASHIER] Step 3: Clicking final 'Confirm Cancellation' dialog button...")
+            await alert_confirm.scroll_into_view_if_needed()
+            await alert_confirm.click(force=True)
+            await page.wait_for_timeout(1000)
+
+        logging.info("[CASHIER] Successfully cleared order cancellation popups.")
+        return True
+    except Exception as e:
+        logging.debug(f"[CASHIER] Notice while resolving cancellation hurdle: {e}")
+        return False
+
+
 async def phase_4_financial_execution(page: Page, state_callback=None, creds: dict = None, otp_callback=None, forensic_store: dict = None):
     """
     Critical Phase: 4-Hub Universal Multilingual Cashier Navigator.
@@ -446,6 +548,123 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
     logging.info("Phase 4: Financial Execution (4-Hub Cashier & QR Hunt)...")
     if state_callback:
         state_callback("current_phase", "financial")
+
+    if forensic_store is None:
+        forensic_store = {}
+    network_endpoints = forensic_store.setdefault("network_endpoints", [])
+    payment_apis = forensic_store.setdefault("payment_apis", [])
+
+    txn_tracker = {
+        "phase": "Gateway Discovery",
+        "action": "Initiating Cashier Navigation (Deposit Search)",
+        "channel": "",
+        "amount": "500",
+    }
+    seen_endpoint_signatures = set()
+
+    async def handle_response(response):
+        try:
+            r_url = response.url.lower()
+            fin_keywords = [
+                "pay", "order", "deposit", "cashier", "upi", "checkout",
+                "recharge", "wallet", "gateway", "thirdpay", "trade",
+                "createrechargeorder", "getpayurl", "querylink", "payinfo", "vpa"
+            ]
+            if not any(k in r_url for k in fin_keywords):
+                return
+
+            ct = response.headers.get("content-type", "").lower()
+            if "application/json" not in ct and "text/json" not in ct and "text/plain" not in ct:
+                return
+
+            try:
+                payload = await response.json()
+            except Exception:
+                return
+
+            if not payload or not isinstance(payload, (dict, list)):
+                return
+
+            res_str = json.dumps(payload)
+            order_id = ""
+            txn_id = ""
+            vpa = ""
+            beneficiary_name = ""
+            raw_intent = ""
+            cashier_url = ""
+
+            if isinstance(payload, dict):
+                data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+                order_id = str(data.get("merchantOrderNo") or data.get("orderId") or data.get("arbBuyOrderNo") or data.get("order_id") or "")
+                txn_id = str(data.get("txnId") or data.get("tradeNo") or data.get("thirdPayOrderNo") or data.get("oid") or data.get("transaction_id") or "")
+                vpa = str(data.get("vpaAddress") or data.get("upiId") or data.get("vpa") or data.get("upi") or "")
+                beneficiary_name = str(data.get("payeeName") or data.get("userName") or data.get("accountName") or data.get("beneficiary") or "")
+                raw_intent = str(data.get("upiLink") or data.get("intentUrl") or data.get("qrCode") or "")
+                cashier_url = str(data.get("payUrl") or data.get("pay_url") or data.get("targetUrl") or data.get("url") or "")
+
+            if not cashier_url:
+                found_urls = _deep_find_urls(payload)
+                if found_urls:
+                    cashier_url = found_urls[0]
+
+            if "upi://" in res_str and not raw_intent:
+                intent_match = re.search(r'(upi://pay\?[^\s"\'\\]+)', res_str)
+                if intent_match:
+                    raw_intent = intent_match.group(1)
+
+            if raw_intent and not vpa:
+                intent_dict = _parse_upi_intent_string(raw_intent)
+                if intent_dict.get("vpa"):
+                    vpa = intent_dict["vpa"]
+                if intent_dict.get("payee_name") and not beneficiary_name:
+                    beneficiary_name = intent_dict["payee_name"]
+
+            if not vpa:
+                upi_match = re.search(r'([a-zA-Z0-9.\-_]+@[a-zA-Z0-9]+)', res_str)
+                if upi_match:
+                    cand = upi_match.group(1)
+                    if not any(x in cand.lower() for x in ["example.com", "@vite", "@webpack", "@types"]):
+                        vpa = cand
+
+            sig = (response.url, response.request.method, order_id or vpa or "")
+            if sig in seen_endpoint_signatures and not (order_id or vpa):
+                return
+            seen_endpoint_signatures.add(sig)
+
+            record = {
+                "phase": txn_tracker.get("phase", "Gateway Discovery"),
+                "action_trigger": txn_tracker.get("action", "Cashier interaction"),
+                "endpoint_url": response.url,
+                "method": response.request.method,
+                "status": response.status,
+                "merchant_order_id": order_id if order_id != "None" else "",
+                "gateway_txn_id": txn_id if txn_id != "None" else "",
+                "payee_vpa": vpa if vpa != "None" else "",
+                "beneficiary_name": beneficiary_name if beneficiary_name != "None" else "",
+                "cashier_url": cashier_url if cashier_url != "None" else "",
+                "raw_upi_intent": raw_intent if raw_intent != "None" else "",
+                "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            }
+
+            network_endpoints.append(record)
+            payment_apis.append({"url": response.url, "data": payload, "status": response.status, "method": response.request.method})
+
+            if vpa:
+                vpas = forensic_store.setdefault("captured_vpas", [])
+                if vpa not in vpas:
+                    vpas.append(vpa)
+                logging.info(f"✔ [NETWORK-SNIFFER] Captured Payee VPA: '{vpa}' from endpoint '{response.url[:60]}'")
+            if order_id:
+                logging.info(f"✔ [NETWORK-SNIFFER] Captured Order ID: '{order_id}' from endpoint '{response.url[:60]}'")
+
+        except Exception as resp_err:
+            logging.debug(f"[NETWORK-SNIFFER] Parse notice: {resp_err}")
+
+    page.on("response", handle_response)
+    if hasattr(page, 'context') and page.context:
+        def on_new_page(new_p):
+            new_p.on("response", handle_response)
+        page.context.on("page", on_new_page)
 
     await close_popups(page)
     if creds:
@@ -513,6 +732,8 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                         if not is_safe_action_text(text_peek):
                             continue
                         logging.info(f"[CASHIER-HUB-1] ✔ Found direct Deposit element ({d_sel}: '{text_peek}')! Clicking...")
+                        txn_tracker["phase"] = "Gateway Discovery"
+                        txn_tracker["action"] = f"Triggered Deposit navigation button ('{text_peek}')"
                         await loc.scroll_into_view_if_needed()
                         await page.wait_for_timeout(400)
                         await loc.click(force=True)
@@ -545,6 +766,8 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                         if not is_safe_action_text(t):
                             continue
                         logging.info(f"[CASHIER-HUB-1] ✔ Found exact leaf Deposit element ('{t}')! Clicking...")
+                        txn_tracker["phase"] = "Gateway Discovery"
+                        txn_tracker["action"] = f"Triggered Deposit leaf button ('{t}')"
                         await loc.scroll_into_view_if_needed()
                         await loc.click(force=True)
                         await page.wait_for_timeout(2000)
@@ -646,6 +869,8 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                                 if not is_safe_action_text(in_txt):
                                     continue
                                 logging.info(f"[CASHIER-HUB-2] ✔ Clicked Deposit inside Account/Wallet view ({in_sel}: '{in_txt}')!")
+                                txn_tracker["phase"] = "Gateway Discovery"
+                                txn_tracker["action"] = f"Triggered Deposit inside Account/Wallet view ('{in_txt}')"
                                 await in_target.scroll_into_view_if_needed()
                                 await in_target.click(force=True)
                                 await page.wait_for_timeout(2000)
@@ -814,6 +1039,8 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                     if await t_el.is_visible():
                         t_txt = ((await t_el.inner_text()) or "").strip().replace("\n", " ")[:40]
                         logging.info(f"Selecting top payment method tab: '{t_txt}'")
+                        txn_tracker["phase"] = "Channel Selection"
+                        txn_tracker["action"] = f"Selected payment method tab ('{t_txt}')"
                         try:
                             await t_el.click(force=True)
                             await page.wait_for_timeout(1000)
@@ -853,6 +1080,8 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                     c_txt = ((await active_channel_card.inner_text()) or "").strip()[:50]
                     if len(c_txt) <= 40:
                         logging.info(f"✔ Visible active channel card already present: '{c_txt}'. Clicking to ensure selection...")
+                        txn_tracker["phase"] = "Channel Selection"
+                        txn_tracker["action"] = f"Selected active channel card ('{c_txt}')"
                         try:
                             await active_channel_card.click(force=True)
                             channel_selected = True
@@ -947,6 +1176,10 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
         # =========================================================================
         # 3. QUICK AMOUNT CHIP SELECTION (₹500 / ₹1000 / ₹5000)
         # =========================================================================
+        await resolve_order_cancellation_hurdle(page)
+        txn_tracker["phase"] = "Order Submission"
+        txn_tracker["action"] = "Selecting deposit amount (₹500)"
+
         try:
             confirm_dialog_btns = page.locator(
                 ".van-dialog__confirm, button:has-text('I want to continue'), "
@@ -969,6 +1202,7 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                 if await ab.is_visible():
                     ab_txt = ((await ab.inner_text()) or "").strip()
                     logging.info(f"✔ Found quick deposit amount chip ('{ab_txt}')! Clicking...")
+                    txn_tracker["action"] = f"Selected quick deposit amount chip ('{ab_txt}')"
                     try:
                         await ab.click(force=True)
                         await page.wait_for_timeout(800)
@@ -1132,6 +1366,8 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                     if any(skip in btn_text for skip in ["history", "record", "turnover", "statement", "रिकॉर्ड", "记录", "lịch sử"]):
                         continue
                     logging.info(f"Clicking bottom submit button ({n_sel}: '{btn_text}')...")
+                    txn_tracker["phase"] = "Order Submission"
+                    txn_tracker["action"] = f"Clicked bottom submit button ({n_sel}: '{btn_text}')"
                     try:
                         await btn.scroll_into_view_if_needed()
                         await page.wait_for_timeout(300)
@@ -1182,6 +1418,8 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                     if js_clicked:
                         submit_clicked = True
                         logging.info("JS fallback bottom submit dispatched.")
+                        txn_tracker["phase"] = "Order Submission"
+                        txn_tracker["action"] = "Dispatched JS bottom submit button click"
                 except Exception:
                     pass
 
@@ -1219,6 +1457,8 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
         # QR CODE & BANK MULE EVIDENCE CAPTURE (15 SECONDS MULTI-TAB POLL)
         # =========================================================================
         logging.info("Scanning for dynamic QR code / UPI VPA / bank details post-submit...")
+        txn_tracker["phase"] = "Cashier Resolution"
+        txn_tracker["action"] = "Polling dynamic QR & Cashier checkout"
         qr_found = False
         bank_found = False
 
@@ -1263,6 +1503,12 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                                 logging.info(f"✔ Bank/UPI mule details detected in frame/tab '{p.url}' after {poll_iter+1}s")
                                 if forensic_store is not None:
                                     forensic_store["bank_details_detected"] = True
+                                    vpa_matches = re.findall(r'([a-zA-Z0-9.\-_]+@[a-zA-Z0-9]+)', fr_html)
+                                    for v in vpa_matches:
+                                        if not any(x in v.lower() for x in ["example.com", "@vite", "@webpack", "@types", "@media"]):
+                                            vpas = forensic_store.setdefault("captured_vpas", [])
+                                            if v not in vpas:
+                                                vpas.append(v)
                                 try:
                                     await p.bring_to_front()
                                 except Exception:

@@ -13,6 +13,7 @@ import math
 #   mode "count": many shared values needed (one shared library file proves little)
 #   mode "set":   rarity-weighted overlap of the two sets (for lists that are large by nature)
 #   mode "fuzzy": 64-bit hashes compared by differing bits
+#   mode "cross": one site's code/responses NAME the other site's own domain (a value of kind "domain")
 KINDS = {
     # operator - financial (PDF weight 10)
     "wallet": (10, "operator", "financial", "any"),
@@ -21,7 +22,8 @@ KINDS = {
     # operator - account-level identifiers (9)
     **{k: (9, "operator", "identifier", "any") for k in (
         "gtm", "ga", "gads", "adsense", "fbpixel", "tiktok", "clarity", "hotjar", "tawk", "intercom",
-        "livechat", "sentry", "firebase", "onesignal", "verify")},
+        "livechat", "sentry", "firebase", "onesignal", "verify", "yandex", "linkedin", "segment", "mixpanel",
+        "heap", "amplitude", "hubspot", "drift", "clicky", "marketo")},
     # operator - contacts (8)
     "email": (8, "operator", "contact", "any"),
     "telegram": (8, "operator", "contact", "any"),
@@ -29,9 +31,12 @@ KINDS = {
     # operator - dedicated infrastructure (7); "domain" = one site's TLS certificate names the other
     "domain": (9, "operator", "infrastructure", "any"),
     "cert": (7, "operator", "infrastructure", "any"),
+    "pubkey": (8, "operator", "infrastructure", "any"),  # same TLS private key (certificate-transparency logs)
     "ip": (7, "operator", "infrastructure", "any"),
     "mx": (6, "operator", "infrastructure", "any"),
     "ns": (5, "operator", "infrastructure", "any"),
+    # operator - one site names the other's domain in its code or API answers (mirror/backup lists)
+    "mention": (8, "operator", "mention", "cross"),
     # template - custom code (7), template look (3), stack (2)
     "bundle": (7, "template", "code", "count"),
     "api": (7, "template", "code", "set"),
@@ -45,6 +50,7 @@ KINDS = {
     "title": (2, "template", "content", "any"),
     "cookie": (2, "template", "stack", "set"),
     "header": (2, "template", "stack", "set"),
+    "tech": (2, "template", "stack", "set"),
 }
 
 # Rarity: a value seen on up to RARE_SITES websites keeps its full weight; beyond that it fades
@@ -53,6 +59,10 @@ RARE_SITES = 3
 # Screenshot hashes: 0 differing bits = identical, FUZZY_BITS or more = no evidence. Kept tight:
 # coarse hashes of unrelated pages behind a dark login overlay already come within ~8 bits.
 FUZZY_BITS = 6
+# Mirror tier: a near-identical home screenshot (at most 2 of 64 bits differ) counts like a shared title.
+# Shown for the user to confirm (`alias` command), never merged automatically: white-label siblings share
+# the build too, but normally not the favicon AND the title/look.
+MIRROR_SHOT_P = KINDS["shot"][0] / 10 * (1 - 2 / FUZZY_BITS)
 # "set" overlap and "count" kinds need at least this many shared values to count fully.
 SET_MIN_SHARED = 5
 
@@ -78,6 +88,15 @@ def score_pair(a: dict, b: dict, df: dict, n_sites: int):
     platform_shared = []
     for kind, (weight, group, layer, mode) in KINDS.items():
         va, vb = by_kind_a.get(kind, {}), by_kind_b.get(kind, {})
+        if mode == "cross":
+            named = {d: va[d] for d in set(va) & set(by_kind_b.get("domain", {}))} | \
+                    {d: vb[d] for d in set(vb) & set(by_kind_a.get("domain", {}))}
+            platform = {d for d, src in named.items() if _is_platform(src)}  # a platform's list of all brands
+            platform_shared += [f"{kind}:{d}" for d in sorted(platform)]
+            if set(named) - platform:
+                evidence.append({"kind": kind, "group": group, "layer": layer, "p": weight / 10,
+                                 "detail": sorted(set(named) - platform)[:5]})
+            continue
         if not va or not vb:
             continue
         if mode == "fuzzy":
@@ -125,7 +144,11 @@ def score_pair(a: dict, b: dict, df: dict, n_sites: int):
     for e in evidence:
         if e["group"] == "operator":
             layers[e["layer"]] = max(layers.get(e["layer"], 0), e["p"])
-    if any(p >= 0.85 for p in layers.values()) or sum(p >= 0.6 for p in layers.values()) >= 2:
+    by_kind = {e["kind"]: e["p"] for e in evidence}
+    if "favicon" in by_kind and by_kind.get("bundle", 0) >= KINDS["bundle"][0] / 10 and \
+            ("title" in by_kind or by_kind.get("shot", 0) >= MIRROR_SHOT_P):
+        tier = "mirror"  # same build + same icon + same title/look: probably ONE website on two domains
+    elif any(p >= 0.85 for p in layers.values()) or sum(p >= 0.6 for p in layers.values()) >= 2:
         tier = "likely_same_operator"
     elif operator >= 0.5:
         tier = "possible_link"
@@ -141,4 +164,4 @@ def score_pair(a: dict, b: dict, df: dict, n_sites: int):
     return round(template, 3), round(operator, 3), tier, evidence
 
 
-TIER_ORDER = ["likely_same_operator", "possible_link", "same_template", "weak", "none"]
+TIER_ORDER = ["mirror", "likely_same_operator", "possible_link", "same_template", "weak", "none"]

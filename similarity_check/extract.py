@@ -13,9 +13,11 @@ from html.parser import HTMLParser
 from urllib.parse import urlparse
 
 from crawler_engine.collector.collector import CASHIER_URL, read_blob
-from crawler_engine.collector.models import CrawlBlob, CrawlCapture, CrawlHost, CrawlPage, CrawlRequest
+from crawler_engine.collector.models import (
+    CrawlBlob, CrawlCapture, CrawlHost, CrawlPage, CrawlRequest, DomainLookup
+)
 
-EXTRACTOR_VERSION = "1"
+EXTRACTOR_VERSION = "3"
 
 # --- domains -------------------------------------------------------------------------------------
 
@@ -55,6 +57,9 @@ VENDOR_DOMAINS = {
     "amazonaws.com", "on.aws", "recaptcha.net", "hcaptcha.com", "telegram.org", "t.me", "wa.me",
     "whatsapp.com", "apple.com", "seondnsresolve.com", "adform.net",
 }
+# Link shorteners / link pages redirect to anyone's site: never an alias of the site they led to.
+SHORTENERS = {"bit.ly", "t.co", "goo.gl", "tinyurl.com", "cutt.ly", "rb.gy", "is.gd", "linktr.ee", "shorturl.at",
+              "ow.ly", "rebrand.ly", "s.id", "tiny.cc", "wa.link"}
 # CDN networks whose IPs and name servers are shared by thousands of unrelated sites.
 CDN_ASNS = {"13335", "20940", "16625", "16509", "54113", "15169", "8075", "209242", "396982"}
 
@@ -77,7 +82,38 @@ ID_PATTERNS = {
     "onesignal": re.compile(r"\bappId\s*:\s*['\"]([0-9a-f-]{36})['\"]"),
     "telegram": re.compile(r"(?:\bt\.me|telegram\.me|telegram\.dog)/(?:joinchat/|\+|s/)?([A-Za-z0-9_]{5,32})\b"),
     "whatsapp": re.compile(r"(?:wa\.me/|whatsapp\.com/send/?\?phone=|whatsapp://send\?phone=)\+?(\d{8,15})"),
+    # from the user's patterns.py (account-level IDs only; presence-only patterns name a tool, not an owner)
+    "yandex": re.compile(r"mc\.yandex\.(?:ru|com)/(?:watch/|metrika/tag\.js\?id=)(\d{6,10})"
+                         r"|\bym\(\s*(\d{6,10})\s*,\s*['\"]init"),
+    "linkedin": re.compile(r"_linkedin_partner_id\s*=\s*['\"]?(\d{4,10})"),
+    "segment": re.compile(r"analytics\.load\(\s*['\"]([A-Za-z0-9]{20,40})['\"]"),
+    "mixpanel": re.compile(r"mixpanel\.init\(\s*['\"]([a-f0-9]{32})['\"]"),
+    "heap": re.compile(r"heap\.load\(\s*['\"]?(\d{6,12})"),
+    "amplitude": re.compile(r"amplitude\.getInstance\(\)\.init\(\s*['\"]([a-f0-9]{32})['\"]"),
+    "hubspot": re.compile(r"js(?:-eu1)?\.hs-scripts\.com/(\d{5,10})\.js"),
+    "drift": re.compile(r"drift\.load\(\s*['\"]([a-z0-9]{10,14})['\"]"),
+    "clicky": re.compile(r"clicky_site_ids\.push\(\s*(\d{6,12})\s*\)"),
+    "marketo": re.compile(r"Munchkin\.init\(\s*['\"](\d{3}-[A-Z]{3}-\d{3})['\"]"),
 }
+# Technology fingerprints (from the user's patterns.py): weak "same stack" evidence, scored by rarity.
+TECH_PATTERNS = {name: re.compile(rx) for name, rx in {
+    "wordpress": r"wp-content/|wp-includes/", "drupal": r"Drupal\.settings", "joomla": r"/media/jui/|Joomla!",
+    "wix": r"static\.parastorage\.com|wixBiSession", "webflow": r"data-wf-site", "shopify": r"cdn\.shopify\.com",
+    "react": r"React\.createElement|_reactRootContainer|__REACT_DEVTOOLS", "vue": r"__VUE__|data-v-[a-f0-9]{8}",
+    "angular": r"ng-version=", "svelte": r"__svelte|svelte-[a-z0-9]{6}", "next_js": r"__NEXT_DATA__|/_next/static/",
+    "nuxt": r"__NUXT__|/_nuxt/", "gatsby": r"___gatsby", "jquery": r"jquery[.-]\d[\d.]*(?:\.min)?\.js|jQuery v\d",
+    "bootstrap": r"bootstrap[.-]\d[\d.]*(?:\.min)?\.(?:css|js)", "material_ui": r"MuiButton|@mui/material",
+    "gsap": r"gsap\.min\.js|TweenMax", "socket_io": r"socket\.io(?:\.min)?\.js|/socket\.io/\?EIO=",
+    "stomp": r"\bStomp\.(?:over|client)\(", "new_relic": r"NREUM|nr-data\.net", "datadog": r"DD_RUM|datadoghq",
+    "asp_net": r"__VIEWSTATE",
+}.items()}
+
+# IANA list of every top-level domain (similarity_check/tlds.txt): tells "beta2.vip" from "config.json".
+with open(os.path.join(os.path.dirname(__file__), "tlds.txt")) as _f:
+    TLDS = {line.strip().lower() for line in _f if line.strip() and not line.startswith("#")}
+# A domain named inside code or a response: in a URL (//host) or as a whole quoted string ("host").
+# Unquoted member access like this.data / e.next (DATA, NEXT are TLDs too) never matches.
+NAMED_DOMAIN = re.compile(r"//([a-z0-9-]+(?:\.[a-z0-9-]+)+)|[\"'`]([a-z0-9-]+(?:\.[a-z0-9-]+)+)[\"'`]", re.I)
 LIVECHAT = re.compile(r"(?:__lc\.license|\blicense)\s*[:=]\s*['\"]?(\d{7,9})\b")
 TELEGRAM_NOT_ACCOUNTS = {"share", "addstickers", "socks", "proxy", "joinchat", "iv", "setlanguage"}
 VERIFY_META = re.compile(
@@ -220,6 +256,68 @@ def _ids_from(text: str, add, src: str, contacts=False, emails=False, financial=
         add(kind, v, f"multi:{src}" if src != "url" and per_kind[kind] >= MULTI_TENANT_IDS else src)
 
 
+def _named_domains(text: str, own: set) -> set:
+    """Registrable domains named in a text (mirror lists, hard-coded API/backup hosts), real TLDs only,
+    minus the site's own domains and vendors. score.py links two sites when one names the other."""
+    out = set()
+    for m in NAMED_DOMAIN.finditer(text):
+        host = (m.group(1) or m.group(2)).lower()
+        if host.rsplit(".", 1)[-1] in TLDS:
+            d = reg_domain(host)
+            if len(d.split(".")[0]) >= 2 and d not in own and d not in VENDOR_DOMAINS:
+                out.add(d)
+    return out
+
+
+# ponytail: a file naming this many domains is treated as a platform-wide list (every brand of a white-label
+# platform), like MULTI_TENANT_IDS; a real mirror list in a big bundle can cross it. Tune on real data.
+MULTI_MENTIONS = 30
+
+
+def _mentions(text: str, own: set, add, src: str):
+    named = _named_domains(text, own)
+    for d in named:
+        add("mention", d, f"multi:{src}" if len(named) >= MULTI_MENTIONS else src)
+
+
+def _tech(text: str, add):
+    for name, rx in TECH_PATTERNS.items():
+        if rx.search(text):
+            add("tech", name)
+
+
+# A certificate naming this many registrable domains is a shared hosting certificate (e.g. the old
+# Cloudflare "sni*.cloudflaressl.com" ones): unrelated customers, never owner evidence.
+SHARED_CERT_DOMAINS = 20
+
+
+def _cert_history(session, own: set, add):
+    """Certificate-transparency answers stored by the collector's enrich.py (latest per domain and source):
+    every domain that ever shared a certificate with this site -> "domain"; certspotter also gives the
+    certificate and public-key hashes -> "cert", "pubkey" (the same private key on two sites)."""
+    latest = {}
+    for lk in session.query(DomainLookup).filter(DomainLookup.domain.in_(own), DomainLookup.status == "ok",
+                                                 DomainLookup.source.in_(("crtsh", "certspotter"))) \
+            .order_by(DomainLookup.fetched_at):
+        latest[(lk.domain, lk.source)] = lk
+    for (_, source), lk in latest.items():
+        for cert in lk.payload if isinstance(lk.payload, list) else []:
+            if source == "crtsh":
+                names = f"{cert.get('common_name') or ''}\n{cert.get('name_value') or ''}".split()
+            else:
+                names = cert.get("dns_names") or []
+            domains = {reg_domain(n.lstrip("*.")) for n in names} - {""}
+            if len(domains) >= SHARED_CERT_DOMAINS or any("cloudflaressl.com" in n for n in names):
+                continue
+            for d in domains:
+                add("domain", d, source)
+            if source == "certspotter":
+                if cert.get("cert_sha256"):
+                    add("cert", cert["cert_sha256"], source)
+                if cert.get("pubkey_sha256"):
+                    add("pubkey", cert["pubkey_sha256"], source)
+
+
 def extract(session, capture_id: int, seed_tokens=frozenset()):
     """-> None if the crawl never loaded a page, else
     {"domain", "aliases", "title", "values": {(kind, value): {sources}}}."""
@@ -245,8 +343,11 @@ def extract(session, capture_id: int, seed_tokens=frozenset()):
         if r.resource_type == "document" and r.page_seq == 0 and r.redirect_chain and url_domain(r.request_url) == domain:
             for hop in r.redirect_chain:
                 hop_url = hop.get("url") if isinstance(hop, dict) else hop
-                if url_domain(hop_url) not in ("", domain):
-                    aliases.add(url_domain(hop_url))
+                aliases.add(url_domain(hop_url))
+    # JavaScript / meta-refresh redirect: the crawl's first navigation was another domain, yet the first
+    # snapshot (taken 2 s later) is already on this one. HTTP redirect_chain never shows these.
+    aliases.add(url_domain(cap.first_url))
+    aliases -= {"", domain} | VENDOR_DOMAINS | SHORTENERS
     own = {domain} | aliases
     brand = domain.split(".")[0].lower()
     home = next((p for p in pages if p.phase_label.endswith("home_clean")), None) or \
@@ -285,6 +386,7 @@ def extract(session, capture_id: int, seed_tokens=frozenset()):
             m = VERIFY_TXT.match(str(txt).strip('"'))
             if m:
                 add("verify", m.group(1))
+    _cert_history(session, own, add)
 
     # Network: hosts, API shape, bundles, favicon, identifiers in URLs and bodies.
     url_text, cashier_hosts, other_hosts = [], set(), set()
@@ -315,9 +417,13 @@ def extract(session, capture_id: int, seed_tokens=frozenset()):
                 r.resource_type in ("document", "xhr", "fetch"):
             data = body(r.body_sha256)
             if data:
+                text = _text(data)
                 is_data = "json" in ct or r.resource_type in ("document", "xhr", "fetch")
-                _ids_from(_text(data), add, r.body_sha256, contacts=True, emails=is_data,
+                _ids_from(text, add, r.body_sha256, contacts=True, emails=is_data,
                           financial=is_data and not is_gtm)
+                _mentions(text, own, add, r.body_sha256)
+                if r.resource_type == "script":
+                    _tech(text, add)
     _ids_from("\n".join(url_text), add, "url")
     for rd in cashier_hosts - other_hosts:  # loaded only on deposit/wallet pages: payment gateways
         add("cashier_host", rd)
@@ -340,6 +446,8 @@ def extract(session, capture_id: int, seed_tokens=frozenset()):
             continue
         html = _text(html)
         _ids_from(html, add, p.rendered_sha256, contacts=True, emails=True, financial=True)
+        _mentions(html, own, add, p.rendered_sha256)
+        _tech(html, add)
         for m in VERIFY_META.finditer(html):
             c = META_CONTENT.search(m.group(0))
             if c:

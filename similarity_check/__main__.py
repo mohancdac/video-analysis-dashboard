@@ -1,9 +1,11 @@
 """
-python -m similarity_check run                 process new finished crawls, rescore, print the links
-python -m similarity_check watch [seconds]     the same, forever (the automatic trigger; default 60 s)
+python -m similarity_check run [--enrich]      process new finished crawls, rescore, print the links
+                                               (--enrich: first look up their certificate history online)
+python -m similarity_check watch [seconds]     the same with --enrich, forever (the automatic trigger; default 60 s)
 python -m similarity_check compare <domain> [--all] [--json]   sister sites of one website, with evidence
 python -m similarity_check show <domain>       the parameters extracted for one website
 python -m similarity_check rebuild             recompute everything from the collector's data
+python -m similarity_check alias <mirror> <site>   confirm a `mirror` pair: <mirror> IS <site> (merges, rebuilds)
 """
 import json
 import sys
@@ -35,13 +37,19 @@ def main(argv):
     s = SessionLocal()
     try:
         if cmd in ("run", "rebuild"):
+            if "--enrich" in args:
+                pipeline.enrich_pending(s)
             new = (pipeline.run if cmd == "run" else pipeline.rebuild)(s)
             for cid, domain in new:
                 print(f"capture {cid}: {domain or 'empty crawl (no page loaded) - skipped'}")
             _print_links(pipeline.links(s, min_tier="possible_link" if "--strong" in args else "same_template"))
+        elif cmd == "alias" and len(args) == 2:
+            pipeline.confirm_alias(s, args[0], args[1])
+            print(f"{args[0]} is now an alias of {args[1]}; undo: delete it from features.alias and rebuild")
         elif cmd == "watch":
             every = float(args[0]) if args else 60
             while True:
+                pipeline.enrich_pending(s)
                 for cid, domain in pipeline.run(s):
                     print(f"capture {cid}: {domain or 'empty'}", flush=True)
                     if domain:

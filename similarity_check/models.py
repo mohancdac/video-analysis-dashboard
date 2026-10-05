@@ -101,8 +101,23 @@ class SiteLink(Base):
     scored_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
 
 
+_ready = False
+
+
 def ensure_tables():
+    global _ready
+    if _ready:
+        return
     if SCHEMA:
         with engine.begin() as conn:
             conn.execute(text(f"CREATE SCHEMA IF NOT EXISTS {SCHEMA}"))
     Base.metadata.create_all(bind=engine)
+    # One readable table for DB tools: every website with every parameter (site + site_value + value).
+    create = "CREATE OR REPLACE VIEW" if SCHEMA else "CREATE VIEW IF NOT EXISTS"
+    with engine.begin() as conn:
+        conn.execute(text(
+            f"{create} {PREFIX}site_parameters AS "
+            f"SELECT s.domain, v.kind, v.value, sv.first_seen_at, sv.last_seen_at, sv.last_capture_id, sv.sources "
+            f"FROM {PREFIX}site s JOIN {PREFIX}site_value sv ON sv.site_id = s.id "
+            f"JOIN {PREFIX}value v ON v.id = sv.value_id"))
+    _ready = True

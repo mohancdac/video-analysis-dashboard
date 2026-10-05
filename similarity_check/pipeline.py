@@ -2,16 +2,25 @@
 DB glue: finished crawls -> websites + values (features schema) -> every pair scored (site_link).
 Only reads the collector's crawl_* tables.
 """
+import logging
 import os
+import threading
 from collections import Counter
 from itertools import combinations
 
-from sqlalchemy import or_, tuple_
+from sqlalchemy import func, or_, tuple_
 
-from crawler_engine.collector.models import CrawlCapture
+from crawler_engine.collector.models import CrawlCapture, CrawlHost
 from similarity_check import extract as ex
-from similarity_check.models import Alias, Site, SiteCapture, SiteLink, SiteValue, Value, ensure_tables, utcnow
-from similarity_check.score import TIER_ORDER, score_pair
+from similarity_check.models import (
+    Alias, SessionLocal, Site, SiteCapture, SiteLink, SiteValue, Value, ensure_tables, utcnow
+)
+from similarity_check.score import KINDS, TIER_ORDER, score_pair
+
+logger = logging.getLogger("similarity_check")
+# One pipeline run at a time per process (the dashboard can finish two crawls at once).
+# ponytail: process-local; running `watch` next to the dashboard hook can still overlap - use one or the other.
+RUN_LOCK = threading.Lock()
 
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SEED_CSV = os.environ.get("SIMILARITY_SEED_CSV", os.path.join(REPO_DIR, "rules", "seed_accounts.csv"))
@@ -57,6 +66,19 @@ def _store_values(session, site: Site, capture_id: int, values: dict):
                 sv.sources = sorted(set(sv.sources or []) | sources)[:5]
 
 
+def enrich_pending(session) -> int:
+    """Run the collector's enrich.py (RDAP / certificate transparency, network calls) for the hosts of
+    finished crawls not processed yet, so their certificate history is there when they are extracted.
+    Only `watch` and `run --enrich` call this; plain `run` and the tests stay offline."""
+    from crawler_engine.collector.enrich import enrich
+    ensure_tables()
+    done = {c for (c,) in session.query(SiteCapture.capture_id)}
+    pending = [c for (c,) in session.query(CrawlCapture.id).filter(CrawlCapture.finished_at.isnot(None))
+               if c not in done]
+    hosts = sorted({h for (h,) in session.query(CrawlHost.host).filter(CrawlHost.capture_id.in_(pending)) if h})
+    return len(enrich(hosts)) if hosts else 0
+
+
 def process_new(session) -> list:
     """Fold every finished, not yet processed crawl into its website. -> [(capture_id, domain or None)]"""
     ensure_tables()
@@ -83,11 +105,21 @@ def process_new(session) -> list:
     return out
 
 
+# "set" kinds (API paths, class names, hosts...) describe the site as it is NOW: after a redesign, old and
+# new values would pile up and dilute every overlap. Owner clues (IDs, wallets, certs) keep their history.
+LATEST_ONLY = {k for k, (_, _, _, mode) in KINDS.items() if mode == "set"}
+
+
 def site_values(session) -> dict:
-    """{site_id: {(kind, value): set(sources)}}"""
+    """{site_id: {(kind, value): set(sources)}} - set kinds only from each site's latest crawl."""
+    latest = dict(session.query(SiteCapture.site_id, func.max(SiteCapture.capture_id))
+                  .filter(SiteCapture.status == "ok").group_by(SiteCapture.site_id))
     out = {}
-    for site_id, kind, value, sources in session.query(SiteValue.site_id, Value.kind, Value.value, SiteValue.sources) \
+    for site_id, kind, value, sources, last in session.query(
+            SiteValue.site_id, Value.kind, Value.value, SiteValue.sources, SiteValue.last_capture_id) \
             .join(Value, Value.id == SiteValue.value_id):
+        if kind in LATEST_ONLY and last != latest.get(site_id):
+            continue
         out.setdefault(site_id, {})[(kind, value)] = set(sources or ())
     return out
 
@@ -116,13 +148,57 @@ def run(session) -> list:
     return new
 
 
-def rebuild(session):
-    """Throw away everything derived and redo it from the collector's data (e.g. after rules change)."""
+def rebuild(session, manual=()):
+    """Throw away everything derived and redo it from the collector's data (e.g. after rules change).
+    Aliases confirmed by the user (reason "manual") survive; `manual` adds more: [(alias_domain, site_domain)]."""
     ensure_tables()
+    keep = [(a.domain, session.get(Site, a.site_id).domain) for a in session.query(Alias).filter_by(reason="manual")]
+    keep += [(ex.reg_domain(a), ex.reg_domain(d)) for a, d in manual]
     for table in (SiteLink, SiteValue, Value, SiteCapture, Alias, Site):
         session.query(table).delete()
     session.commit()
+    for alias, domain in dict(keep).items():
+        site = session.query(Site).filter_by(domain=domain).first() or Site(domain=domain)
+        session.add(site)
+        session.flush()
+        session.add(Alias(domain=alias, site_id=site.id, reason="manual"))
+    session.commit()
     return run(session)
+
+
+def confirm_alias(session, alias_domain: str, site_domain: str):
+    """The user confirmed a `mirror` pair: alias_domain IS site_domain. Rebuilds so both websites' crawls
+    are merged into one. Undo: delete the alias row (reason "manual") and rebuild."""
+    return rebuild(session, manual=[(alias_domain, site_domain)])
+
+
+def _task_captures(session, task_id: int) -> list:
+    return [c for (c,) in session.query(CrawlCapture.id).filter(CrawlCapture.task_id == task_id)]
+
+
+def on_crawl_finished(task_id: int):
+    """Called by the dashboard (api.py) in a background thread right after a crawl: score the new crawl
+    against every website in the DB, then look up its certificate history online (enrich.py) and, if
+    anything new came back, process the crawl again with it. Never raises: the crawl's other
+    processing must not depend on this."""
+    s = SessionLocal()
+    try:
+        with RUN_LOCK:
+            run(s)
+        captures = _task_captures(s, task_id)
+        hosts = sorted({h for (h,) in s.query(CrawlHost.host).filter(CrawlHost.capture_id.in_(captures)) if h})
+        if not hosts:
+            return
+        from crawler_engine.collector.enrich import enrich
+        if enrich(hosts):
+            with RUN_LOCK:
+                s.query(SiteCapture).filter(SiteCapture.capture_id.in_(captures)).delete()
+                s.commit()
+                run(s)
+    except Exception:
+        logger.exception(f"similarity check for task {task_id} failed")
+    finally:
+        s.close()
 
 
 def find_site(session, domain: str):
@@ -138,3 +214,48 @@ def links(session, site: Site = None, min_tier: str = "same_template"):
         q = q.filter(or_(SiteLink.site_a == site.id, SiteLink.site_b == site.id))
     rows = sorted(q, key=lambda l: (TIER_ORDER.index(l.tier), -max(l.operator_score, l.template_score)))
     return [(l, session.get(Site, l.site_a), session.get(Site, l.site_b)) for l in rows]
+
+
+def task_report(task_id: int, max_values: int = 50) -> dict:
+    """What the dashboard shows for one crawl task: its website, the similar websites (with both scores and
+    the evidence) and its parameters. status: no_capture (collector off / crawl not started) / crawling /
+    pending (similarity check still running) / empty (no page loaded) / ready."""
+    s = SessionLocal()
+    try:
+        ensure_tables()
+        cap = s.query(CrawlCapture).filter(CrawlCapture.task_id == task_id).order_by(CrawlCapture.id.desc()).first()
+        if cap is None:
+            return {"status": "no_capture"}
+        if cap.finished_at is None:
+            return {"status": "crawling"}
+        sc = s.get(SiteCapture, cap.id)
+        if sc is None:
+            return {"status": "pending"}
+        if sc.status != "ok":
+            return {"status": "empty"}
+        site = s.get(Site, sc.site_id)
+        similar = []
+        for link, a, b in links(s, site, "weak"):
+            other = b if a.id == site.id else a
+            similar.append({"domain": other.domain, "title": other.title, "tier": link.tier,
+                            "operator_score": link.operator_score, "template_score": link.template_score,
+                            "evidence": link.evidence})
+        by_kind = {}
+        for kind, value, sources in s.query(Value.kind, Value.value, SiteValue.sources) \
+                .join(SiteValue, SiteValue.value_id == Value.id).filter(SiteValue.site_id == site.id):
+            by_kind.setdefault(kind, []).append(
+                {"value": value, "platform": any(str(x).startswith("multi:") for x in sources or ())})
+        parameters = []
+        for kind in sorted(by_kind, key=lambda k: list(KINDS).index(k) if k in KINDS else 99):
+            weight, group, layer, _ = KINDS.get(kind, (0, "template", "other", "set"))
+            values = sorted(by_kind[kind], key=lambda v: v["value"])
+            parameters.append({"kind": kind, "group": group, "layer": layer, "weight": weight,
+                               "count": len(values), "values": values[:max_values]})
+        return {"status": "ready",
+                "site": {"domain": site.domain, "title": site.title,
+                         "aliases": [a.domain for a in s.query(Alias).filter_by(site_id=site.id)]},
+                "sites_in_db": s.query(Site).count(),
+                "similar": similar,
+                "parameters": parameters}
+    finally:
+        s.close()

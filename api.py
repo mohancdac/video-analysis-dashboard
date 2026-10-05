@@ -142,6 +142,15 @@ def clean_stale_tasks_on_startup():
     except Exception as e:
         logger.warning(f"Could not clean stale tasks on startup: {e}")
 
+def start_similarity_check(task_id: int):
+    """After a crawl: compare the collector's data for it with every website in the similarity DB, in a
+    background thread (never blocks or fails the crawl/video pipeline). Result: GET /tasks/{id}/similarity."""
+    def job():
+        from similarity_check.pipeline import on_crawl_finished
+        on_crawl_finished(task_id)
+    asyncio.get_running_loop().run_in_executor(None, job)
+
+
 def process_video_background(task_id: int, file_path: str):
     """Background task to process the video and store results in DB."""
     current_task_id_var.set(task_id)
@@ -442,6 +451,7 @@ async def start_crawl_analysis(
         try:
             # Pass task_id so crawler can update state if needed
             video_path = await crawl_and_record(url, duration=duration, task_id=task_id, otp_callback=request_otp_from_user, state_callback=state_callback)
+            start_similarity_check(task_id)
             
             dest_path = f"uploads/{task_id}_{clean_domain}.webm"
             shutil.move(video_path, dest_path)
@@ -589,6 +599,7 @@ async def run_sequential_investigations(
                 otp_callback=request_otp_from_user, 
                 state_callback=state_callback
             )
+            start_similarity_check(task_id)
             dest_path = f"uploads/{task_id}_{clean_domain}.webm"
             shutil.move(video_path, dest_path)
             
@@ -782,6 +793,19 @@ def get_task_logs(task_id: str):
     if not logs:
         logs = list(GLOBAL_LOGS)
     return {"task_id": task_id_int, "logs": logs}
+
+
+@app.get("/tasks/{task_id}/similarity")
+@app.get("/api/tasks/{task_id}/similarity")
+def get_task_similarity(task_id: int):
+    """This crawl's website, the similar websites (owner + software scores, evidence) and its parameters.
+    status: no_capture / crawling / pending / empty / ready (see similarity_check.pipeline.task_report)."""
+    try:
+        from similarity_check.pipeline import task_report
+        return task_report(task_id)
+    except Exception as e:
+        logger.warning(f"Similarity report for task {task_id} unavailable: {e}")
+        return JSONResponse(status_code=503, content={"status": "unavailable", "detail": str(e)})
 
 
 class OTPRequest(BaseModel):

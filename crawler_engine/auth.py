@@ -338,7 +338,7 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
 
         mobile_val = creds.get("mobile")
         account_id_val = creds.get("account_id")
-        username_val = creds.get("username")
+        username_val = creds.get("username_val") or creds.get("account_id") or creds.get("username")
         nickname_val = creds.get("nickname") or creds.get("username_val")
         email_val = creds.get("email") or creds.get("email_id")
         password_val = creds.get("password") or "Shinchan@2001"
@@ -664,32 +664,35 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                             break
 
                 if submit_btn:
-                    logging.info("Clicking login submit button via multi-channel events...")
-                    # 1. Direct Playwright force click
+                    logging.info("Submitting login form via primary click...")
+                    clicked = False
+                    # 1. Primary: Clean human-like Playwright click
                     try:
-                        await submit_btn.click(force=True, timeout=2000)
+                        await submit_btn.click(timeout=3000)
+                        clicked = True
                     except Exception as click_err:
-                        logging.debug(f"Direct force click notice: {click_err}")
+                        logging.debug(f"Direct click notice: {click_err}")
 
-                    # 2. Synthetic Pointer/Mouse/Touch DOM event dispatch
-                    try:
-                        await submit_btn.evaluate("""btn => {
-                            btn.removeAttribute('disabled');
-                            ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(evt => {
-                                btn.dispatchEvent(new MouseEvent(evt, { bubbles: true, cancelable: true, view: window }));
-                            });
-                            btn.click();
-                        }""")
-                    except Exception as eval_err:
-                        logging.debug(f"DOM event dispatch notice: {eval_err}")
+                    # 2. Fallback: Coordinate bounding-box click if direct click was obscured
+                    if not clicked:
+                        try:
+                            box = await submit_btn.bounding_box()
+                            if box:
+                                await page.mouse.click(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+                                clicked = True
+                        except Exception as mouse_err:
+                            logging.debug(f"Bounding box mouse click notice: {mouse_err}")
 
-                    # 3. Coordinate-level bounding box pointer click
-                    try:
-                        box = await submit_btn.bounding_box()
-                        if box:
-                            await page.mouse.click(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
-                    except Exception as mouse_err:
-                        logging.debug(f"Bounding box mouse click notice: {mouse_err}")
+                    # 3. Final Fallback: Single synthetic DOM click
+                    if not clicked:
+                        try:
+                            await submit_btn.evaluate("""btn => {
+                                btn.removeAttribute('disabled');
+                                btn.click();
+                            }""")
+                            clicked = True
+                        except Exception as eval_err:
+                            logging.debug(f"DOM click fallback notice: {eval_err}")
                 else:
                     logging.info("Submitting login form via Enter on password input...")
                     if pass_input and await pass_input.count() > 0:
@@ -804,26 +807,30 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
 
             return True
 
+        def is_pure_mobile(v: str) -> bool:
+            clean = re.sub(r"^\+?91", "", str(v).strip())
+            return clean.isdigit() and len(clean) >= 10
+
         alt_candidates = []
         if account_id_val and not is_internal_member_code:
             clean_acct = re.sub(r"\s*\(.*?\)", "", str(account_id_val)).strip()
-            if clean_acct and clean_acct not in alt_candidates:
+            if clean_acct and clean_acct not in alt_candidates and not is_pure_mobile(clean_acct):
                 alt_candidates.append(clean_acct)
 
         if username_val:
             clean_uname = re.sub(r"\s*\(.*?\)", "", str(username_val)).strip()
-            if clean_uname and clean_uname not in alt_candidates:
+            if clean_uname and clean_uname not in alt_candidates and not is_pure_mobile(clean_uname):
                 alt_candidates.append(clean_uname)
+
+        if nickname_val:
+            clean_nick = re.sub(r"\s*\(.*?\)", "", str(nickname_val)).strip()
+            if clean_nick and clean_nick not in alt_candidates and not is_pure_mobile(clean_nick):
+                alt_candidates.append(clean_nick)
 
         if email_val:
             clean_em = re.sub(r"\s*\(.*?\)", "", str(email_val)).strip()
             if clean_em and clean_em not in alt_candidates:
                 alt_candidates.append(clean_em)
-
-        if nickname_val:
-            clean_nick = re.sub(r"\s*\(.*?\)", "", str(nickname_val)).strip()
-            if clean_nick and clean_nick not in alt_candidates:
-                alt_candidates.append(clean_nick)
 
         # Build Non-Destructive Mobile Candidates Queue
         mobile_candidates = []
@@ -839,7 +846,32 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
             else:
                 mobile_candidates = [(raw_mob, "raw mobile")]
 
-        if mobile_candidates:
+        # Dynamic Field Inspection: Check if the visible login field expects Username or Mobile
+        field_prefers_username = False
+        try:
+            sample_inp = search_scope.locator(
+                "input:not([type='password']):not([type='hidden']):not([type='checkbox']):not([readonly])"
+            ).first
+            if await sample_inp.count() > 0 and await sample_inp.is_visible():
+                inp_ph = ((await sample_inp.get_attribute("placeholder")) or "").lower()
+                inp_name = ((await sample_inp.get_attribute("name")) or "").lower()
+                inp_id = ((await sample_inp.get_attribute("id")) or "").lower()
+                inp_type = ((await sample_inp.get_attribute("type")) or "").lower()
+                parent_txt = ""
+                try:
+                    parent_txt = ((await sample_inp.locator("xpath=..").inner_text()) or "").lower()
+                except Exception:
+                    pass
+                combined_meta = f"{inp_ph} {inp_name} {inp_id} {inp_type} {parent_txt}"
+                if any(w in combined_meta for w in ["username", "user name", "account", "login id", "member id"]):
+                    if not any(w in combined_meta for w in ["mobile", "phone", "cell", "+91"]):
+                        field_prefers_username = True
+                        logging.info(f"UI field strongly prefers Username/Account ID: '{combined_meta.strip()[:60]}'")
+        except Exception as det_err:
+            logging.debug(f"Field preference detection notice: {det_err}")
+
+        # Execute candidate login attempts according to form preference
+        async def try_mobile_candidates() -> bool:
             for cand_mob, desc in mobile_candidates:
                 logging.info(f"⭐ [Mobile Candidate: {desc}] Attempting login with: {cand_mob}...")
                 submitted = await submit_credentials_attempt(cand_mob, is_mobile_attempt=True)
@@ -850,21 +882,40 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                         return True
                     else:
                         logging.warning(f"[Mobile Candidate: {desc}] Login unconfirmed/failed for {cand_mob}. Trying next candidate...")
+            return False
 
-            logging.warning("All mobile candidate formats failed. Proceeding to candidate ID fallbacks...")
+        async def try_alt_candidates() -> bool:
+            for cand_id in alt_candidates:
+                logging.info(f"🔄 [Priority Candidate ID] Attempting login with: '{cand_id}'...")
+                fb_submitted = await submit_credentials_attempt(cand_id, is_mobile_attempt=False)
+                if fb_submitted:
+                    fb_logged_in = await check_login_status(timeout_ms=5000)
+                    if fb_logged_in:
+                        logging.info(f"✔ [Priority Candidate ID] Successfully logged in with: '{cand_id}'!")
+                        return True
+                    else:
+                        logging.warning(f"[Priority Candidate ID] Candidate ID '{cand_id}' login failed.")
+            return False
 
-        for cand_id in alt_candidates:
-            logging.info(f"🔄 [Priority Fallback] Retrying login with candidate ID: '{cand_id}'...")
-            fb_submitted = await submit_credentials_attempt(cand_id, is_mobile_attempt=False)
-            if fb_submitted:
-                fb_logged_in = await check_login_status(timeout_ms=5000)
-                if fb_logged_in:
-                    logging.info(f"✔ [Priority Fallback] Successfully logged in with candidate ID: '{cand_id}'!")
+        if field_prefers_username and alt_candidates:
+            logging.info("Field asks for Username: Testing alphanumeric candidate IDs first...")
+            if await try_alt_candidates():
+                return True
+            if mobile_candidates:
+                logging.info("Alphanumeric IDs unconfirmed. Falling back to mobile candidates...")
+                if await try_mobile_candidates():
                     return True
-                else:
-                    logging.warning(f"[Priority Fallback] Candidate ID '{cand_id}' login failed.")
+        else:
+            if mobile_candidates:
+                if await try_mobile_candidates():
+                    return True
+            if alt_candidates:
+                logging.info("Mobile candidate formats unconfirmed. Proceeding to candidate ID fallbacks...")
+                if await try_alt_candidates():
+                    return True
 
-        return True
+        logging.warning("All candidate login attempts failed or unconfirmed.")
+        return False
 
     except Exception as e:
         logging.warning(f"Phase 1 Authentication Encountered Issue: {e}")

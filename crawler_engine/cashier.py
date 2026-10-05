@@ -1478,7 +1478,7 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                             qr_signals = [
                                 "canvas", "[class*='qr']", "[id*='qr']", "img[alt*='qr' i]",
                                 "[class*='barcode']", "[class*='upi-qr']", "[class*='qrcode']",
-                                "img[src*='qr' i]", "svg:has(path)", "div[data-qr]"
+                                "img[src*='qr' i]", "svg[class*='qr' i]", "svg[id*='qr' i]", "div[data-qr]"
                             ]
                             if not qr_found:
                                 for qr_sel in qr_signals:

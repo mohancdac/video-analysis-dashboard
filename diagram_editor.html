@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Systematic Framework & Architecture Studio — Gaming Web App Analysis</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: #0d1117;
+      color: #c9d1d9;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* Top Bar */
+    header {
+      background-color: #161b22;
+      border-bottom: 1px solid #30363d;
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 54px;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #58a6ff;
+    }
+
+    .brand span {
+      background: #21262d;
+      color: #8b949e;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .presets-container {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      padding: 3px;
+    }
+
+    .preset-btn {
+      background: transparent;
+      border: none;
+      color: #8b949e;
+      padding: 5px 12px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .preset-btn.active {
+      background: #1f6feb;
+      color: #ffffff;
+    }
+
+    .preset-btn:hover:not(.active) {
+      color: #f0f6fc;
+      background: #21262d;
+    }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button.btn {
+      background: #21262d;
+      color: #c9d1d9;
+      border: 1px solid #30363d;
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+
+    button.btn:hover {
+      background: #30363d;
+      color: #f0f6fc;
+      border-color: #8b949e;
+    }
+
+    button.btn-primary {
+      background: #238636;
+      border-color: #2ea043;
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    button.btn-primary:hover {
+      background: #2ea043;
+    }
+
+    /* Layout */
+    .editor-layout {
+      display: flex;
+      flex: 1;
+      height: calc(100vh - 54px);
+      overflow: hidden;
+    }
+
+    /* Left Pane */
+    .editor-pane {
+      width: 360px;
+      background-color: #0d1117;
+      border-right: 1px solid #30363d;
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+
+    .pane-header {
+      padding: 10px 16px;
+      background: #161b22;
+      border-bottom: 1px solid #30363d;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #8b949e;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .node-list-container {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .node-editor-card {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .node-editor-card:hover {
+      border-color: #58a6ff;
+    }
+
+    .node-editor-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 600;
+      color: #8b949e;
+    }
+
+    .node-editor-header .node-step {
+      color: #58a6ff;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .node-editor-card input, .node-editor-card textarea {
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 4px;
+      color: #f0f6fc;
+      font-family: 'Inter', sans-serif;
+      font-size: 12px;
+      padding: 6px 8px;
+      width: 100%;
+      resize: vertical;
+    }
+
+    .node-editor-card input:focus, .node-editor-card textarea:focus {
+      outline: none;
+      border-color: #1f6feb;
+      box-shadow: 0 0 0 2px rgba(31, 111, 235, 0.2);
+    }
+
+    /* Right Preview Pane */
+    .preview-pane {
+      flex: 1;
+      background-color: #010409;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .preview-toolbar {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      display: flex;
+      gap: 6px;
+      z-index: 50;
+      background: rgba(22, 27, 34, 0.85);
+      backdrop-filter: blur(8px);
+      padding: 4px;
+      border-radius: 6px;
+      border: 1px solid #30363d;
+    }
+
+    .preview-toolbar button {
+      background: transparent;
+      border: none;
+      color: #c9d1d9;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+
+    .preview-toolbar button:hover {
+      background: #30363d;
+      color: #ffffff;
+    }
+
+    .diagram-viewport {
+      flex: 1;
+      overflow: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 40px;
+    }
+
+    #diagram-output {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      transition: transform 0.15s ease;
+      cursor: default;
+    }
+
+    #diagram-output svg {
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+      border-radius: 8px;
+    }
+
+    /* Clickable node hover */
+    #diagram-output g[data-node-id] {
+      cursor: pointer;
+      transition: opacity 0.15s ease;
+    }
+
+    #diagram-output g[data-node-id]:hover rect,
+    #diagram-output g[data-node-id]:hover polygon {
+      filter: brightness(1.08);
+      stroke-width: 2.2px;
+    }
+
+    /* Notification Toast */
+    #toast {
+      position: absolute;
+      bottom: 20px;
+      right: 20px;
+      background: #238636;
+      border: 1px solid #2ea043;
+      color: #ffffff;
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      display: none;
+      z-index: 100;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      ⚖️ Systematic Diagram Studio <span>Interactive Architecture &amp; Framework</span>
+    </div>
+    
+    <div class="presets-container">
+      <button class="preset-btn active" id="btn-prima" onclick="loadPreset('prima')">
+        📋 Prima Facie Assessment Framework
+      </button>
+      <button class="preset-btn" id="btn-arch" onclick="loadPreset('arch')">
+        🏛️ System Technical Architecture
+      </button>
+    </div>
+
+    <div class="actions">
+      <button class="btn" onclick="toggleTheme()" id="theme-btn">☀️ Light Mode</button>
+      <button class="btn" onclick="downloadSVG()">📥 Download SVG</button>
+      <button class="btn btn-primary" onclick="downloadPNG()">📷 Download PNG (High-Res)</button>
+    </div>
+  </header>
+
+  <div class="editor-layout">
+    <!-- LEFT: Interactive Node Editors -->
+    <div class="editor-pane">
+      <div class="pane-header">
+        <span>Components &amp; Step Labels</span>
+        <button class="btn" style="padding:2px 8px; font-size:11px;" onclick="resetCurrentPreset()">↺ Reset</button>
+      </div>
+      <div class="node-list-container" id="node-list">
+        <!-- Rendered dynamically -->
+      </div>
+    </div>
+
+    <!-- RIGHT: Live Canvas Preview -->
+    <div class="preview-pane">
+      <div class="preview-toolbar">
+        <button onclick="zoomIn()">🔍 +</button>
+        <button onclick="zoomOut()">🔍 -</button>
+        <button onclick="resetZoom()">100%</button>
+      </div>
+
+      <div class="diagram-viewport" id="viewport">
+        <div id="diagram-output"></div>
+      </div>
+
+      <div id="toast"></div>
+    </div>
+  </div>
+
+  <script>
+    // PRESET 1: Exact Prima Facie Assessment Framework
+    const PRIMA_FACIE_DATA = {
+      title: "Online Gaming Apps - Prima Facie Assessment Framework",
+      type: "prima",
+      nodes: [
+        { id: "step1", step: "Step 1", label: "Received Complaint", lines: ["Received", "Complaint"] },
+        { id: "step2", step: "Step 2", label: "Preliminary Investigation", lines: ["Preliminary", "Investigation"] },
+        { id: "step3", step: "Step 3 (Decision)", label: "Telegram Gateway Check", lines: ["Check", "for Telegram", "Channel"], isDiamond: true },
+        { id: "step3a", step: "Step 3a (Yes)", label: "Telegram Metadata", lines: ["Collect", "Metadata of", "Telegram", "Channel"] },
+        { id: "step4", step: "Step 4", label: "Web App Metadata", lines: ["Collect", "Metadata of", "Web App"] },
+        { id: "step5", step: "Step 5", label: "Launch & Login", lines: ["Launch App &", "Login"] },
+        { id: "step6", step: "Step 6", label: "Screen Navigation", lines: ["Screen", "Navigation &", "Capture"] },
+        { id: "step7_1", step: "Step 7.1", label: "Frame Extraction", lines: ["Frame", "Extraction and", "OCR"] },
+        { id: "step7_2", step: "Step 7.2", label: "Keyword Matching", lines: ["Text Extraction,", "keyword", "matching"] },
+        { id: "step7_3", step: "Step 7.3", label: "Critical Screenshots", lines: ["Identify Critical", "Screenshots"] },
+        { id: "step7_4", step: "Step 7.4", label: "Decode QR Codes", lines: ["Decode QR", "Codes and", "Payment Details"] },
+        { id: "step7_5", step: "Step 7.5", label: "Bounding Boxes", lines: ["Annotate", "Evidence", "Bounding Boxes"] },
+        { id: "step7_6", step: "Step 7.6", label: "Proof Segmentation", lines: ["Segment Video", "& Select Proof", "Frame"] },
+        { id: "step8", step: "Step 8", label: "Risk Scoring", lines: ["Calculate Risk", "Scores"] },
+        { id: "step9", step: "Step 9", label: "AI Insights", lines: ["Summarizing", "the insights", "from the", "screenshots"] },
+        { id: "step10", step: "Step 10", label: "Report Generation", lines: ["Report", "Generation"] }
+      ]
+    };
+
+    // PRESET 2: Clean System Architecture Framework
+    const ARCH_DATA = {
+      title: "Gaming Web App Analysis - System Architecture Framework",
+      type: "arch",
+      nodes: [
+        { id: "user", step: "User", label: "Investigator / User", lines: ["Investigator / User"] },
+        { id: "frontend", step: "Presentation", label: "Next.js Frontend", lines: ["Next.js React Frontend", "(:3000 / Investigator UI)"] },
+        { id: "api", step: "Processing Core", label: "FastAPI Backend", lines: ["FastAPI Backend Core", "(:8000 / api.py)"] },
+        { id: "crawler", step: "Crawler Module", label: "Playwright Crawler", lines: ["Playwright Stealth Crawler", "(crawler.py / Stealth & OTP)"] },
+        { id: "vision", step: "Vision Module", label: "Frame Extraction & OCR", lines: ["Frame Extraction & OCR", "(extractframes.py / PyAV)"] },
+        { id: "scoring", step: "Scoring Module", label: "Gemini Vision & Scoring", lines: ["Gemini Vision & Scoring", "(engine/ / Heuristics & AI)"] },
+        { id: "storage", step: "Storage Layer", label: "PostgreSQL & Evidence Storage", lines: ["PostgreSQL Database & Evidence Storage (:5432)", "Unified Persistence: Video Archive (.webm), Annotated Proof Frames, Forensic Verdicts & Audit Logs"] }
+      ]
+    };
+
+    let currentPreset = "arch";
+    let currentTheme = "light";
+    let currentData = JSON.parse(JSON.stringify(ARCH_DATA));
+    let zoomLevel = 0.85;
+
+    function loadPreset(preset) {
+      currentPreset = preset;
+      document.getElementById('btn-prima').classList.toggle('active', preset === 'prima');
+      document.getElementById('btn-arch').classList.toggle('active', preset === 'arch');
+      
+      currentData = JSON.parse(JSON.stringify(preset === 'prima' ? PRIMA_FACIE_DATA : ARCH_DATA));
+      renderNodeInputs();
+      renderSVG();
+    }
+
+    function resetCurrentPreset() {
+      currentData = JSON.parse(JSON.stringify(currentPreset === 'prima' ? PRIMA_FACIE_DATA : ARCH_DATA));
+      renderNodeInputs();
+      renderSVG();
+      showToast("Reset to default layout");
+    }
+
+    function toggleTheme() {
+      currentTheme = currentTheme === 'light' ? 'dark' : 'light';
+      document.getElementById('theme-btn').innerText = currentTheme === 'light' ? '🌙 Dark Mode' : '☀️ Light Mode';
+      renderSVG();
+    }
+
+    function renderNodeInputs() {
+      const container = document.getElementById('node-list');
+      container.innerHTML = '';
+
+      // Title editor
+      const titleCard = document.createElement('div');
+      titleCard.className = 'node-editor-card';
+      titleCard.innerHTML = `
+        <div class="node-editor-header">
+          <span class="node-step">Header</span>
+          <span>Diagram Title</span>
+        </div>
+        <input type="text" value="${escapeHtml(currentData.title)}" oninput="updateTitle(this.value)">
+      `;
+      container.appendChild(titleCard);
+
+      // Node editors
+      currentData.nodes.forEach((node, index) => {
+        const card = document.createElement('div');
+        card.className = 'node-editor-card';
+        card.innerHTML = `
+          <div class="node-editor-header">
+            <span class="node-step">${node.step}</span>
+            <span>${node.label}</span>
+          </div>
+          <textarea rows="${Math.max(2, node.lines.length)}" oninput="updateNodeLines('${node.id}', this.value)">${node.lines.join('\n')}</textarea>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function updateTitle(val) {
+      currentData.title = val;
+      renderSVG();
+    }
+
+    function updateNodeLines(nodeId, text) {
+      const node = currentData.nodes.find(n => n.id === nodeId);
+      if (node) {
+        node.lines = text.split('\n').filter(l => l.trim() !== '');
+        renderSVG();
+      }
+    }
+
+    function getNodeLines(id, fallback) {
+      const node = currentData.nodes.find(n => n.id === id);
+      return node ? node.lines : fallback;
+    }
+
+    function renderSVG() {
+      const isPrima = currentPreset === 'prima';
+      const isLight = currentTheme === 'light';
+
+      const bgCard = isLight ? "#ffffff" : "#0b0f19";
+      const borderCard = isLight ? "#1e293b" : "#334155";
+      const textTitle = isLight ? "#0f172a" : "#f8fafc";
+      
+      const boxBg = isLight 
+        ? (isPrima ? "#ffedf7" : "#f0fdf4")
+        : (isPrima ? "rgba(255, 62, 141, 0.12)" : "rgba(16, 185, 129, 0.12)");
+      const boxStroke = isPrima ? "#ff3e8d" : "#16a34a";
+      const boxText = isLight ? "#0f172a" : "#f1f5f9";
+      
+      const diamondBg = isLight ? "#e0f2fe" : "rgba(2, 136, 209, 0.18)";
+      const diamondStroke = isLight ? "#0288d1" : "#38bdf8";
+      const diamondText = isLight ? "#0f172a" : "#f1f5f9";
+
+      const dbBg = isLight ? "#eff6ff" : "rgba(59, 130, 246, 0.15)";
+      const dbStroke = "#2563eb";
+
+      const lineColor = isLight ? "#334155" : "#94a3b8";
+      const labelBg = bgCard;
+      const labelText = isLight ? "#000000" : "#f8fafc";
+
+      let nodesSvg = "";
+
+      if (isPrima) {
+        // Render 10-step Prima Facie
+        const s1 = getNodeLines("step1", ["Received", "Complaint"]);
+        const s2 = getNodeLines("step2", ["Preliminary", "Investigation"]);
+        const s3 = getNodeLines("step3", ["Check", "for Telegram", "Channel"]);
+        const s3a = getNodeLines("step3a", ["Collect", "Metadata of", "Telegram", "Channel"]);
+        const s4 = getNodeLines("step4", ["Collect", "Metadata of", "Web App"]);
+        const s5 = getNodeLines("step5", ["Launch App &", "Login"]);
+        const s6 = getNodeLines("step6", ["Screen", "Navigation &", "Capture"]);
+        const s7_1 = getNodeLines("step7_1", ["Frame", "Extraction and", "OCR"]);
+        const s7_2 = getNodeLines("step7_2", ["Text Extraction,", "keyword", "matching"]);
+        const s7_3 = getNodeLines("step7_3", ["Identify Critical", "Screenshots"]);
+        const s7_4 = getNodeLines("step7_4", ["Decode QR", "Codes and", "Payment Details"]);
+        const s7_5 = getNodeLines("step7_5", ["Annotate", "Evidence", "Bounding Boxes"]);
+        const s7_6 = getNodeLines("step7_6", ["Segment Video", "& Select Proof", "Frame"]);
+        const s8 = getNodeLines("step8", ["Calculate Risk", "Scores"]);
+        const s9 = getNodeLines("step9", ["Summarizing", "the insights", "from the", "screenshots"]);
+        const s10 = getNodeLines("step10", ["Report", "Generation"]);
+
+        nodesSvg = `
+          <!-- 1. Received Complaint -->
+          <g transform="translate(180, 75)" data-node-id="step1">
+            <rect width="140" height="46" rx="4" ry="4" fill="${boxBg}" stroke="${boxStroke}" stroke-width="1.5"/>
+            ${renderLines(s1, 70, 20, 15, boxText, 12, 500)}
+          </g>
+
+          <!-- 2. Preliminary Investigation -->
+          <g transform="translate(180, 146)" data-node-id="step2">
+            <rect width="140" height="46" rx="4" ry="4" fill="${boxBg}" stroke="${boxStroke}" stroke-width="1.5"/>
+            ${renderLines(s2, 70, 20, 15, boxText, 12, 500)}
+          </g>
+
+          <!-- 3. Check for Telegram Channel (Diamond) -->
+          <g transform="translate(250, 252)" data-node-id="step3">
+            <polygon points="0,-36 65,0 0,36 -65,0" fill="${diamondBg}" stroke="${diamondStroke}" stroke-width="1.5"/>
+            ${renderLines(s3, 0, -10, 15, diamondText, 11.5, 500)}
+          </g>
+
+          <!-- 3a. Collect Metadata of Telegram Channel -->
+          <g transform="translate(420, 218)" data-node-id="step3a">
+            <rect width="140" height="66" rx="4" ry="4" fill="${boxBg}" stroke="${boxStroke}" stroke-width="1.5"/>
+            ${renderLines(s3a, 70, 18, 14, boxText, 11.5, 500)}
+          </g>
+
+          <!-- 4. Collect Metadata of Web App -->
+          <g transform="translate(180, 344)" data-node-id="step4">
+            <rect width="140" height="52" rx="4" ry="4" fill="${boxBg}" stroke="${boxStroke}" stroke-width="1.5"/>
+            ${renderLines(s4, 70, 19, 15, boxText, 12, 500)}
+          </g>
+
+          <!-- 5. Launch App & Login -->
+          <g transform="translate(180, 420)" data-node-id="step5">
+            <rect width="140" height="46" rx="4" ry="4" fill="${boxBg}" stroke="${boxStroke}" stroke-width="1.5"/>
+            ${renderLines(s5, 70, 20, 15, boxText, 12, 500)}
+          </g>
+
+          <!-- 6. Screen Navigation & Capture -->
+          <g transform="translate(180, 490)" data-node-id="step6">
+            <rect width="140" height="50" rx="4" ry="4" fill="${boxBg}" stroke="${boxStroke}" stroke-width="1.5"/>
+            ${renderLines(s6, 70, 19, 14, boxText, 12, 500)}
+          </g>
+
+          <!-- OCR LOOP ROW 1 -->
+          <!-- 7.1 Frame Extraction and OCR -->
+          <g transform="translate(180, 564)" data-node-id="step7_1">
+            <rect width="140" height="54" rx="4" ry="4" fill="${boxBg}" stroke="${boxStroke}" stroke-width="1.5"/>
+            ${renderLines(s7_1, 70, 20, 14, boxText, 12, 500)}
+          </g>
+
+          <!-- 7.2 Text Extraction, keyword matching -->
+          <g transform="translate(360, 564)" data-node-id="step7_2">
+            <rect width="140" height="54" rx="4" ry="4" fill="${boxBg}" stroke="${boxStroke}" stroke-width="1.5"/>
+            ${renderLines(s7_2, 70, 19, 14, boxText, 11.5, 500)}
+          </g>
+
+          <!-- 7.3 Identify Critical Screenshots -->
+          <g transform="translate(540, 564)" data-node-id="step7_3">
+            <rect width="140" height="54" rx="4" ry="4" fill="${boxBg}" stroke="${boxStroke}" stroke-width="1.5"/>
+            ${renderLines(s7_3, 70, 24, 16, boxText, 11.5, 500)}
+          </g>
+
+          <!-- OCR LOOP ROW 2 (Right to Left) -->
+          <!-- 7.4 Decode QR Codes and Payment Details -->
+          <g transform="translate(540, 646)" data-node-id="step7_4">
+            <rect width="140" height="54" rx="4" ry="4" fill="${boxBg}" stroke="${boxStroke}" stroke-width="1.5"/>
+            ${renderLines(s7_4, 70, 19, 14, boxText, 11.5, 500)}
+          </g>
+
+          <!-- 7.5 Annotate Evidence Bounding Boxes -->
+          <g transform="translate(360, 646)" data-node-id="step7_5">
+            <rect width="140" height="54" rx="4" ry="4" fill="${boxBg}" stroke="${boxStroke}" stroke-width="1.5"/>
+            ${renderLines(s7_5, 70, 20, 14, boxText, 11.5, 500)}
+          </g>
+
+          <!-- 7.6 Segment Video & Select Proof Frame -->
+          <g transform="translate(180, 646)" data-node-id="step7_6">
+            <rect width="140" height="54" rx="4" ry="4" fill="${boxBg}" stroke="${boxStroke}" stroke-width="1.5"/>
+            ${renderLines(s7_6, 70, 19, 14, boxText, 11.5, 500)}
+          </g>
+
+          <!-- 8. Calculate Risk Scores -->
+          <g transform="translate(180, 726)" data-node-id="step8">
+            <rect width="140" height="46" rx="4" ry="4" fill="${boxBg}" stroke="${boxStroke}" stroke-width="1.5"/>
+            ${renderLines(s8, 70, 20, 15, boxText, 12, 500)}
+          </g>
+
+          <!-- 9. Summarizing the insights from the screenshots -->
+          <g transform="translate(180, 796)" data-node-id="step9">
+            <rect width="140" height="68" rx="4" ry="4" fill="${boxBg}" stroke="${boxStroke}" stroke-width="1.5"/>
+            ${renderLines(s9, 70, 19, 14, boxText, 12, 500)}
+          </g>
+
+          <!-- 10. Report Generation -->
+          <g transform="translate(180, 888)" data-node-id="step10">
+            <rect width="140" height="50" rx="4" ry="4" fill="${boxBg}" stroke="${boxStroke}" stroke-width="1.5"/>
+            ${renderLines(s10, 70, 22, 17, boxText, 12, 500)}
+          </g>
+
+          <!-- CONNECTIONS -->
+          <path d="M 250 121 L 250 144" stroke="${lineColor}" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+          <path d="M 250 192 L 250 214" stroke="${lineColor}" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+          <path d="M 315 252 L 418 252" stroke="${lineColor}" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+          <rect x="352" y="243" width="28" height="16" fill="${labelBg}"/>
+          <text x="366" y="255" text-anchor="middle" font-size="11" font-weight="700" fill="${labelText}">Yes</text>
+          <path d="M 490 284 L 490 316 L 250 316" stroke="${lineColor}" stroke-width="1.5" fill="none"/>
+          <path d="M 250 288 L 250 342" stroke="${lineColor}" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+          <rect x="238" y="295" width="24" height="15" fill="${labelBg}"/>
+          <text x="250" y="306" text-anchor="middle" font-size="11" font-weight="700" fill="${labelText}">No</text>
+          <path d="M 250 396 L 250 418" stroke="${lineColor}" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+          <path d="M 250 466 L 250 488" stroke="${lineColor}" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+          <path d="M 250 540 L 250 562" stroke="${lineColor}" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+          <path d="M 320 591 L 358 591" stroke="${lineColor}" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+          <path d="M 500 591 L 538 591" stroke="${lineColor}" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+          <path d="M 610 618 L 610 644" stroke="${lineColor}" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+          <path d="M 540 673 L 502 673" stroke="${lineColor}" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+          <path d="M 360 673 L 322 673" stroke="${lineColor}" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+          <path d="M 250 700 L 250 724" stroke="${lineColor}" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+          <path d="M 250 772 L 250 794" stroke="${lineColor}" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+          <path d="M 250 864 L 250 886" stroke="${lineColor}" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+        `;
+      } else {
+        // Render Clean Architecture matching user format
+        const s_user = getNodeLines("user", ["Investigator / User"]);
+        const s_front = getNodeLines("frontend", ["Next.js React Frontend", "(:3000 / Investigator UI)"]);
+        const s_api = getNodeLines("api", ["FastAPI Backend Core", "(:8000 / api.py)"]);
+        const s_crawl = getNodeLines("crawler", ["Playwright Stealth Crawler", "(crawler.py / Stealth & OTP)"]);
+        const s_vis = getNodeLines("vision", ["Frame Extraction & OCR", "(extractframes.py / PyAV)"]);
+        const s_score = getNodeLines("scoring", ["Gemini Vision & Scoring", "(engine/ / Heuristics & AI)"]);
+        const s_store = getNodeLines("storage", [
+          "PostgreSQL Database & Evidence Storage (:5432)",
+          "Unified Persistence: Video Archive (.webm), Annotated Proof Frames, Forensic Verdicts & Audit Logs"
+        ]);
+
+        const subgraphBg = isLight ? "#f8fafc" : "#111827";
+        const subgraphBorder = isLight ? "#cbd5e1" : "#1f2937";
+        const subgraphTitle = isLight ? "#475569" : "#94a3b8";
+
+        const userBg = isLight ? "#f1f5f9" : "#1e293b";
+        const userStroke = "#64748b";
+        const userText = isLight ? "#0f172a" : "#f8fafc";
+
+        const apiBg = isLight ? "#e0f2fe" : "rgba(2, 136, 209, 0.18)";
+        const apiStroke = isLight ? "#0288d1" : "#38bdf8";
+        const apiText = isLight ? "#0f172a" : "#f1f5f9";
+
+        const dbBg = isLight ? "#f0fdf4" : "rgba(22, 163, 74, 0.15)";
+        const dbStroke = isLight ? "#16a34a" : "#22c55e";
+        const dbText = isLight ? "#0f172a" : "#f1f5f9";
+
+        nodesSvg = `
+          <!-- 1. Investigator / User -->
+          <g transform="translate(365, 72)" data-node-id="user">
+            <rect width="170" height="42" rx="21" ry="21" fill="${userBg}" stroke="${userStroke}" stroke-width="1.5"/>
+            ${renderLines(s_user, 85, 26, 15, userText, 12.5, 600)}
+          </g>
+
+          <!-- SUBGRAPH 1: Presentation Layer -->
+          <g transform="translate(50, 140)">
+            <rect width="800" height="86" rx="6" ry="6" fill="${subgraphBg}" stroke="${subgraphBorder}" stroke-width="1.2"/>
+            <text x="20" y="22" font-size="11.5" font-weight="700" fill="${subgraphTitle}" letter-spacing="0.5">PRESENTATION LAYER</text>
+            
+            <g transform="translate(275, 26)" data-node-id="frontend">
+              <rect width="250" height="48" rx="4" ry="4" fill="${boxBg}" stroke="${boxStroke}" stroke-width="1.5"/>
+              ${renderLines(s_front, 125, 20, 16, boxText, 12, 600)}
+            </g>
+          </g>
+
+          <!-- SUBGRAPH 2: Processing Engine -->
+          <g transform="translate(50, 260)">
+            <rect width="800" height="340" rx="6" ry="6" fill="${subgraphBg}" stroke="${subgraphBorder}" stroke-width="1.2"/>
+            <text x="20" y="24" font-size="11.5" font-weight="700" fill="${subgraphTitle}" letter-spacing="0.5">PROCESSING ENGINE</text>
+
+            <!-- FastAPI Backend Core -->
+            <g transform="translate(285, 36)" data-node-id="api">
+              <rect width="230" height="48" rx="4" ry="4" fill="${apiBg}" stroke="${apiStroke}" stroke-width="1.5"/>
+              ${renderLines(s_api, 115, 20, 16, apiText, 12, 600)}
+            </g>
+
+            <!-- Pipeline Row: Crawler -> Frame Extraction -> Gemini Vision & Scoring -->
+            <g transform="translate(25, 190)" data-node-id="crawler">
+              <rect width="210" height="54" rx="4" ry="4" fill="${boxBg}" stroke="${boxStroke}" stroke-width="1.5"/>
+              ${renderLines(s_crawl, 105, 21, 16, boxText, 12, 600)}
+            </g>
+
+            <g transform="translate(295, 190)" data-node-id="vision">
+              <rect width="210" height="54" rx="4" ry="4" fill="${boxBg}" stroke="${boxStroke}" stroke-width="1.5"/>
+              ${renderLines(s_vis, 105, 21, 16, boxText, 12, 600)}
+            </g>
+
+            <g transform="translate(565, 190)" data-node-id="scoring">
+              <rect width="210" height="54" rx="4" ry="4" fill="${boxBg}" stroke="${boxStroke}" stroke-width="1.5"/>
+              ${renderLines(s_score, 105, 21, 16, boxText, 12, 600)}
+            </g>
+
+            <!-- Internal Engine Connectors -->
+            <path d="M 335 84 L 335 135 L 130 135 L 130 188" stroke="${lineColor}" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+            <rect x="180" y="125" width="105" height="18" fill="${bgCard}"/>
+            <text x="232" y="138" text-anchor="middle" font-size="10.5" font-weight="600" fill="${labelText}">1. Dispatch Crawl</text>
+
+            <path d="M 235 217 L 293 217" stroke="${lineColor}" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+            <rect x="243" y="200" width="42" height="15" fill="${bgCard}"/>
+            <text x="264" y="211" text-anchor="middle" font-size="9.5" font-weight="600" fill="${labelText}">Video</text>
+
+            <path d="M 505 217 L 563 217" stroke="${lineColor}" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+            <rect x="513" y="200" width="42" height="15" fill="${bgCard}"/>
+            <text x="534" y="211" text-anchor="middle" font-size="9.5" font-weight="600" fill="${labelText}">Frames</text>
+          </g>
+
+          <!-- SUBGRAPH 3: Data & Storage Layer -->
+          <g transform="translate(50, 635)">
+            <rect width="800" height="145" rx="6" ry="6" fill="${subgraphBg}" stroke="${subgraphBorder}" stroke-width="1.2"/>
+            <text x="20" y="24" font-size="11.5" font-weight="700" fill="${subgraphTitle}" letter-spacing="0.5">DATA &amp; STORAGE LAYER</text>
+
+            <g transform="translate(30, 45)" data-node-id="storage">
+              <rect width="740" height="65" rx="6" ry="6" fill="${dbBg}" stroke="${dbStroke}" stroke-width="1.8"/>
+              <text x="370" y="28" text-anchor="middle" font-size="13.5" font-weight="700" fill="${dbText}">${escapeHtml(s_store[0] || '')}</text>
+              <text x="370" y="48" text-anchor="middle" font-size="11.5" font-weight="500" fill="${dbText}">${escapeHtml(s_store[1] || '')}</text>
+            </g>
+          </g>
+
+          <!-- INTER-LAYER ARROWS -->
+          <path d="M 450 114 L 450 164" stroke="${lineColor}" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+
+          <path d="M 450 214 L 450 294" stroke="${lineColor}" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+          <rect x="380" y="240" width="140" height="20" fill="${bgCard}"/>
+          <text x="450" y="254" text-anchor="middle" font-size="11" font-weight="700" fill="${labelText}">REST API / Live SSE</text>
+
+          <path d="M 180 504 L 180 678" stroke="${lineColor}" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+          <rect x="105" y="580" width="150" height="18" fill="${bgCard}"/>
+          <text x="180" y="593" text-anchor="middle" font-size="10.5" font-weight="600" fill="${labelText}">Browser Recordings (.webm)</text>
+
+          <path d="M 450 504 L 450 678" stroke="${lineColor}" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+          <rect x="380" y="580" width="140" height="18" fill="${bgCard}"/>
+          <text x="450" y="593" text-anchor="middle" font-size="10.5" font-weight="600" fill="${labelText}">Annotated Proof Frames</text>
+
+          <path d="M 720 504 L 720 678" stroke="${lineColor}" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+          <rect x="653" y="580" width="134" height="18" fill="${bgCard}"/>
+          <text x="720" y="593" text-anchor="middle" font-size="10.5" font-weight="600" fill="${labelText}">Verdicts &amp; Attribution</text>
+
+          <path d="M 565 320 L 835 320 L 835 712 L 822 712" stroke="${lineColor}" stroke-width="1.5" stroke-dasharray="4 3" fill="none" marker-end="url(#arrow)"/>
+          <rect x="780" y="420" width="110" height="18" fill="${bgCard}"/>
+          <text x="835" y="433" text-anchor="middle" font-size="10" font-weight="600" fill="${labelText}">Task State &amp; Sync</text>
+        `;
+      }
+
+      const totalW = isPrima ? 740 : 900;
+      const totalH = isPrima ? 1020 : 840;
+      const outerW = totalW - 50;
+      const outerH = totalH - 40;
+      const titleX = totalW / 2;
+
+      const fullSvg = `<svg id="active-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${totalH}" width="${totalW}" height="${totalH}" style="background:${bgCard}; font-family:'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="${lineColor}"/>
+    </marker>
+  </defs>
+
+  <!-- Outer Rounded Border -->
+  <rect x="25" y="20" width="${outerW}" height="${outerH}" rx="8" ry="8" fill="${bgCard}" stroke="${borderCard}" stroke-width="2"/>
+
+  <!-- Title -->
+  <text x="${titleX}" y="52" text-anchor="middle" font-size="16" font-weight="700" fill="${textTitle}" letter-spacing="-0.2">
+    ${escapeHtml(currentData.title)}
+  </text>
+
+  ${nodesSvg}
+</svg>`;
+
+      document.getElementById('diagram-output').innerHTML = fullSvg;
+      applyZoom();
+    }
+
+    function renderLines(lines, x, startY, lineH, color, fontSize, fontWeight) {
+      return lines.map((line, idx) => {
+        const y = startY + (idx * lineH);
+        return `<text x="${x}" y="${y}" text-anchor="middle" font-size="${fontSize}" font-weight="${fontWeight}" fill="${color}">${escapeHtml(line)}</text>`;
+      }).join('\n');
+    }
+
+    function escapeHtml(text) {
+      return (text || '').replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function zoomIn() {
+      zoomLevel = Math.min(2.0, zoomLevel + 0.15);
+      applyZoom();
+    }
+
+    function zoomOut() {
+      zoomLevel = Math.max(0.4, zoomLevel - 0.15);
+      applyZoom();
+    }
+
+    function resetZoom() {
+      zoomLevel = 1.0;
+      applyZoom();
+    }
+
+    function applyZoom() {
+      const output = document.getElementById('diagram-output');
+      output.style.transform = `scale(${zoomLevel})`;
+    }
+
+    function downloadSVG() {
+      const svg = document.getElementById('active-svg');
+      if (!svg) return;
+      const serializer = new XMLSerializer();
+      const source = serializer.serializeToString(svg);
+      const blob = new Blob([source], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${currentPreset}_framework_diagram.svg`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("SVG Downloaded!");
+    }
+
+    function downloadPNG() {
+      const svg = document.getElementById('active-svg');
+      if (!svg) return;
+      const serializer = new XMLSerializer();
+      const svgStr = serializer.serializeToString(svg);
+      const canvas = document.createElement('canvas');
+      const scale = 2; // High-res 2x
+      const width = (currentPreset === 'prima' ? 740 : 900) * scale;
+      const height = (currentPreset === 'prima' ? 1020 : 840) * scale;
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      
+      const img = new Image();
+      const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(svgBlob);
+      
+      img.onload = function() {
+        ctx.fillStyle = currentTheme === 'light' ? '#ffffff' : '#0b0f19';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+        URL.revokeObjectURL(url);
+        
+        const a = document.createElement('a');
+        a.download = `${currentPreset}_framework_diagram_2x.png`;
+        a.href = canvas.toDataURL('image/png');
+        a.click();
+        showToast("High-Res PNG Downloaded!");
+      };
+      img.src = url;
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.innerText = msg;
+      toast.style.display = 'block';
+      setTimeout(() => { toast.style.display = 'none'; }, 2400);
+    }
+
+    // Initialize on load with Clean System Architecture
+    loadPreset('arch');
+  </script>
+</body>
+</html>

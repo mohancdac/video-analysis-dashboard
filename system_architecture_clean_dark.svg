@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 840" width="900" height="840" style="background:#0b0f19; font-family:'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#94a3b8"/>
+    </marker>
+  </defs>
+
+  <!-- Outer Rounded Border (Matching User Reference) -->
+  <rect x="25" y="20" width="850" height="800" rx="8" ry="8" fill="#0b0f19" stroke="#334155" stroke-width="2"/>
+
+  <!-- Title (Matching User Reference Style) -->
+  <text x="450" y="52" text-anchor="middle" font-size="16" font-weight="700" fill="#f8fafc" letter-spacing="-0.2">
+    Gaming Web App Analysis - System Architecture Framework
+  </text>
+
+  <!-- 1. Top Level: Investigator / User -->
+  <g transform="translate(365, 72)">
+    <rect width="170" height="42" rx="21" ry="21" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>
+    <text x="85" y="26" text-anchor="middle" font-size="12.5" font-weight="600" fill="#f8fafc">Investigator / User</text>
+  </g>
+
+  <!-- SUBGRAPH 1: Presentation Layer -->
+  <g transform="translate(50, 140)">
+    <rect width="800" height="86" rx="6" ry="6" fill="#111827" stroke="#1f2937" stroke-width="1.2"/>
+    <text x="20" y="22" font-size="11.5" font-weight="700" fill="#94a3b8" letter-spacing="0.5">PRESENTATION LAYER</text>
+    
+    <!-- Next.js Frontend (Single node per user request) -->
+    <g transform="translate(275, 26)">
+      <rect width="250" height="48" rx="4" ry="4" fill="rgba(255, 64, 129, 0.12)" stroke="#ff4081" stroke-width="1.5"/>
+      <text x="125" y="20" text-anchor="middle" font-size="12" font-weight="600" fill="#f1f5f9">Next.js React Frontend</text>
+      <text x="125" y="36" text-anchor="middle" font-size="11" font-weight="500" fill="#f1f5f9">(:3000 / Investigator UI)</text>
+    </g>
+  </g>
+
+  <!-- SUBGRAPH 2: Processing Engine -->
+  <g transform="translate(50, 260)">
+    <rect width="800" height="340" rx="6" ry="6" fill="#111827" stroke="#1f2937" stroke-width="1.2"/>
+    <text x="20" y="24" font-size="11.5" font-weight="700" fill="#94a3b8" letter-spacing="0.5">PROCESSING ENGINE</text>
+
+    <!-- FastAPI Backend Core -->
+    <g transform="translate(285, 36)">
+      <rect width="230" height="48" rx="4" ry="4" fill="rgba(2, 136, 209, 0.18)" stroke="#38bdf8" stroke-width="1.5"/>
+      <text x="115" y="20" text-anchor="middle" font-size="12" font-weight="600" fill="#f1f5f9">FastAPI Backend Core</text>
+      <text x="115" y="36" text-anchor="middle" font-size="11" font-weight="500" fill="#f1f5f9">(:8000 / api.py)</text>
+    </g>
+
+    <!-- Pipeline Row: Crawler -> Frame Extraction -> Gemini Vision & Scoring -->
+    <!-- Playwright Crawler (abs x: 50+25 = 75 to 285, center: 180) -->
+    <g transform="translate(25, 190)">
+      <rect width="210" height="54" rx="4" ry="4" fill="rgba(255, 64, 129, 0.12)" stroke="#ff4081" stroke-width="1.5"/>
+      <text x="105" y="21" text-anchor="middle" font-size="12" font-weight="600" fill="#f1f5f9">Playwright Stealth Crawler</text>
+      <text x="105" y="37" text-anchor="middle" font-size="11" font-weight="500" fill="#f1f5f9">(crawler.py / Stealth &amp; OTP)</text>
+    </g>
+
+    <!-- Frame Extraction & OCR (abs x: 50+295 = 345 to 555, center: 450) -->
+    <g transform="translate(295, 190)">
+      <rect width="210" height="54" rx="4" ry="4" fill="rgba(255, 64, 129, 0.12)" stroke="#ff4081" stroke-width="1.5"/>
+      <text x="105" y="21" text-anchor="middle" font-size="12" font-weight="600" fill="#f1f5f9">Frame Extraction &amp; OCR</text>
+      <text x="105" y="37" text-anchor="middle" font-size="11" font-weight="500" fill="#f1f5f9">(extractframes.py / PyAV)</text>
+    </g>
+
+    <!-- Gemini Vision & Scoring (abs x: 50+565 = 615 to 825, center: 720) -->
+    <g transform="translate(565, 190)">
+      <rect width="210" height="54" rx="4" ry="4" fill="rgba(255, 64, 129, 0.12)" stroke="#ff4081" stroke-width="1.5"/>
+      <text x="105" y="21" text-anchor="middle" font-size="12" font-weight="600" fill="#f1f5f9">Gemini Vision &amp; Scoring</text>
+      <text x="105" y="37" text-anchor="middle" font-size="11" font-weight="500" fill="#f1f5f9">(engine/ / Heuristics &amp; AI)</text>
+    </g>
+
+    <!-- Internal Engine Connectors -->
+    <!-- FastAPI -> Crawler -->
+    <path d="M 335 84 L 335 135 L 130 135 L 130 188" stroke="#94a3b8" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+    <rect x="180" y="125" width="105" height="18" fill="#0b0f19"/>
+    <text x="232" y="138" text-anchor="middle" font-size="10.5" font-weight="600" fill="#f8fafc">1. Dispatch Crawl</text>
+
+    <!-- Crawler -> Frame Extraction -->
+    <path d="M 235 217 L 293 217" stroke="#94a3b8" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+    <rect x="243" y="200" width="42" height="15" fill="#0b0f19"/>
+    <text x="264" y="211" text-anchor="middle" font-size="9.5" font-weight="600" fill="#f8fafc">Video</text>
+
+    <!-- Frame Extraction -> Gemini Vision -->
+    <path d="M 505 217 L 563 217" stroke="#94a3b8" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+    <rect x="513" y="200" width="42" height="15" fill="#0b0f19"/>
+    <text x="534" y="211" text-anchor="middle" font-size="9.5" font-weight="600" fill="#f8fafc">Frames</text>
+  </g>
+
+  <!-- SUBGRAPH 3: Data & Storage Layer (Single unified component per user request) -->
+  <g transform="translate(50, 635)">
+    <rect width="800" height="145" rx="6" ry="6" fill="#111827" stroke="#1f2937" stroke-width="1.2"/>
+    <text x="20" y="24" font-size="11.5" font-weight="700" fill="#94a3b8" letter-spacing="0.5">DATA &amp; STORAGE LAYER</text>
+
+    <!-- Unified PostgreSQL & Evidence Storage spanning width for perfect parallel alignment -->
+    <g transform="translate(30, 45)">
+      <rect width="740" height="65" rx="6" ry="6" fill="rgba(22, 163, 74, 0.15)" stroke="#22c55e" stroke-width="1.8"/>
+      <text x="370" y="28" text-anchor="middle" font-size="13.5" font-weight="700" fill="#f1f5f9">PostgreSQL Database &amp; Evidence Storage (:5432)</text>
+      <text x="370" y="48" text-anchor="middle" font-size="11.5" font-weight="500" fill="#f1f5f9">Unified Persistence: Video Archive (.webm), Annotated Proof Frames, Forensic Verdicts &amp; Audit Logs</text>
+    </g>
+  </g>
+
+  <!-- ================= INTER-LAYER ARROWS ================= -->
+
+  <!-- User -> Presentation Layer -->
+  <path d="M 450 114 L 450 164" stroke="#94a3b8" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+
+  <!-- Presentation Layer -> Processing Engine (REST API) -->
+  <path d="M 450 214 L 450 294" stroke="#94a3b8" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+  <rect x="380" y="240" width="140" height="20" fill="#0b0f19"/>
+  <text x="450" y="254" text-anchor="middle" font-size="11" font-weight="700" fill="#f8fafc">REST API / Live SSE</text>
+
+  <!-- Straight Vertical Parallel Feeds into Unified Storage -->
+  <!-- 1. Crawler -> Storage (Center: abs x = 50 + 130 = 180) -->
+  <path d="M 180 504 L 180 678" stroke="#94a3b8" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+  <rect x="105" y="580" width="150" height="18" fill="#0b0f19"/>
+  <text x="180" y="593" text-anchor="middle" font-size="10.5" font-weight="600" fill="#f8fafc">Browser Recordings (.webm)</text>
+
+  <!-- 2. Frame Extraction -> Storage (Center: abs x = 50 + 400 = 450) -->
+  <path d="M 450 504 L 450 678" stroke="#94a3b8" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+  <rect x="380" y="580" width="140" height="18" fill="#0b0f19"/>
+  <text x="450" y="593" text-anchor="middle" font-size="10.5" font-weight="600" fill="#f8fafc">Annotated Proof Frames</text>
+
+  <!-- 3. Gemini Vision & Scoring -> Storage (Center: abs x = 50 + 670 = 720) -->
+  <path d="M 720 504 L 720 678" stroke="#94a3b8" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+  <rect x="653" y="580" width="134" height="18" fill="#0b0f19"/>
+  <text x="720" y="593" text-anchor="middle" font-size="10.5" font-weight="600" fill="#f8fafc">Verdicts &amp; Attribution</text>
+
+  <!-- 4. FastAPI -> Storage (State tracking, on outer right at abs x = 835) -->
+  <path d="M 565 320 L 835 320 L 835 712 L 822 712" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4 3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="780" y="420" width="110" height="18" fill="#0b0f19"/>
+  <text x="835" y="433" text-anchor="middle" font-size="10" font-weight="600" fill="#f8fafc">Task State &amp; Sync</text>
+
+</svg>

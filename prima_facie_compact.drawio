@@ -1,0 +1,122 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" modified="2026-10-01T07:50:00.000Z" agent="Antigravity" version="21.0.0" type="device">
+  <diagram id="tab1_compact" name="1. Prima Facie (Compact 2D)">
+    <mxGraphModel dx="1200" dy="1200" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1400" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="c1_card" value="Online Gaming Apps - Prima Facie Assessment Framework" style="rounded=1;whiteSpace=wrap;html=1;arcSize=6;fillColor=#FFFFFF;strokeColor=#475569;strokeWidth=2;fontFamily=Segoe UI;fontSize=16;fontStyle=1;align=center;verticalAlign=top;spacingTop=16;fontColor=#0F172A;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="40" y="20" width="680" height="1240" />
+        </mxCell>
+        <mxCell id="t1_s1" value="Received&lt;br&gt;Complaint" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FFEDF7;strokeColor=#FF4081;strokeWidth=1.5;fontColor=#0F172A;fontFamily=Segoe UI;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="305" y="80" width="150" height="56" />
+        </mxCell>
+        <mxCell id="t1_s2" value="Preliminary&lt;br&gt;Investigation" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FFEDF7;strokeColor=#FF4081;strokeWidth=1.5;fontColor=#0F172A;fontFamily=Segoe UI;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="305" y="160" width="150" height="56" />
+        </mxCell>
+        <mxCell id="t1_s3" value="Check&lt;br&gt;for Telegram&lt;br&gt;Channel" style="rhombus;whiteSpace=wrap;html=1;fillColor=#E0F2FE;strokeColor=#0288D1;strokeWidth=1.5;fontColor=#0F172A;fontFamily=Segoe UI;fontSize=11;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="305" y="240" width="150" height="76" />
+        </mxCell>
+        <mxCell id="t1_s3_yes" value="Collect&lt;br&gt;Metadata of&lt;br&gt;Telegram Channel" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FFEDF7;strokeColor=#FF4081;strokeWidth=1.5;fontColor=#0F172A;fontFamily=Segoe UI;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="510" y="250" width="150" height="56" />
+        </mxCell>
+        <mxCell id="t1_s4" value="Collect&lt;br&gt;Metadata of&lt;br&gt;Web App" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FFEDF7;strokeColor=#FF4081;strokeWidth=1.5;fontColor=#0F172A;fontFamily=Segoe UI;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="305" y="345" width="150" height="56" />
+        </mxCell>
+        <mxCell id="t1_s5" value="Launch App &amp;&lt;br&gt;Login" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FFEDF7;strokeColor=#FF4081;strokeWidth=1.5;fontColor=#0F172A;fontFamily=Segoe UI;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="305" y="425" width="150" height="56" />
+        </mxCell>
+        <mxCell id="t1_s5a" value="Bypass Anti-Bot&lt;br&gt;&amp; Solve CAPTCHA" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FFEDF7;strokeColor=#FF4081;strokeWidth=1.5;fontColor=#0F172A;fontFamily=Segoe UI;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="305" y="505" width="150" height="56" />
+        </mxCell>
+        <mxCell id="t1_s6" value="Screen&lt;br&gt;Navigation &amp;&lt;br&gt;Capture" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FFEDF7;strokeColor=#FF4081;strokeWidth=1.5;fontColor=#0F172A;fontFamily=Segoe UI;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="305" y="585" width="150" height="56" />
+        </mxCell>
+        <mxCell id="t1_s7_1" value="Frame Extraction&lt;br&gt;&amp; OCR (1 FPS)" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FFEDF7;strokeColor=#FF4081;strokeWidth=1.5;fontColor=#0F172A;fontFamily=Segoe UI;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="100" y="670" width="150" height="56" />
+        </mxCell>
+        <mxCell id="t1_s7_2" value="Text Extraction &amp;&lt;br&gt;Keyword Matching" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FFEDF7;strokeColor=#FF4081;strokeWidth=1.5;fontColor=#0F172A;fontFamily=Segoe UI;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="305" y="670" width="150" height="56" />
+        </mxCell>
+        <mxCell id="t1_s7_3" value="Identify Critical&lt;br&gt;Screenshots" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FFEDF7;strokeColor=#FF4081;strokeWidth=1.5;fontColor=#0F172A;fontFamily=Segoe UI;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="510" y="670" width="150" height="56" />
+        </mxCell>
+        <mxCell id="t1_s7_4" value="Decode QR Codes &amp;&lt;br&gt;Payment Details" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FFEDF7;strokeColor=#FF4081;strokeWidth=1.5;fontColor=#0F172A;fontFamily=Segoe UI;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="510" y="760" width="150" height="56" />
+        </mxCell>
+        <mxCell id="t1_s7_5" value="Annotate Evidence&lt;br&gt;Bounding Boxes" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FFEDF7;strokeColor=#FF4081;strokeWidth=1.5;fontColor=#0F172A;fontFamily=Segoe UI;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="305" y="760" width="150" height="56" />
+        </mxCell>
+        <mxCell id="t1_s7_6" value="Segment Video &amp;&lt;br&gt;Select Proof Frame" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FFEDF7;strokeColor=#FF4081;strokeWidth=1.5;fontColor=#0F172A;fontFamily=Segoe UI;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="100" y="760" width="150" height="56" />
+        </mxCell>
+        <mxCell id="t1_s8" value="Calculate Risk&lt;br&gt;Scores (Heuristic &amp; AI)" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FFEDF7;strokeColor=#FF4081;strokeWidth=1.5;fontColor=#0F172A;fontFamily=Segoe UI;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="100" y="850" width="150" height="56" />
+        </mxCell>
+        <mxCell id="t1_s8e" value="Generate SHA-256&lt;br&gt;Evidence Hash" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FFEDF7;strokeColor=#FF4081;strokeWidth=1.5;fontColor=#0F172A;fontFamily=Segoe UI;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="305" y="850" width="150" height="56" />
+        </mxCell>
+        <mxCell id="t1_s9" value="Summarizing&lt;br&gt;Insights from&lt;br&gt;Screenshots" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FFEDF7;strokeColor=#FF4081;strokeWidth=1.5;fontColor=#0F172A;fontFamily=Segoe UI;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="305" y="935" width="150" height="62" />
+        </mxCell>
+        <mxCell id="t1_s10" value="Report&lt;br&gt;Preparation" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FFEDF7;strokeColor=#FF4081;strokeWidth=1.5;fontColor=#0F172A;fontFamily=Segoe UI;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="305" y="1025" width="150" height="56" />
+        </mxCell>
+        <mxCell id="e1_1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#334155;strokeWidth=1.5;fontFamily=Segoe UI;fontSize=11;fontColor=#0F172A;" edge="1" parent="1" source="t1_s1" target="t1_s2">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e1_2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#334155;strokeWidth=1.5;fontFamily=Segoe UI;fontSize=11;fontColor=#0F172A;" edge="1" parent="1" source="t1_s2" target="t1_s3">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e1_3" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#334155;strokeWidth=1.5;fontFamily=Segoe UI;fontSize=11;fontColor=#0F172A;" edge="1" parent="1" source="t1_s3" target="t1_s3_yes">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e1_4" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#334155;strokeWidth=1.5;fontFamily=Segoe UI;fontSize=11;fontColor=#0F172A;" edge="1" parent="1" source="t1_s3" target="t1_s4">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e1_5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#334155;strokeWidth=1.5;fontFamily=Segoe UI;fontSize=11;fontColor=#0F172A;" edge="1" parent="1" source="t1_s3_yes" target="t1_s4">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e1_6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#334155;strokeWidth=1.5;fontFamily=Segoe UI;fontSize=11;fontColor=#0F172A;" edge="1" parent="1" source="t1_s4" target="t1_s5">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e1_7" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#334155;strokeWidth=1.5;fontFamily=Segoe UI;fontSize=11;fontColor=#0F172A;" edge="1" parent="1" source="t1_s5" target="t1_s5a">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e1_8" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#334155;strokeWidth=1.5;fontFamily=Segoe UI;fontSize=11;fontColor=#0F172A;" edge="1" parent="1" source="t1_s5a" target="t1_s6">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e1_9" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#334155;strokeWidth=1.5;fontFamily=Segoe UI;fontSize=11;fontColor=#0F172A;" edge="1" parent="1" source="t1_s6" target="t1_s7_1">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e1_10" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#334155;strokeWidth=1.5;fontFamily=Segoe UI;fontSize=11;fontColor=#0F172A;" edge="1" parent="1" source="t1_s7_1" target="t1_s7_2">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e1_11" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#334155;strokeWidth=1.5;fontFamily=Segoe UI;fontSize=11;fontColor=#0F172A;" edge="1" parent="1" source="t1_s7_2" target="t1_s7_3">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e1_12" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#334155;strokeWidth=1.5;fontFamily=Segoe UI;fontSize=11;fontColor=#0F172A;" edge="1" parent="1" source="t1_s7_3" target="t1_s7_4">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e1_13" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#334155;strokeWidth=1.5;fontFamily=Segoe UI;fontSize=11;fontColor=#0F172A;" edge="1" parent="1" source="t1_s7_4" target="t1_s7_5">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e1_14" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#334155;strokeWidth=1.5;fontFamily=Segoe UI;fontSize=11;fontColor=#0F172A;" edge="1" parent="1" source="t1_s7_5" target="t1_s7_6">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e1_15" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#334155;strokeWidth=1.5;fontFamily=Segoe UI;fontSize=11;fontColor=#0F172A;" edge="1" parent="1" source="t1_s7_6" target="t1_s8">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e1_16" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#334155;strokeWidth=1.5;fontFamily=Segoe UI;fontSize=11;fontColor=#0F172A;" edge="1" parent="1" source="t1_s8" target="t1_s8e">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e1_17" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#334155;strokeWidth=1.5;fontFamily=Segoe UI;fontSize=11;fontColor=#0F172A;" edge="1" parent="1" source="t1_s8e" target="t1_s9">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e1_18" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#334155;strokeWidth=1.5;fontFamily=Segoe UI;fontSize=11;fontColor=#0F172A;" edge="1" parent="1" source="t1_s9" target="t1_s10">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  </mxfile>

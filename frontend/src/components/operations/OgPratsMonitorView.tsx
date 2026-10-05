@@ -253,7 +253,7 @@ export function OgPratsMonitorView() {
 
                             <a
                               href={`/api/analyses/${t.id}/export/docx`}
-                              download={`evidence_report_task_${t.id}.docx`}
+                              download={t.report_id ? `${t.report_id}.docx` : true}
                               className={`h-8 px-3 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center gap-1 transition-colors flex-1 md:flex-none ${
                                 !isComplete ? "opacity-50 pointer-events-none" : ""
                               }`}

@@ -63,8 +63,8 @@ def parse_upi_uri(uri: str) -> dict:
 
 def classify_qr_code(payload: str) -> dict:
     """
-    Classifies the decoded QR code payload into an actionable forensic category
-    and generates an automated forensic assessment brief explaining its purpose.
+    Classifies the decoded QR code payload into an actionable category
+    and generates an automated assessment brief explaining its purpose.
     """
     info = {
         "category": "OTHER",
@@ -216,15 +216,19 @@ def scan_all_qr_codes(image_or_path) -> list:
     h_img, w_img = img.shape[:2]
     seen_payloads = set()
 
-    # 1. Try pyzbar first
+    # 1. Try pyzbar first (strictly 2D QR codes to eliminate 1D line/border false positives)
     if PYZBAR_AVAILABLE:
         try:
-            decoded_objects = pyzbar.decode(img)
+            decoded_objects = pyzbar.decode(img, symbols=[pyzbar.ZBarSymbol.QRCODE])
             for obj in decoded_objects:
                 txt = obj.data.decode("utf-8", errors="ignore").strip()
                 if txt and txt not in seen_payloads:
-                    seen_payloads.add(txt)
                     rx, ry, rw, rh = obj.rect
+                    # Filter out sub-pixel or line artifacts (real QR codes on screen are >= 30px)
+                    if rw < 30 or rh < 30:
+                        continue
+
+                    seen_payloads.add(txt)
                     box = (rx, ry, rw, rh)
                     poly = [(p.x, p.y) for p in obj.polygon]
 
@@ -245,7 +249,7 @@ def scan_all_qr_codes(image_or_path) -> list:
                     y2 = min(h_img, by + bh + pad)
                     item["crop_bgr"] = img[y1:y2, x1:x2].copy()
 
-                    # Classify payload and generate forensic brief
+                    # Classify payload and generate assessment brief
                     classification = classify_qr_code(txt)
                     item["category"] = classification["category"]
                     item["purpose"] = classification["purpose"]
@@ -261,7 +265,55 @@ def scan_all_qr_codes(image_or_path) -> list:
         except Exception as e:
             logging.debug(f"pyzbar decoding failed: {e}")
 
-    # 2. OpenCV fallback if nothing detected or additional checking
+    # 2. Secondary Engine: OpenCV WeChat QR Deep Learning Detector (Handles dark-mode, styled, and logo-embedded QRs)
+    if not results and hasattr(cv2, "wechat_qrcode_WeChatQRCode"):
+        try:
+            wechat_detector = cv2.wechat_qrcode_WeChatQRCode()
+            decoded_texts, points = wechat_detector.detectAndDecode(img)
+            if decoded_texts:
+                for idx, val in enumerate(decoded_texts):
+                    txt = val.strip() if val else ""
+                    if txt and txt not in seen_payloads:
+                        box = None
+                        poly = None
+                        if points is not None and len(points) > idx:
+                            pts = points[idx].astype(int)
+                            qx, qy, qw, qh = cv2.boundingRect(pts)
+                            if qw >= 30 and qh >= 30:
+                                box = (qx, qy, qw, qh)
+                                poly = pts.reshape(-1, 2).tolist()
+
+                        seen_payloads.add(txt)
+                        item = {
+                            "detected": True,
+                            "raw_payload": txt,
+                            "box": box,
+                            "polygon": poly,
+                            "crop_bgr": None
+                        }
+                        if box:
+                            bx, by, bw, bh = box
+                            pad = 20
+                            x1 = max(0, bx - pad)
+                            y1 = max(0, by - pad)
+                            x2 = min(w_img, bx + bw + pad)
+                            y2 = min(h_img, by + bh + pad)
+                            item["crop_bgr"] = img[y1:y2, x1:x2].copy()
+
+                        classification = classify_qr_code(txt)
+                        item["category"] = classification["category"]
+                        item["purpose"] = classification["purpose"]
+                        item["brief"] = classification["brief"]
+                        item["target"] = classification["target"]
+                        item["details"] = classification["details"]
+
+                        upi_details = parse_upi_uri(txt)
+                        item.update(upi_details)
+                        results.append(item)
+        except Exception as e:
+            logging.debug(f"WeChat QR detector fallback failed: {e}")
+
+    # 3. Tertiary Engine: Standard OpenCV QRCodeDetector fallback
     if not results:
         try:
             detector = cv2.QRCodeDetector()
@@ -272,15 +324,16 @@ def scan_all_qr_codes(image_or_path) -> list:
                     for idx, val in enumerate(decoded_info):
                         txt = val.strip() if val else ""
                         if txt and txt not in seen_payloads:
-                            seen_payloads.add(txt)
                             box = None
                             poly = None
                             if points is not None and len(points) > idx:
                                 pts = points[idx].astype(int)
                                 qx, qy, qw, qh = cv2.boundingRect(pts)
-                                box = (qx, qy, qw, qh)
-                                poly = pts.reshape(-1, 2).tolist()
+                                if qw >= 30 and qh >= 30:
+                                    box = (qx, qy, qw, qh)
+                                    poly = pts.reshape(-1, 2).tolist()
 
+                            seen_payloads.add(txt)
                             item = {
                                 "detected": True,
                                 "raw_payload": txt,
@@ -316,8 +369,9 @@ def scan_all_qr_codes(image_or_path) -> list:
                     if points is not None:
                         pts = points.astype(int)
                         qx, qy, qw, qh = cv2.boundingRect(pts)
-                        box = (qx, qy, qw, qh)
-                        poly = pts.reshape(-1, 2).tolist()
+                        if qw >= 30 and qh >= 30:
+                            box = (qx, qy, qw, qh)
+                            poly = pts.reshape(-1, 2).tolist()
 
                     item = {
                         "detected": True,
@@ -347,6 +401,7 @@ def scan_all_qr_codes(image_or_path) -> list:
                     results.append(item)
         except Exception as e:
             logging.debug(f"OpenCV QR fallback failed: {e}")
+
 
     return results
 

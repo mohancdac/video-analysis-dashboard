@@ -6,8 +6,9 @@ import time
 from pathlib import Path
 from fastapi import FastAPI, UploadFile, File, BackgroundTasks, Depends
 from fastapi.responses import JSONResponse, FileResponse
+import re
 from engine.generate_html_report import generate_html_report
-from engine.generate_docx_report import generate_docx_report
+from engine.generate_docx_report import generate_docx_report, build_report_id
 from engine.generate_evidence_report import generate_evidence_report
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
@@ -141,6 +142,27 @@ def clean_stale_tasks_on_startup():
         db.close()
     except Exception as e:
         logger.warning(f"Could not clean stale tasks on startup: {e}")
+
+    # Launch 4-hour scheduled background seed sync worker
+    asyncio.create_task(periodic_seed_sync_worker())
+
+async def periodic_seed_sync_worker():
+    """Background daemon running every 4 hours to auto-sync seed accounts from Google Sheets."""
+    from engine.sheet_sync import sync_seed_accounts_from_sheet, load_sync_config
+    await asyncio.sleep(5)
+    while True:
+        try:
+            cfg = load_sync_config()
+            if cfg.get("auto_sync", True) and cfg.get("sheet_url"):
+                logger.info("[Auto-Sync] Executing 4-hour scheduled Google Sheet seed account check...")
+                sync_seed_accounts_from_sheet(cfg.get("sheet_url"), force=False)
+        except Exception as e:
+            logger.warning(f"[Auto-Sync] Scheduled seed sync error: {e}")
+        
+        cfg = load_sync_config()
+        interval_secs = max(300, int(cfg.get("interval_hours", 4) * 3600))
+        await asyncio.sleep(interval_secs)
+
 
 def process_video_background(task_id: int, file_path: str):
     """Background task to process the video and store results in DB."""
@@ -324,10 +346,17 @@ class SyncSheetRequest(BaseModel):
 
 @app.post("/seeds/sync-google-sheet")
 def sync_seeds_endpoint(req: SyncSheetRequest):
-    """Syncs seed credentials from a Google Sheet CSV export."""
+    """Syncs seed credentials from a Google Sheet CSV export on demand."""
     from engine.sheet_sync import sync_seed_accounts_from_sheet
-    res = sync_seed_accounts_from_sheet(req.sheet_url)
+    res = sync_seed_accounts_from_sheet(req.sheet_url, force=True)
     return res
+
+@app.get("/seeds/sync-status")
+def get_sheet_sync_status_endpoint():
+    """Returns persistent Google Sheet sync configuration, 4-hour schedule, and sync metadata."""
+    from engine.sheet_sync import load_sync_config
+    return load_sync_config()
+
 
 @app.get("/seeds/status")
 def get_seeds_status():
@@ -952,6 +981,41 @@ def retry_callback_for_task(task_id: int, db: Session = Depends(get_db)):
     return result
 
 
+def resolve_task_report_id(task, output_dir: Path) -> str:
+    """
+    Constructs standardized Report ID according to OG-PRATS specification:
+    Web-complaint_id-YYYY-assigned_date(DDMMYYYY)-domain-completion_date(DDMonthNameYYYY)
+    Example: Web-335-2026-05102026-winadda-5October2026
+    """
+    target_domain = None
+    crawler_meta_path = output_dir / "crawler_forensics.json"
+    if crawler_meta_path.exists():
+        try:
+            with open(crawler_meta_path, "r", encoding="utf-8") as f:
+                cf = json.load(f)
+                target_domain = cf.get("domain") or (urlparse(cf.get("url", "")).netloc if cf.get("url") else None)
+        except Exception:
+            pass
+
+    if not target_domain and task and task.original_filename:
+        fname = str(task.original_filename)
+        clean_fn = re.sub(r"^\d+_", "", fname)
+        clean_fn = re.sub(r"\.[a-zA-Z0-9]+$", "", clean_fn)
+        target_domain = clean_fn
+
+    complaint_id = task.complaint_id if task else None
+    complaint_date = getattr(task, "complaint_date", None) if task else None
+    comp_time = getattr(task, "completed_at", None) or getattr(task, "created_at", None) or datetime.now()
+
+    return build_report_id(
+        task_id=task.id if task else None,
+        complaint_id=complaint_id,
+        complaint_date=complaint_date,
+        target_domain=target_domain,
+        completion_datetime=comp_time
+    )
+
+
 @app.get("/analyses/{task_id}/summary")
 def get_analysis_summary(task_id: str, db: Session = Depends(get_db)):
     """Fetches the JSON and text summaries for a specific analysis from PostgreSQL."""
@@ -983,9 +1047,12 @@ def get_analysis_summary(task_id: str, db: Session = Depends(get_db)):
         })
         
     meta_dict = summary.metadata_json if summary and summary.metadata_json else {}
+    output_dir = Path(f"outputs/{task_id}")
+    report_id = resolve_task_report_id(task, output_dir)
         
     return {
         "original_filename": task.original_filename,
+        "report_id": report_id,
         "segment_verdicts": segment_verdicts,
         "final_summary": meta_dict.get("final_summary"),
         "betting_segment_scores": summary.betting_segment_scores if summary else None,
@@ -1004,7 +1071,7 @@ def export_analysis_report(
     regenerate: bool = False, 
     db: Session = Depends(get_db)
 ):
-    """Exports evidence report in PDF, HTML, DOCX, or JSON format. Fast-paths existing files."""
+    """Exports evidence report in PDF, HTML, DOCX, or JSON format. Uses standardized Report ID for filename."""
     try:
         task_id_int = int(task_id)
     except ValueError:
@@ -1020,37 +1087,39 @@ def export_analysis_report(
 
     fmt = export_format.lower()
     complaint_id = task.complaint_id or "N/A"
+    report_id = resolve_task_report_id(task, output_dir)
+    file_stem = report_id or f"evidence_report_task_{task_id}"
 
     if fmt == "pdf":
         target_file = output_dir / "evidence_report.pdf"
         if not regenerate and target_file.exists() and target_file.stat().st_size > 1000:
-            return FileResponse(str(target_file), media_type="application/pdf", filename=f"evidence_report_task_{task_id}.pdf")
+            return FileResponse(str(target_file), media_type="application/pdf", filename=f"{file_stem}.pdf")
         pdf_path = generate_evidence_report(output_dir=str(output_dir), task_id=str(task_id), complaint_id=complaint_id)
-        return FileResponse(pdf_path, media_type="application/pdf", filename=f"evidence_report_task_{task_id}.pdf")
+        return FileResponse(pdf_path, media_type="application/pdf", filename=f"{file_stem}.pdf")
 
     elif fmt == "html":
         target_file = output_dir / "evidence_report.html"
         if not regenerate and target_file.exists() and target_file.stat().st_size > 1000:
-            return FileResponse(str(target_file), media_type="text/html", filename=f"evidence_report_task_{task_id}.html")
+            return FileResponse(str(target_file), media_type="text/html", filename=f"{file_stem}.html")
         html_path = generate_html_report(str(output_dir), task_id=str(task_id), complaint_id=complaint_id)
-        return FileResponse(html_path, media_type="text/html", filename=f"evidence_report_task_{task_id}.html")
+        return FileResponse(html_path, media_type="text/html", filename=f"{file_stem}.html")
 
     elif fmt in ["docx", "doc"]:
         target_file = output_dir / "evidence_report.docx"
         if not regenerate and target_file.exists() and target_file.stat().st_size > 1000:
-            return FileResponse(str(target_file), media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document", filename=f"evidence_report_task_{task_id}.docx")
+            return FileResponse(str(target_file), media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document", filename=f"{file_stem}.docx")
         docx_path = generate_docx_report(str(output_dir), task_id=str(task_id), complaint_id=complaint_id, complaint_date=getattr(task, "complaint_date", None))
-        return FileResponse(docx_path, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document", filename=f"evidence_report_task_{task_id}.docx")
+        return FileResponse(docx_path, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document", filename=f"{file_stem}.docx")
 
     elif fmt == "json":
         target_file = output_dir / "evidence_report.json"
         if not regenerate and target_file.exists() and target_file.stat().st_size > 50:
-            return FileResponse(str(target_file), media_type="application/json", filename=f"evidence_report_task_{task_id}.json")
+            return FileResponse(str(target_file), media_type="application/json", filename=f"{file_stem}.json")
         summary_data = get_analysis_summary(task_id, db)
         json_path = output_dir / "evidence_report.json"
         with open(json_path, "w", encoding="utf-8") as f:
             json.dump(summary_data, f, indent=2)
-        return FileResponse(json_path, media_type="application/json", filename=f"evidence_report_task_{task_id}.json")
+        return FileResponse(json_path, media_type="application/json", filename=f"{file_stem}.json")
 
     else:
         return JSONResponse(status_code=400, content={"detail": "Unsupported export format. Supported formats: pdf, html, docx, json"})

@@ -114,3 +114,5 @@ cricway.html
 # Archives
 *.zip
 *.tar.gz
+# Local editor workspace files
+*.code-workspace

@@ -1,89 +1,167 @@
-# Similarity collector
+# Similarity collector (v3, plugin)
 
-Passive capture of the raw material the crawler sees but currently discards, stored so a
-later similarity phase can derive parameters from it (analytics IDs, bundle hashes, DOM
-hashes, favicon hash, TLS/ASN overlap, ...). **This phase stores only; it does no extraction,
-comparison or scoring.**
+A passive **plugin on a Playwright browser session**. Attach it to a `BrowserContext` and it
+records whatever happens there — every tab, request, response, WebSocket message, download
+and navigation — until the session closes. It doesn't know or care how the crawl works, how
+far it gets, or whether it succeeds.
 
-The collector only listens and reads. It never clicks, navigates or waits on the crawl, and
-every operation is wrapped: a failure is logged at debug/warning level and the crawl continues.
+It stores raw material for the separate, future **similarity-check** component, which derives
+parameters (pixel/analytics IDs, cashier hosts, API shape, tenant IDs, bundle/favicon/DOM
+hashes, visual hashes, …) and scores sites against each other. **The collector stores only.
+It does no extraction, filtering or scoring.**
 
-## Enable
+It only listens and reads. It never clicks, navigates or waits on the crawl, and every
+operation is wrapped: a failure is logged and the crawl continues.
 
-```bash
-COLLECTOR_ENABLED=1        # off by default; when off the package is not even imported
+## Using it from any crawler
+
+```python
+context = await browser.new_context(...)
+collector = await attach(context, task_id=123)   # before the first page; task_id is optional
+page = await context.new_page()                   # every tab is picked up automatically
+...crawl however you like...
+await collector.finish(extra=forensic_store)      # optional: final snapshot of all tabs + extra data
 ```
 
-Optional knobs (environment / `.env`, which api.py already loads):
+Without `finish()`, the collector still saves everything when the session closes or the
+browser crashes (`end_reason` = `context_closed` / `browser_disconnected`). Pending rows are
+also flushed every 5 s, so a crashed crawl keeps what it captured.
+
+## Setup
+
+```bash
+docker compose -f crawler_engine/collector/docker-compose.yml up -d   # own Postgres, port 5434
+COLLECTOR_ENABLED=1                                                     # .env or shell
+```
+
+All data lives outside the repo, under `~/similarity-data/` (`SIMILARITY_DATA_DIR`):
+
+```
+~/similarity-data/
+├── postgres/                        database files of the similarity_db container
+├── blobs/ab/cd/<sha256>.<ext>[.inl][.gz]  every unique file, stored ONCE across all crawls
+├── captures/<capture_uid>/pages/    per-crawl snapshot links (NN_label.html.gz/.jpg/_full.jpg) for browsing
+└── backups/                         pg_dump files from backup.sh
+```
+
+Backups: `crawler_engine/collector/backup.sh` (keeps the newest 14; cron line inside the script).
+
+**Reading a stored file:** always use `read_blob(crawl_blob.path)` (`from crawler_engine.collector import
+read_blob`). It decompresses `.gz` files and puts inline images back into `.inl` HTML, so it returns the
+exact original bytes, whose SHA-256 is the blob's ID.
+
+### How storage is kept small (all lossless unless noted)
+| Measure | Effect |
+|---|---|
+| Content addressing (SHA-256) | identical files stored once across all crawls |
+| **gzip** for text (HTML/JS/CSS/JSON…) when it saves >10% | text ~8× smaller (`encoding` = `gzip`) |
+| **Inline images split out**: base64 `data:` images ≥ 4 KB inside HTML become their own image blobs; the HTML keeps a reference (`encoding` = `inline+gzip`) | a page with 2.75 MB of inline PNGs is no longer duplicated per snapshot; the images become hashable files |
+| **JPEG** (quality 80) screenshots | ~3–5× smaller than PNG |
+| **Soft-404 site files**: robots/sitemap/security.txt… answered with the site's HTML | not stored again (`body_note='soft_404_html'`, hash in `details`) |
+| *(lossy)* **Polling cap**: max 3 different bodies per API endpoint per crawl | further copies keep their row + hash (`polling_cap`), not the bytes |
+| *(lossy)* **Vendor beacons/SDKs**: Google Analytics, DoubleClick, Ads, Cloudflare Insights, Clarity, Hotjar, Yandex | URL + headers kept (IDs are in the URL), body not stored (`vendor_skipped`). Tag managers and pixel configs ARE stored, because they hold the IDs |
+| *(lossy)* **Image cap 300 KB** | bigger images: metadata only (`too_large`) |
+
+Measured on a live crawl of tswindd.cc: **26.0 MB of original content → 10.3 MB on disk**, with no
+crawl slowdown (18.5 s with the collector off vs 18.7 s on).
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `COLLECTOR_DATABASE_URL` | empty | Separate DB for captured data. Empty = database `crawl_similarity_db` on the same server as `DATABASE_URL` (auto-created). SQLite project DB → `./crawl_similarity.db` |
-| `COLLECTOR_OUTPUT_ROOT` | `outputs` | Files go to `{root}/{task_id}/collector/` |
-| `COLLECTOR_MAX_BODY_MB` | `10` | Larger bodies: URL + headers + size only |
-| `COLLECTOR_MAX_SNAPSHOTS` | `15` | Cap on automatic HTML + screenshot snapshots |
-| `COLLECTOR_NETWORK_LABEL` | empty | Free text: which VPN / network / exit was used |
-| `COLLECTOR_EXTERNAL_LOOKUPS` | `1` | Exit IP (api.ipify.org, via the browser) and ASN (whois.cymru.com). `0` disables both third-party calls |
+| `COLLECTOR_ENABLED` | off | Master switch. When off, the package is not even imported |
+| `SIMILARITY_DATA_DIR` | `~/similarity-data` | Root for blobs / captures / postgres / backups |
+| `COLLECTOR_DATABASE_URL` | `postgresql://similarity:similarity@localhost:5434/similarity` | The collector's own DB (auto-creates DB + tables) |
+| `COLLECTOR_MAX_BODY_MB` | `10` | Larger bodies: metadata only |
+| `COLLECTOR_MAX_IMAGE_MB` | `0.3` | Larger images: metadata only |
+| `COLLECTOR_MAX_BODIES_PER_ENDPOINT` | `3` | Polling cap: different API bodies stored per endpoint per crawl |
+| `COLLECTOR_MAX_SNAPSHOTS` | `15` | Cap on automatic snapshots per session (home_clean/final are extra) |
+| `COLLECTOR_DOM_POLL_S` | `2` | Page-change check interval per tab |
+| `COLLECTOR_DOM_MIN_GAP_S` | `5` | Min seconds between page-change captures per tab |
+| `COLLECTOR_MAX_DOM_CAPTURES` | `20` | Max page-change captures per session |
+| `COLLECTOR_MAX_HOSTS` | `10` | Distinct page hosts that get TLS/IP/DNS/site-file capture |
+| `COLLECTOR_BODY_TIMEOUT_S` | `10` | Wait for a response body before giving up |
+| `COLLECTOR_HOME_CLEAN_DELAY_S` | `8` | Delay before a tab's popup-free `home_clean` snapshot |
+| `COLLECTOR_FLUSH_INTERVAL_S` | `5` | Periodic DB flush |
+| `COLLECTOR_NETWORK_LABEL` | empty | Which VPN / network / exit was used |
+| `COLLECTOR_EXTERNAL_LOOKUPS` | `1` | Exit IP (api.ipify.org) + DNS/ASN over DNS-over-HTTPS (cloudflare-dns.com, Team Cymru). `0` = stdlib A/AAAA only |
 
-The collector does nothing when `task_id` is `None` (e.g. `python crawler.py <url>`).
+## Schema (database `similarity`)
 
-## What is captured
-
-| What | Where |
-|---|---|
-| Every response on the main page and every popup/background tab: full URL, method, resource type, status, content-type, response headers, redirect chain | `crawl_request` |
-| Bodies of document / script / stylesheet, and xhr/fetch with JSON or text content-type. Deduped by SHA-256, ≤ 10 MB, 10 s read timeout | `bodies/<sha256>.<ext>` + `crawl_request.body_sha256` |
-| Fonts, images, media: URL + headers + size only (no bytes) | `crawl_request` |
-| WebSocket URLs | `crawl_request` (`resource_type='websocket'`) |
-| Snapshot on every new main-frame URL (including SPA `#/route` changes) + a `final` one at crawl end: rendered HTML (`page.content()`), raw HTML (first document response), title, URL, 1920×1080 viewport screenshot, document response headers, cookie **names + domains** | `pages/NN_<label>.html/.png` + `crawl_page` |
-| robots.txt, sitemap.xml, /.well-known/security.txt, PWA manifest, favicon | `special/<sha256>.<ext>` + `crawl_request` (`resource_type='site:…'`) |
-| TLS leaf cert (SHA-256 fingerprint, issuer, subject, serial, SANs, validity) + Playwright security details | `crawl_capture.tls` |
-| Server IP, ASN, DNS A/AAAA, final URL, main redirect chain | `crawl_capture` |
-| Run context: task_id, domain, input/final URL, start/finish time, network label, exit IP, user agent, viewport, every WARNING+ log line emitted during the crawl (= failed phases) and collector errors | `crawl_capture` |
-| `forensic_store`: one row per top-level key, payload stored as-is | `crawl_forensic` |
-
-### Never stored
-- Cookie values: `set-cookie` headers are reduced to cookie names, and cookies are stored as name + domain only.
-- Request bodies (POST data with the seed password or OTP): request bodies are never read.
-- Request headers (`Authorization` / bearer tokens live there): not stored. `authorization`, `proxy-authorization` and `cookie` are also dropped from response headers.
-
-### Known limits
-- Response bodies and URLs are stored as seen. A login API's JSON response, or a URL query string, may contain session tokens for the seed account. They are not filtered in this phase.
-- DNS is A/AAAA only. NS/MX/TXT need `dnspython`, which is not installed.
-- TLS serial/SAN/issuer parsing uses `cryptography`. It is in the venv as a transitive dependency but not declared in requirements.txt. Without it, only the fingerprint and Playwright's issuer/validity are recorded.
-- If one DB flush fails, that batch of rows is dropped with a warning. The crawl is unaffected.
-
-## Storage flow
-Rows are buffered in memory and written in one transaction per snapshot and at crawl end. All
-disk and DB work runs in `asyncio.to_thread`.
-
-The captured data lives in its **own database**, kept apart from the video-analysis DB. It has its
-own `Base`, engine and session in `models.py`. By default it is `crawl_similarity_db` on the same
-Postgres server as the project's `DATABASE_URL`, i.e. the same Docker container. It borrows only
-the host, port and credentials from `DATABASE_URL`. On first flush the collector runs
-`CREATE DATABASE` if the database is missing, then `create_all` for its four tables. The
-video-analysis DB is never written to.
-
-## Useful queries for the similarity phase
-
-```sql
--- Sites sharing an identical JS/CSS bundle
-SELECT r.body_sha256, array_agg(DISTINCT c.clean_domain)
-FROM crawl_request r JOIN crawl_capture c USING (task_id)
-WHERE r.resource_type IN ('script','stylesheet') AND r.body_sha256 IS NOT NULL
-GROUP BY 1 HAVING count(DISTINCT c.clean_domain) > 1;
-
--- Same favicon / TLS cert / server IP across domains
-SELECT body_sha256, count(*) FROM crawl_request WHERE resource_type = 'site:favicon' GROUP BY 1;
-SELECT tls->>'sha256', array_agg(clean_domain) FROM crawl_capture GROUP BY 1;
 ```
+crawl_capture 1─┬─N crawl_host       per distinct page host: TLS / IP / ASN / DNS
+                ├─N crawl_request ─┐  per request/response, websocket, download, source map, site file
+                ├─N crawl_page ────┤  per snapshot
+                ├─N crawl_ws_frame │  per WebSocket message
+                └─N crawl_extra    │  whatever finish(extra=...) receives (today: forensic_store keys)
+                                   └─N:1 crawl_blob  one row per unique file (sha256 = primary key)
+
+domain_lookup   per domain (not per crawl): raw RDAP / crt.sh / Cert Spotter answers, filled by enrich.py
+```
+
+Column-by-column details are in `HOW_IT_WORKS.md` §8. Schema upgrades are **additive only**: a
+column added to `models.py` later is created with `ALTER TABLE … ADD COLUMN` on the next run. Nothing
+is ever dropped or changed.
+
+## Enrichment job: per-domain facts (separate from crawls)
+
+```bash
+.venv/bin/python -m crawler_engine.collector.enrich                     # every host seen in crawl_host, if stale
+.venv/bin/python -m crawler_engine.collector.enrich cricway.online x.cc  # specific domains
+```
+
+It fills the `domain_lookup` table in the same `similarity` database, one row per lookup, with the
+raw JSON answer:
+
+| source | Gives | Notes |
+|---|---|---|
+| `rdap` | registrar, registrant (often masked), registration/expiry dates | rdap.org → the registry |
+| `crtsh` | every certificate ever issued for the domain + subdomains (history) | often overloaded (502); retried, then `error` and retried next run |
+| `certspotter` | current certificates with issuer and key hashes | free without a key (~100 queries/hour); works when crt.sh is down |
+
+- **Domains:** taken from `crawl_host.host` minus `www.`. A subdomain that isn't registered
+  (`pay.x.com`) falls back to `x.com`. IP addresses are skipped.
+- **Refresh:** a lookup is repeated once the last good one is older than
+  `COLLECTOR_ENRICH_MAX_AGE_DAYS` (default 30). Each refresh adds a new row, so history is kept.
+- **When to run it:** it never runs inside a crawl. Run it by hand or from cron after crawls.
+
+## Page changes without navigation
+Drawers, modals and support panels often open without changing the URL. Every 2 s the collector
+reads two numbers from each tab (element count and text length; a read-only check). On a big change
+(≥15%) that isn't a navigation, it saves the **HTML only** (`phase_label` `NN_domchange`): no
+screenshot, no clicking, nothing left in the page. Limits: ≥5 s apart per tab, 20 per session,
+identical HTML skipped.
+
+## Never stored
+- **Cookie values.** Set-cookie is reduced to names; cookies are stored as name + domain only.
+- **Password / OTP typed into forms.** POST bodies and sent WebSocket frames keep field **names** only.
+- **Auth tokens.** Any request header whose name contains auth/token/session/sign/key/secret/pass/otp/csrf/cookie is kept with value `null`. When a lost body is re-fetched, the original headers are reused in memory only.
+
+## Known limits
+- Response bodies, received WebSocket messages and URLs are stored as seen. They may echo the
+  seed account's IDs or tokens. Blocklisting belongs to the similarity-check.
+- A re-fetched body (`body_note='refetched'`) is a second copy fetched moments later. GETs whose
+  URL looks state-changing (logout, claim, order, pay, …) are never re-fetched.
+- NS/MX/TXT are asked for the host minus `www.`; there is no public-suffix list for deeper subdomains.
+- TLS serial/SAN/issuer parsing uses `cryptography`. It is in the venv as a transitive dependency
+  but not declared in requirements.txt.
+- If a DB flush fails, that batch's rows are dropped with a warning (its blobs are retried).
+  The crawl is unaffected.
 
 ## Test (no crawler, seed accounts, solvers or Postgres)
 
 ```bash
 .venv/bin/python crawler_engine/collector/test_collector.py
+# or against a throwaway Postgres DB:
+COLLECTOR_DATABASE_URL=postgresql://similarity:similarity@localhost:5434/collector_test .venv/bin/python crawler_engine/collector/test_collector.py
 ```
 
-It serves local pages and runs attach → auto snapshots → finish against SQLite in a temp
-dir. It asserts rows, files, SHA-256 dedup, redirect chain, the websocket, site files, and that
-the cookie value and POSTed password appear nowhere in the DB or on disk.
+It runs four sessions:
+1. **Full:** popup tab, a drawer opened by a click, API polling, inline images, a soft 404; calls `finish()`.
+2. **No task ID:** just closes the session, without `finish()`.
+3. **Flood:** the page changes every 100 ms.
+4. **Failing check:** the page-change check always throws.
+
+It asserts every capture path, exact byte-for-byte recovery through `read_blob`, the size
+reductions, the limits, and that no cookie value, password or token appears in the DB or in any
+(decompressed) file. It also fails on any failed database write.
+
+See `HOW_IT_WORKS.md` for a plain-language walkthrough, and `MERGE_NOTES.md` for the repo owner.

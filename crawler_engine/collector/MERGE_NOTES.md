@@ -1,28 +1,38 @@
 # Merge notes — similarity collector
 
 ## What this adds
-A self-contained package, `crawler_engine/collector/`, that passively records network
-traffic, HTML, screenshots, served site files and TLS/IP facts during a crawl, and stores
-them for a later cross-site similarity phase. See `README.md` in the same folder.
+A self-contained plugin package, `crawler_engine/collector/`. It attaches to a Playwright
+browser session and passively records network traffic, HTML, screenshots, WebSocket messages,
+downloads, served site files and TLS/IP/DNS facts. It stores them in **its own database and
+folder** for a separate similarity-check component. It imports nothing from the crawler.
+See `README.md` in the same folder.
 
 ## Files
 **New** (all inside `crawler_engine/collector/`):
-`__init__.py`, `collector.py`, `models.py`, `settings.py`, `test_collector.py`, `README.md`, `MERGE_NOTES.md`
+`__init__.py`, `collector.py`, `models.py`, `settings.py`, `enrich.py`, `test_collector.py`, `test_enrich.py`,
+`docker-compose.yml` (its own Postgres), `backup.sh`, `README.md`, `HOW_IT_WORKS.md`, `MERGE_NOTES.md`
 
-**Modified**: `crawler_engine/runner.py` only. It gets two marked blocks and nothing else:
+**Modified**: `crawler_engine/runner.py` only. It gets two marked blocks and nothing else.
+
+Block 1, right after the browser context is created and before the first page:
 
 ```python
-        await Stealth().apply_stealth_async(page)
+        context = await browser.new_context(
+            ...
+        )
 
         # === similarity-collector (added) : START ===
         _collector = None
         if os.environ.get("COLLECTOR_ENABLED", "").strip().lower() in ("1", "true", "yes", "on"):
             from crawler_engine.collector import attach as _collector_attach
-            _collector = await _collector_attach(page, context, task_id, clean_domain, url)
+            _collector = await _collector_attach(context, task_id=task_id)
         # === similarity-collector (added) : END ===
 
-        logging.info(f"Navigating to {normalized_url}...")
+        page = await context.new_page()
 ```
+
+Block 2 is optional. It adds a last snapshot and stores `forensic_store`; without it, the
+collector still saves on context close:
 
 ```python
         except Exception as e:
@@ -30,52 +40,57 @@ them for a later cross-site similarity phase. See `README.md` in the same folder
 
         # === similarity-collector (added) : START ===
         if _collector:
-            await _collector.finish(forensic_store)
+            await _collector.finish(extra=forensic_store)
         # === similarity-collector (added) : END ===
-
-        logging.info("Crawler finished all phases. Flushing video buffer (2s)...")
 ```
 
-## Enabling
-Set `COLLECTOR_ENABLED=1` in the environment or `.env`. The other options are listed in README.md.
+The same one-line `attach(context, …)` can be added to any other crawler, for example
+`benchmark_manager.py` with `source="benchmark"`. That isn't done here, to keep the diff to one file.
 
-## With the flag off
-- The `if` is false, so `crawler_engine.collector` is never imported (verified).
-- No listeners are registered and `_collector` stays `None`, so the second block is skipped.
+## With the flag off (the default)
+- `crawler_engine.collector` is never imported (verified).
+- No listeners are registered, and no database or container is needed.
 - Crawl behaviour, timing and output are unchanged.
 
+## Enabling
+1. `docker compose -f crawler_engine/collector/docker-compose.yml up -d` starts a separate
+   container, `similarity_db`, on `127.0.0.1:5434`. Its data is kept in `~/similarity-data/postgres`.
+2. `COLLECTOR_ENABLED=1` in `.env`.
+
 ## Not touched
-- `handle_payment_response` and `forensic_store` population. The collector adds its own
-  `page.on("response")`, `context.on("page")`, `websocket` and `framenavigated` listeners next to
-  them, and only reads `forensic_store` once, after it is final.
-- `database.py` / `models.py` and the video-analysis database. The collector writes to its
-  own database and only reads the `DATABASE_URL` string, to reuse the same server and credentials.
-- FastAPI app, routes, startup, middleware, the event loop, requirements.txt, Docker files.
-- `benchmark_manager.py`. It runs its own separate crawl and is not instrumented.
+- **Your database:** `video_analysis_db`, `database.py`, `models.py`. The collector has its own
+  engine, session and `Base`, and never connects to your DB.
+- **Your docker-compose.yml:** the collector's container is in its own compose file.
+- **The `outputs/` folder:** collector files go to `~/similarity-data/`.
+- **Crawl logic:** `handle_payment_response`, how `forensic_store` is filled, `crawler_engine.credentials`.
+  The collector adds its own listeners next to yours and imports no crawler module.
+- **App and dependencies:** FastAPI app, routes, startup, middleware, the event loop, requirements.txt.
 
-## Separate database
-Tables: `crawl_capture`, `crawl_request`, `crawl_page`, `crawl_forensic`. They live in their **own
-database**, not in `video_analysis_db`.
+## Its tables (database `similarity`, created automatically)
+`crawl_capture`, `crawl_host`, `crawl_request`, `crawl_page`, `crawl_ws_frame`, `crawl_extra`,
+`crawl_blob`, plus `domain_lookup` (filled by the separate `enrich.py` job, never during a crawl).
 
-- **Where:** by default, database `crawl_similarity_db` on the same server as `DATABASE_URL` (the
-  same Docker Postgres container). Override the whole URL with `COLLECTOR_DATABASE_URL`.
-- **Creation:** automatic. On first write the collector runs `CREATE DATABASE` if the database is
-  missing, then `create_all` for its four tables. No `init_db.py` or Docker change is needed.
-- **Permissions:** the Postgres user needs `CREATEDB` for the auto-create. The default `postgres`
-  user has it. Otherwise create the database once by hand.
-- **Linking:** `task_id` equals `video_tasks.id` by value. There is no foreign key, because the two
-  are separate databases.
+`crawl_capture.task_id` equals `video_tasks.id` by value. It's optional, and there is no foreign
+key, because they are separate databases.
 
 ## Runtime cost
-- One extra listener task per response.
-- Bodies are hashed and written off the event loop.
-- Each snapshot (at most 15 by default) takes about 0.3–1 s of browser time, running in parallel
-  with the crawl.
-- `finish()` waits at most about 5 s for in-flight captures.
-- The site-level lookups (robots, TLS, DNS, ASN, exit IP) run once, in the background.
+- **In the browser:** one extra listener task per response. Bodies are hashed and written off the
+  event loop, and the DB is flushed every 5 s in a worker thread. Snapshots take about 0.3–1 s of
+  browser time each (15 at most by default) and run in parallel with the crawl.
+- **Page-change check:** every 2 s per tab, a read-only check of the element count and text
+  length (a few milliseconds). On a big change it saves the HTML only, at most once per 5 s per
+  tab and 20 times per crawl.
+- **Re-fetches:** a lost GET body is re-fetched at most once, and at most 200 per crawl.
+- **At the end:** `finish()` or a context close waits at most about 5 s for in-flight captures.
+- **Measured on a live site (tswindd.cc):** the same scripted crawl took 18.5 s with the collector
+  off and 18.7 s with it on (within normal variation). It stored 26.0 MB of content as 10.3 MB on disk.
 
-## Third-party calls (when `COLLECTOR_EXTERNAL_LOOKUPS=1`, the default)
-- `api.ipify.org`, through the browser, to get the exit IP.
-- `whois.cymru.com:43` for the ASN of the target's server IP.
+## Outside calls (when `COLLECTOR_EXTERNAL_LOOKUPS=1`, the default)
+All sent through the crawl's browser session:
+- `api.ipify.org` for the exit IP
+- `cloudflare-dns.com` DNS-over-HTTPS for DNS records and for the Team Cymru ASN records
 
-Set it to `0` to turn both off.
+Set it to `0` to use local A/AAAA lookups only.
+
+The separate enrichment job (`python -m crawler_engine.collector.enrich`, run by hand or from cron) calls
+`rdap.org`, `crt.sh` and `api.certspotter.com`. It is never run automatically and never during a crawl.

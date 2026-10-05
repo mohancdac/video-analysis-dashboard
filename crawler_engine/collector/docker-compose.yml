@@ -1,0 +1,20 @@
+# The collector's OWN Postgres - separate from the project's video_analysis_db container.
+# Data lives in a folder you own (default ~/similarity-data/postgres), outside the repo.
+#
+#   Start: docker compose -f crawler_engine/collector/docker-compose.yml up -d
+#   Stop:  docker compose -f crawler_engine/collector/docker-compose.yml down   (data is kept)
+name: similarity
+
+services:
+  similarity_db:
+    image: postgres:15
+    container_name: similarity_db
+    restart: always
+    environment:
+      POSTGRES_USER: similarity
+      POSTGRES_PASSWORD: similarity
+      POSTGRES_DB: similarity
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - ${SIMILARITY_DATA_DIR:-${HOME}/similarity-data}/postgres:/var/lib/postgresql/data

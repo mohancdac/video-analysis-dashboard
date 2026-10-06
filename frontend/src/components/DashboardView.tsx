@@ -16,6 +16,7 @@ import { BettingTab } from "./tabs/BettingTab";
 import { TransactionsTab } from "./tabs/TransactionsTab";
 import { SegmentExplorerTab } from "./tabs/SegmentExplorerTab";
 import { ReportsTab } from "./tabs/ReportsTab";
+import { SimilarityTab } from "./tabs/SimilarityTab";
 
 import { WebInvestigatorView } from "./operations/WebInvestigatorView";
 import { ManualUploadView } from "./operations/ManualUploadView";
@@ -355,6 +356,9 @@ export default function DashboardView() {
             <TabsTrigger value="reports" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 data-[state=active]:text-slate-900 data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-2 font-medium text-slate-500 hover:text-slate-700">
               Reports
             </TabsTrigger>
+            <TabsTrigger value="similarity" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 data-[state=active]:text-slate-900 data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-2 font-medium text-slate-500 hover:text-slate-700">
+              Similar Sites
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="overview">
@@ -374,6 +378,9 @@ export default function DashboardView() {
           </TabsContent>
           <TabsContent value="reports">
             <ReportsTab summaryData={summaryData} taskId={taskId} />
+          </TabsContent>
+          <TabsContent value="similarity">
+            <SimilarityTab taskId={taskId} />
           </TabsContent>
         </Tabs>
       )}

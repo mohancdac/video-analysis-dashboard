@@ -961,7 +961,7 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
             pass
 
         amount_buttons = page.locator("button, a, [role='button'], span, div, .van-tag, .van-button").filter(
-            has_text=re.compile(r"^\s*(₹?\s*500|500|₹?\s*1[,.]?000|1000|₹?\s*5[,.]?000|5000)\s*$", re.IGNORECASE)
+            has_text=re.compile(r"^\s*([+₹]?\s*(?:500|1[,.]?000|5[,.]?000)|(?:500|1000|5000))\s*$", re.IGNORECASE)
         )
         if await amount_buttons.count() > 0:
             for ab_i in range(min(await amount_buttons.count(), 3)):
@@ -981,14 +981,17 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
         # =========================================================================
         try:
             is_login_modal_open = await page.evaluate("""() => {
-                const modals = [...document.querySelectorAll('div, form, section')].filter(el => {
+                const passInputs = [...document.querySelectorAll('input[type="password"]')].filter(
+                    inp => inp.offsetWidth > 0 && inp.offsetHeight > 0
+                );
+                if (passInputs.length > 0) return true;
+
+                const authDialogs = [...document.querySelectorAll('.van-dialog, [role="dialog"], .modal, form[class*="login" i]')].filter(el => {
                     if (el.offsetWidth <= 0 || el.offsetHeight <= 0) return false;
                     const text = (el.innerText || '').toLowerCase();
-                    const cls = (el.className || '').toString().toLowerCase();
-                    const id = (el.id || '').toString().toLowerCase();
-                    return (cls.includes('login') || cls.includes('auth') || id.includes('login') || text.includes('login with demo id') || text.includes('enter password'));
+                    return text.includes('enter password') || text.includes('login with demo id') || text.includes('sign in');
                 });
-                return modals.length > 0;
+                return authDialogs.length > 0;
             }""")
 
             if is_login_modal_open:
@@ -1087,6 +1090,7 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
             ".submit_stake_btn12", "button:has-text('SUBMIT')", "button:has-text('Submit')",
             "button:has-text('Confirm')", "button:has-text('Recharge')", "button:has-text('Pay Now')",
             "button:has-text('Pay')", "button:has-text('Proceed')", "button:has-text('Next')",
+            "a:has-text('Next')", "div:has-text('Next')", "[role='button']:has-text('Next')",
             "button:has-text('Deposit')", "button[type='submit']", "input[type='submit']",
             "a:has-text('Confirm')", "a:has-text('Submit')", "a:has-text('Recharge')",
             "a:has-text('Pay')", "[role='button']:has-text('SUBMIT')",

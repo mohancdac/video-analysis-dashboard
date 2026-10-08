@@ -62,6 +62,7 @@ export function ReportsTab({ summaryData, taskId }: { summaryData: any; taskId?:
   if (!summaryData) return null;
 
   const activeTaskId = taskId || summaryData?.task_id || summaryData?.id || summaryData?.metadata?.task_id || "227";
+  const reportFileName = (ext: string) => summaryData?.report_id ? `${summaryData.report_id}.${ext}` : undefined;
   const [isDispatching, setIsDispatching] = useState(false);
   const [exportingFmt, setExportingFmt] = useState<string | null>(null);
 
@@ -143,7 +144,7 @@ export function ReportsTab({ summaryData, taskId }: { summaryData: any; taskId?:
         <div className="flex flex-wrap items-center gap-2">
           <a
             href={`/api/analyses/${activeTaskId}/export/docx`}
-            download={`evidence_report_task_${activeTaskId}.docx`}
+            download={reportFileName("docx")}
             onClick={() => handleExportFeedback("word")}
             className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs"
           >
@@ -151,7 +152,7 @@ export function ReportsTab({ summaryData, taskId }: { summaryData: any; taskId?:
           </a>
           <a
             href={`/api/analyses/${activeTaskId}/export/pdf`}
-            download={`evidence_report_task_${activeTaskId}.pdf`}
+            download={reportFileName("pdf")}
             onClick={() => handleExportFeedback("pdf")}
             className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs"
           >
@@ -159,7 +160,7 @@ export function ReportsTab({ summaryData, taskId }: { summaryData: any; taskId?:
           </a>
           <a
             href={`/api/analyses/${activeTaskId}/export/html`}
-            download={`evidence_report_task_${activeTaskId}.html`}
+            download={reportFileName("html")}
             onClick={() => handleExportFeedback("html")}
             className="bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs"
           >
@@ -167,7 +168,7 @@ export function ReportsTab({ summaryData, taskId }: { summaryData: any; taskId?:
           </a>
           <a
             href={`/api/analyses/${activeTaskId}/export/json`}
-            download={`evidence_report_task_${activeTaskId}.json`}
+            download={reportFileName("json")}
             onClick={() => handleExportFeedback("json")}
             className="bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs"
           >
@@ -558,7 +559,7 @@ export function ReportsTab({ summaryData, taskId }: { summaryData: any; taskId?:
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <a
                     href={`/api/analyses/${activeTaskId}/export/docx`}
-                    download={`evidence_report_task_${activeTaskId}.docx`}
+                    download={reportFileName("docx")}
                     onClick={() => handleExportFeedback("word")}
                     className="flex flex-col items-center justify-center p-4 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/60 dark:bg-blue-950/40 hover:bg-blue-100/80 transition-all text-center group shadow-2xs"
                   >
@@ -569,7 +570,7 @@ export function ReportsTab({ summaryData, taskId }: { summaryData: any; taskId?:
 
                   <a
                     href={`/api/analyses/${activeTaskId}/export/pdf`}
-                    download={`evidence_report_task_${activeTaskId}.pdf`}
+                    download={reportFileName("pdf")}
                     onClick={() => handleExportFeedback("pdf")}
                     className="flex flex-col items-center justify-center p-4 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/40 hover:bg-emerald-100/80 transition-all text-center group shadow-2xs"
                   >
@@ -580,7 +581,7 @@ export function ReportsTab({ summaryData, taskId }: { summaryData: any; taskId?:
 
                   <a
                     href={`/api/analyses/${activeTaskId}/export/html`}
-                    download={`evidence_report_task_${activeTaskId}.html`}
+                    download={reportFileName("html")}
                     onClick={() => handleExportFeedback("html")}
                     className="flex flex-col items-center justify-center p-4 rounded-xl border border-cyan-200 dark:border-cyan-800 bg-cyan-50/60 dark:bg-cyan-950/40 hover:bg-cyan-100/80 transition-all text-center group shadow-2xs"
                   >
@@ -591,7 +592,7 @@ export function ReportsTab({ summaryData, taskId }: { summaryData: any; taskId?:
 
                   <a
                     href={`/api/analyses/${activeTaskId}/export/json`}
-                    download={`evidence_report_task_${activeTaskId}.json`}
+                    download={reportFileName("json")}
                     onClick={() => handleExportFeedback("json")}
                     className="flex flex-col items-center justify-center p-4 rounded-xl border border-purple-200 dark:border-purple-800 bg-purple-50/60 dark:bg-purple-950/40 hover:bg-purple-100/80 transition-all text-center group shadow-2xs"
                   >

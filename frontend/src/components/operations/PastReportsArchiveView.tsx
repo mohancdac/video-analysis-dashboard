@@ -337,7 +337,7 @@ export function PastReportsArchiveView() {
                         <div className="inline-flex items-center gap-1">
                           <a
                             href={`/api/analyses/${task.id}/export/docx`}
-                            download={`evidence_report_task_${task.id}.docx`}
+                            download={task.report_id ? `${task.report_id}.docx` : true}
                             title="Download Word Document"
                             className="p-1.5 rounded border border-blue-200 hover:bg-blue-50 text-blue-700 dark:border-blue-800 dark:text-blue-300 transition-colors"
                           >
@@ -345,7 +345,7 @@ export function PastReportsArchiveView() {
                           </a>
                           <a
                             href={`/api/analyses/${task.id}/export/pdf`}
-                            download={`evidence_report_task_${task.id}.pdf`}
+                            download={task.report_id ? `${task.report_id}.pdf` : true}
                             title="Download PDF Report"
                             className="p-1.5 rounded border border-emerald-200 hover:bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:text-emerald-300 transition-colors"
                           >
@@ -353,7 +353,7 @@ export function PastReportsArchiveView() {
                           </a>
                           <a
                             href={`/api/analyses/${task.id}/export/html`}
-                            download={`evidence_report_task_${task.id}.html`}
+                            download={task.report_id ? `${task.report_id}.html` : true}
                             title="Download HTML Report"
                             className="p-1.5 rounded border border-cyan-200 hover:bg-cyan-50 text-cyan-700 dark:border-cyan-800 dark:text-cyan-300 transition-colors"
                           >

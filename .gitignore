@@ -13,6 +13,7 @@ env/
 # Environment Variables
 .env
 .env.*
+!.env.example
 
 # IDEs
 .vscode/
@@ -99,12 +100,16 @@ scratch*
 cricway.html
 .~lock.*#
 
-# Generated Reports
+# Generated Reports & Output Dumps
 *.json
+!package.json
+!frontend/package*.json
+!frontend/tsconfig*.json
+!frontend/components.json
 !rules/*.json
-!requirements.txt
 
 *.txt
+!requirements.txt
 !README.md
 
 # Streamlit Secrets & Agent Context
@@ -114,3 +119,5 @@ cricway.html
 # Archives
 *.zip
 *.tar.gz
+# Local editor workspace files
+*.code-workspace

@@ -18,10 +18,11 @@ def normalize_url_for_login(url: str) -> str:
     return url
 
 
-def get_seed_credentials(target_url: str, current_page_url: str = None) -> dict:
+def get_seed_credentials(target_url: str, current_page_url: str = None, allow_jit: bool = True) -> dict:
     """
     Parses seed_accounts.csv and returns structured credentials.
     Uses strict priority scoring so exact domain matches always beat fuzzy name/stem matches.
+    If no match is found, attempts an on-demand JIT sync against the configured Google Sheet.
     """
     csv_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "rules", "seed_accounts.csv")
     if not os.path.exists(csv_path):
@@ -102,4 +103,14 @@ def get_seed_credentials(target_url: str, current_page_url: str = None) -> dict:
         candidates.sort(key=lambda x: x[0], reverse=True)
         return candidates[0][1]
 
+    # Just-In-Time (JIT) Dynamic Fallback: If not in local CSV, attempt on-demand Google Sheet sync
+    if allow_jit and target_domain:
+        try:
+            from engine.sheet_sync import jit_sync_for_domain
+            if jit_sync_for_domain(target_domain):
+                return get_seed_credentials(target_url, current_page_url, allow_jit=False)
+        except Exception as e:
+            pass
+
     return None
+

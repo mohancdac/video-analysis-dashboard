@@ -27,6 +27,21 @@ export function WebInvestigatorView() {
   const [isLoadingSeeds, setIsLoadingSeeds] = useState(false);
   const [seedSearch, setSeedSearch] = useState("");
   const [seedFilter, setSeedFilter] = useState<"all" | "otp" | "mobile" | "username">("all");
+  const [syncConfig, setSyncConfig] = useState<any>(null);
+
+  const fetchSyncStatus = async () => {
+    try {
+      const res = await axios.get("/api/seeds/sync-status");
+      if (res.data) {
+        setSyncConfig(res.data);
+        if (res.data.sheet_url) {
+          setSheetUrl((prev) => prev || res.data.sheet_url);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to fetch sheet sync status:", err);
+    }
+  };
 
   // Batch state
   const [complaintId, setComplaintId] = useState("");
@@ -50,6 +65,7 @@ export function WebInvestigatorView() {
   useEffect(() => {
     if (crawlMode === "sync") {
       fetchSeeds();
+      fetchSyncStatus();
     }
   }, [crawlMode]);
 
@@ -87,6 +103,7 @@ export function WebInvestigatorView() {
         setSyncStatus(`✔ ${res.data.message}`);
         toast.success("Credentials synced successfully!");
         fetchSeeds();
+        fetchSyncStatus();
       } else {
         setSyncStatus(`❌ ${res.data.message}`);
         toast.error("Sync failed.");
@@ -283,6 +300,27 @@ export function WebInvestigatorView() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50">
+                <div className="flex items-center gap-2">
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                  </span>
+                  <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
+                    Auto-Sync Active (Every 4 Hours)
+                  </span>
+                </div>
+                {syncConfig?.last_sync_time ? (
+                  <span className="text-[11px] font-medium text-emerald-700/80 dark:text-emerald-400/80">
+                    Last Synced: {syncConfig.last_sync_time}
+                  </span>
+                ) : (
+                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    Scheduled Background Sync Active
+                  </span>
+                )}
+              </div>
+
               <div className="space-y-2">
                 <label className="text-xs font-bold text-slate-700 dark:text-slate-200">Google Sheet Share URL</label>
                 <input
@@ -306,7 +344,7 @@ export function WebInvestigatorView() {
                 ) : (
                   <>
                     <RefreshCw className="w-4 h-4 mr-2" />
-                    🔑 Sync Seed Credentials
+                    🔑 Force Sync Now
                   </>
                 )}
               </Button>

@@ -47,16 +47,18 @@ flowchart TD
 * **Pass 1 (Full Frame)**: Scans the entire frame using Tesseract with `--psm 11` (sparse text) to discover floating numbers, balance amounts, and betting labels.
 * **Pass 2 (Targeted ROI Crop)**: When a potential payment form or modal is detected, crops the bounding box, applies LANCZOS interpolation and adaptive Otsu thresholding, and parses with `--psm 6` (uniform block of text) for high-accuracy text extraction.
 
-### 3. Dual-Engine QR Code Hunter (`engine/qr_scanner.py`)
-UPI dynamic payment QR codes and crypto deposit codes are critical evidentiary items.
-* **Engine 1 (`pyzbar`)**: Primary high-speed bar/QR decoder.
-* **Engine 2 (OpenCV WeChat / QRCodeDetector Fallback)**: If `pyzbar` fails due to low contrast, dark-mode themes, or small dimensions, the engine applies:
-  - Contrast Limited Adaptive Histogram Equalization (CLAHE).
-  - Binarization and aspect-ratio normalization.
-  - OpenCV's `wechat_qrcode` / `QRCodeDetector` pipeline.
+### 3. Multi-Engine QR & Matrix Hunter (`engine/qr_scanner.py`)
+UPI dynamic payment QR codes, crypto deposit addresses, and promotional app download codes are critical evidentiary items. The scanning pipeline executes a resilient 5-tier multi-engine cascade:
+* **Engine 1 (`pyzbar`)**: High-speed standard linear and 2D matrix decoder.
+* **Engine 2 (`zxing-cpp`)**: High-performance C++ engine with multi-orientation rotation (`try_rotate=True`), color inversion (`try_invert=True`), and downscaling (`try_downscale=True`).
+* **Engine 3 (OpenCV WeChat QR)**: Dual CNN models (`detect.prototxt` + `sr.prototxt`) for super-resolution reconstruction of tiny or distorted QR codes.
+* **Engine 4 (`cv2.QRCodeDetector`)**: Morphological contour and corner alignment fallback.
+* **Engine 5 (Visual Checksum-Tolerant Placeholder Detector)**:
+  - **Problem**: Some gambling platforms embed stock vector illustration QR codes (e.g. iStockPhoto/Shutterstock dummy assets on mobile app promotion screens) or video recordings suffer lossy WebM compression artifacts, causing Reed-Solomon checksum verification to fail. Traditional strict scanners discard these, leading to false negatives where visual QRs exist in the video but are omitted from reports.
+  - **Solution**: Evaluates candidate matrices via `zxingcpp.read_barcodes(..., return_errors=True)`. If a valid 2D matrix structure is found despite a checksum error, it registers the detection as a `SAMPLE_PLACEHOLDER_QR`, captures its exact bounding box coordinates and image crop, and records its visual presence for the evidence dossier.
 * **Payload Parsing**:
   - Automatically parses standard UPI intent strings (`upi://pay?pa=merchant@bank&pn=MerchantName&am=500.00`).
-  - Extracts crypto wallet address QR strings (e.g. `usdt:TX...`, `ethereum:0x...`).
+  - Extracts cryptocurrency wallet address QR strings (e.g. `usdt:TX...`, `ethereum:0x...`).
 
 ### 4. Betting & Casino Visual Classification (`engine/betting_classifier.py`)
 Inspects on-screen text and layout patterns to tag specific gambling categories:

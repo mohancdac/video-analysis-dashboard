@@ -96,6 +96,8 @@ Ensures that visual blockers, security challenges, and modals do not halt the cr
   - Captures the captcha canvas/image, performs LANCZOS grayscale enhancement, and parses text using Tesseract OCR with character whitelisting (`--psm 7`).
 * **Modal & Dialog Dismissal**:
   - Automatically suppresses daily login rewards, announcements, VIP notices, and promotional popups.
+  - **Modern Tailwind High-Z Fallback**: Inspects fixed high-z containers lacking ARIA dialog roles (`[class*="z-[999]"]`, `[class*="z-[5000]"]`, `div.fixed.inset-0:not([class*="pointer-events-none"])`). Targets modern negative-margin offset buttons (`.absolute.-top-6.right-4`, `button[class*="-top-"]`) and unlabeled rounded icon buttons (`button.rounded-full.bg-black`, `div.fixed.inset-0 button`).
+  - **Pre-Dismissal Intelligence Capture**: Inspects high-z containers with `apk_hunter.py` for APK download buttons and promo QR codes before executing dismissal.
 
 ---
 
@@ -125,7 +127,8 @@ Handles login modals, dedicated pages, and registration redirects with a cascadi
 │ 5. Safe Terms & Legal 18+ Checkbox Engine (with Mode-Switch Shield)    │
 │ 6. ALTCHA Proof-of-Work Solver Synchronization                         │
 │ 7. 2-Step Login Traversal (Next / Continue / Proceed Buttons)          │
-│ 8. Multi-Channel Submit Pipeline (CDP + Synthetic DOM + Bounding Box)  │
+│ 8. Non-Standard Trigger Discovery (h1..h3 headings & exact regex)     │
+│ 9. Multi-Channel Submit Pipeline (CDP + Synthetic DOM + Bounding Box)  │
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -139,6 +142,9 @@ Handles login modals, dedicated pages, and registration redirects with a cascadi
   - **Mode-Switch Protection**: Strictly excludes field-mode toggles (e.g. *"This is the account"*, *"This is the mobile phone"*) to prevent accidental flipping of form authentication modes.
 * **Human Cadence Typing**:
   - Injects credentials character-by-character with 70–130ms randomized delays and dispatches native `input`, `change`, and `keydown` events.
+* **Non-Standard Semantic Trigger Discovery (`h1`–`h3`, `div`)**:
+  - Inspects headings (`h2:has-text('LOGIN')`, `h1..h3`) and styled container triggers when standard `<button>` or `<a>` elements are absent.
+  - Runs a secondary regex scan (`re.compile(r"^\s*(login|log\s*in|sign\s*in)\s*$", re.IGNORECASE)`) to detect custom clickable components and clicks their coordinate bounding box.
 * **Multi-Channel Submit Event Pipeline & Tab Pill Disambiguation**:
   - Selectors filter out navigational pills (e.g. `"Password Login"` or `"Code login"`).
   - Submissions fire across 3 synchronized channels: Playwright CDP force click (`click(force=True)`), synthetic DOM event dispatch (`pointerdown` → `mousedown` → `pointerup` → `mouseup` → `click`), and direct bounding-box mouse clicks (`page.mouse.click(x, y)`).
@@ -169,14 +175,14 @@ Navigates complex white-label cashiers and extracts banking details, UPI IDs, an
 ┌────────────────────────────────────────────────────────────────────────┐
 │                        4-HUB CASHIER NAVIGATOR                         │
 ├────────────────────────────────────────────────────────────────────────┤
-│ Hub 1: Direct On-Screen Deposit Triggers (Multilingual buttons/banners)│
+│ Hub 1: Direct On-Screen Deposit Triggers (Buttons & Styled Containers) │
 │  └── Fallback ➔ Hub 2: Bottom Navigation Bar (Wallet / Account / Mine) │
 │       └── Fallback ➔ Hub 3: Side Drawer / Hamburger Menu (Banking/Cashier)│
 │            └── Fallback ➔ Hub 4: Direct SPA Route Injection (#/wallet/recharge)│
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
-#### 🔄 3-Level Self-Healing Form Engine:
+#### 🔄 4-Level Self-Healing Form Engine:
 1. **Level 1 — Pre-Submit Form Audit**:
    - Sweeps for unselected payment channel radio buttons (`UPI-QR`, `PAYTM`, `IMPS`, `NetBanking`) and forces the selection of the primary channel.
    - Clears disabled chips and types standard deposit values (`₹100`, `₹500`) directly into custom amount fields.
@@ -184,7 +190,11 @@ Navigates complex white-label cashiers and extracts banking details, UPI IDs, an
    - Detects on-screen error banners (`"Please enter full name"`, `"Enter 10-digit mobile"`).
    - Auto-fills required placeholder fields with compliant synthetic credentials and re-triggers submission.
 3. **Level 3 — Stuck Detection & Alternative Sweep**:
-   - If a channel fails to render a payment payload or QR code, switches to alternative deposit channels.
+   - If a channel fails to render a payment payload or QR code within 6s, switches systematically to alternative deposit channels.
+4. **Level 4 — Friction Hurdle & Flow Resolvers**:
+   - **Voucher & KYC Pickers**: Automatically selects deposit voucher chips and bypasses KYC selection modals (`resolve_deposit_voucher_and_wallet_picker`).
+   - **Offline Channel Failover**: Intercepts disabled/offline channel alerts and switches to live backup rails (`handle_channel_failure_and_switch`).
+   - **Order Cancellation Hurdles**: Automatically confirms cancellation dialogues when moving past unfulfilled previous orders (`resolve_order_cancellation_hurdle`).
 
 ---
 
@@ -204,12 +214,15 @@ Navigates complex white-label cashiers and extracts banking details, UPI IDs, an
 | **WASM / PoW** | ALTCHA PoW Challenge | WebWorker throttled in headless mode or premature submit | Multi-threaded Chromium launch flags + Native sync + Python SHA-256 Solver (<0.10s) | [`crawler_engine/solvers.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/solvers.py) |
 | **Social Intelligence** | Socials Hidden Behind Login | Member-only VIP channels hidden on public landing page | Dual-Stage Harvester (Stage 1 Public + Stage 2 Post-Login member crawl) | [`crawler_engine/social_harvester.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/social_harvester.py) |
 | **Popups & Evidence** | Promo Modals with QRs | Crypto / Telegram QRs vanish once modal is dismissed | Pre-Dismissal QR & Image Hunter captures evidence before dialog close | [`crawler_engine/apk_hunter.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/apk_hunter.py) |
+| **Popups & Evidence** | Tailwind High-Z Overlays | Non-role dialog backdrop (`fixed inset-0 z-[999]`) blocks clicks | High-z inspection + negative-top `.absolute.-top-6.right-4` and `.rounded-full.bg-black` dismissal | [`crawler_engine/solvers.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/solvers.py) |
 | **Authentication** | Checkbox Mode Flipping | Checking checkboxes accidentally flips "This is mobile" toggle | Mode-Switch Protection regex shields mode toggles while checking 18+ & TOS | [`crawler_engine/auth.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/auth.py) |
 | **Authentication** | Mobile Format Incompatibility | Server expects 10-digit, 91+10-digit, or +91+10-digit | 3-Tier Non-Destructive Mobile Candidate Queue | [`crawler_engine/auth.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/auth.py) |
+| **Authentication** | Heading / Non-Button Triggers | Login trigger rendered as `<h2>LOGIN</h2>` or styled `div` | Probes `h1..h3` headings + regex boundary scanner across all elements | [`crawler_engine/auth.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/auth.py) |
 | **Authentication** | SPA Touch/Pointer Submit | Standard `btn.click()` ignored by Vue/React mobile touch listeners | Multi-channel firing (CDP force click + synthetic pointer/mouse events + bounding-box click) | [`crawler_engine/auth.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/auth.py) |
 | **Captcha** | Slider Puzzle Verification | Drag-and-drop puzzle piece verification gate | OpenCV edge template matching (`cv2.matchTemplate`) + bezier mouse drag | [`crawler_engine/solvers.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/solvers.py) |
 | **Captcha** | Cloudflare Turnstile | "Verify you are human" iframe challenge | Nested iframe traversal + bounding-box randomized bezier click trajectory | [`crawler_engine/solvers.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/solvers.py) |
 | **Cashier / Deposit** | Payment Gateway Popup Tab | Gateway opens in new window/tab, losing session observer | Multi-Tab Observer binds stealth & network listener to `context.on("page")` | [`crawler_engine/runner.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/runner.py) |
 | **Cashier / Deposit** | Hidden Deposit Button | Deposit button buried in sidebar or bottom navigation bar | 4-Hub Cascading Cashier Navigator (Direct ➔ Bottom Nav ➔ Side Drawer ➔ Route Injection) | [`crawler_engine/cashier.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/cashier.py) |
 | **Cashier / Deposit** | Form Validation Blockers | Missing full name, email, or unselected deposit channel chip | 3-Level Self-Healing Form Engine (Pre-audit ➔ Error reader ➔ Stuck alternative sweep) | [`crawler_engine/cashier.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/cashier.py) |
+| **Cashier / Deposit** | KYC / Voucher / Cancellation | Modal hurdles block entry to live deposit QR payment channel | Level 4 Hurdle Resolvers (Voucher picker ➔ Channel failover ➔ Order cancellation) | [`crawler_engine/cashier.py`](file:///home/satyam/gaming-app-analysis/video-analysis-dashboard/crawler_engine/cashier.py) |
 

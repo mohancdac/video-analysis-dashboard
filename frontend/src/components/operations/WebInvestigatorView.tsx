@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import axios from "axios";
-import { Globe, Bot, Loader2, RefreshCw, FileText, CheckCircle2, AlertCircle, Search, ExternalLink, ShieldCheck, Key, Play } from "lucide-react";
+import { Globe, Bot, Loader2, RefreshCw, FileText, CheckCircle2, AlertCircle, Search, ExternalLink, ShieldCheck, Key, Play, Cookie, Upload, Trash2, X, FileCode } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { toast } from "sonner";
@@ -16,6 +16,27 @@ export function WebInvestigatorView() {
   const [url, setUrl] = useState("");
   const [duration, setDuration] = useState(50);
   const [isCrawling, setIsCrawling] = useState(false);
+
+  // YouTube Cookies state
+  const [ytCookies, setYtCookies] = useState<{
+    has_cookies: boolean;
+    source: string | null;
+    size_bytes: number;
+    last_modified: string | null;
+  }>({ has_cookies: false, source: null, size_bytes: 0, last_modified: null });
+  const [showCookieModal, setShowCookieModal] = useState(false);
+  const [cookieText, setCookieText] = useState("");
+  const [isSavingCookies, setIsSavingCookies] = useState(false);
+  const [cookieUploadTab, setCookieUploadTab] = useState<"paste" | "upload">("paste");
+
+  const fetchCookieStatus = async () => {
+    try {
+      const res = await axios.get("/api/youtube/cookies/status");
+      if (res.data) setYtCookies(res.data);
+    } catch (err) {
+      console.error("Failed to fetch cookie status:", err);
+    }
+  };
 
   // Sheet Sync state
   const [sheetUrl, setSheetUrl] = useState("");
@@ -63,11 +84,59 @@ export function WebInvestigatorView() {
   };
 
   useEffect(() => {
+    fetchCookieStatus();
     if (crawlMode === "sync") {
       fetchSeeds();
       fetchSyncStatus();
     }
   }, [crawlMode]);
+
+  const handleSaveCookies = async () => {
+    if (!cookieText.trim()) {
+      toast.error("Please paste cookies.txt content.");
+      return;
+    }
+    setIsSavingCookies(true);
+    try {
+      const res = await axios.post("/api/youtube/cookies/upload", { content: cookieText });
+      toast.success(res.data.message || "Cookies saved successfully!");
+      setCookieText("");
+      setShowCookieModal(false);
+      fetchCookieStatus();
+    } catch (err: any) {
+      toast.error(err.response?.data?.detail || "Failed to save cookies.");
+    } finally {
+      setIsSavingCookies(false);
+    }
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const formData = new FormData();
+    formData.append("file", file);
+    setIsSavingCookies(true);
+    try {
+      const res = await axios.post("/api/youtube/cookies/upload", formData);
+      toast.success(res.data.message || "cookies.txt uploaded successfully!");
+      setShowCookieModal(false);
+      fetchCookieStatus();
+    } catch (err: any) {
+      toast.error(err.response?.data?.detail || "Failed to upload cookies file.");
+    } finally {
+      setIsSavingCookies(false);
+    }
+  };
+
+  const handleRemoveCookies = async () => {
+    try {
+      await axios.delete("/api/youtube/cookies");
+      toast.success("YouTube cookies removed.");
+      fetchCookieStatus();
+    } catch (err) {
+      toast.error("Failed to remove cookies.");
+    }
+  };
 
   const handleStartCrawl = async () => {
     if (!url) {
@@ -216,14 +285,61 @@ export function WebInvestigatorView() {
         <Card className="border-slate-200 dark:border-slate-800 shadow-sm max-w-2xl mx-auto">
           <CardContent className="pt-6 space-y-5">
             <div className="space-y-2">
-              <label className="text-xs font-bold text-slate-700 dark:text-slate-200">Target Website URL</label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                  Target URL (Website or YouTube Video)
+                </label>
+                <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
+                  ✨ YouTube Videos & Shorts Supported
+                </span>
+              </div>
               <input
                 type="url"
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
-                placeholder="https://example-betting.com"
+                placeholder="https://example-betting.com or https://youtube.com/watch?v=..."
                 className="w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 dark:bg-slate-900 dark:text-white font-mono"
               />
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Enter a betting domain or any YouTube video/short promoting illegal gambling. Videos are automatically downloaded, transcribed, and analyzed for influencer Telegram/WhatsApp and referral links.
+              </p>
+            </div>
+
+            {/* YouTube Auth Cookies Strip */}
+            <div className="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-600 dark:text-amber-400">
+                  <Cookie className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+                    YouTube Authentication (cookies.txt)
+                    {ytCookies.has_cookies ? (
+                      <span className="text-[10px] bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 px-2 py-0.5 rounded font-medium flex items-center gap-1">
+                        <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Active ({ytCookies.source})
+                      </span>
+                    ) : (
+                      <span className="text-[10px] bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 px-2 py-0.5 rounded font-medium flex items-center gap-1">
+                        <AlertCircle className="w-3 h-3 text-amber-600" /> Required for 18+ Videos
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {ytCookies.has_cookies
+                      ? `Session cookies active (${ytCookies.size_bytes.toLocaleString()} bytes). Age-restricted & 18+ videos unlocked.`
+                      : "Required if a YouTube video is age-restricted ('Sign in to confirm your age')."}
+                  </div>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setShowCookieModal(true)}
+                className="text-xs h-8 px-3 font-medium border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50"
+              >
+                {ytCookies.has_cookies ? "Manage Cookies" : "🍪 Add cookies.txt"}
+              </Button>
             </div>
 
             <Button
@@ -234,10 +350,10 @@ export function WebInvestigatorView() {
               {isCrawling ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Crawling & Recording...
+                  Investigating Target...
                 </>
               ) : (
-                "🔍 Start Investigation"
+                "🔍 Start Investigation (Web / YouTube)"
               )}
             </Button>
           </CardContent>
@@ -484,6 +600,154 @@ export function WebInvestigatorView() {
               )}
             </CardContent>
           </Card>
+        </div>
+      )}
+
+      {/* YouTube Cookies Management Modal */}
+      {showCookieModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            {/* Header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-600 dark:text-amber-400">
+                  <Cookie className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                    YouTube Authentication Cookies
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Required for 18+ Age-Restricted & Gambling videos
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowCookieModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="p-6 overflow-y-auto space-y-4">
+              {/* Current Status Banner */}
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                    Current Cookie Status:
+                    {ytCookies.has_cookies ? (
+                      <span className="text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Active ({ytCookies.source})
+                      </span>
+                    ) : (
+                      <span className="text-amber-600 dark:text-amber-400 font-bold flex items-center gap-1">
+                        <AlertCircle className="w-3.5 h-3.5" /> Not Configured
+                      </span>
+                    )}
+                  </div>
+                  {ytCookies.has_cookies && (
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      File Size: {ytCookies.size_bytes.toLocaleString()} bytes • Updated: {ytCookies.last_modified}
+                    </div>
+                  )}
+                </div>
+                {ytCookies.has_cookies && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleRemoveCookies}
+                    className="text-xs h-7 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 border-red-200 dark:border-red-900"
+                  >
+                    <Trash2 className="w-3 h-3 mr-1" /> Remove
+                  </Button>
+                )}
+              </div>
+
+              {/* Instructions */}
+              <div className="p-3 bg-blue-50/70 dark:bg-blue-950/30 rounded-xl border border-blue-200 dark:border-blue-900/60 text-[11px] text-blue-900 dark:text-blue-300 space-y-1">
+                <div className="font-bold flex items-center gap-1.5 text-xs text-blue-950 dark:text-blue-200">
+                  <FileCode className="w-3.5 h-3.5" /> How to get YouTube cookies:
+                </div>
+                <ol className="list-decimal list-inside space-y-0.5 pl-1 opacity-90">
+                  <li>In Chrome or Firefox, install the free extension <strong>"Get cookies.txt LOCALLY"</strong>.</li>
+                  <li>Go to <strong>youtube.com</strong> while signed in to your account.</li>
+                  <li>Click the extension icon and copy the cookies text or download <code className="font-mono">cookies.txt</code>.</li>
+                  <li>Paste the text below or upload the file.</li>
+                </ol>
+              </div>
+
+              {/* Tabs */}
+              <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setCookieUploadTab("paste")}
+                  className={`flex-1 py-1 text-xs font-semibold rounded-md transition-colors ${
+                    cookieUploadTab === "paste"
+                      ? "bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400"
+                  }`}
+                >
+                  Paste cookies.txt
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCookieUploadTab("upload")}
+                  className={`flex-1 py-1 text-xs font-semibold rounded-md transition-colors ${
+                    cookieUploadTab === "upload"
+                      ? "bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400"
+                  }`}
+                >
+                  Upload File
+                </button>
+              </div>
+
+              {cookieUploadTab === "paste" ? (
+                <div className="space-y-2">
+                  <textarea
+                    value={cookieText}
+                    onChange={(e) => setCookieText(e.target.value)}
+                    placeholder="# Netscape HTTP Cookie File&#10;# https://curl.se/docs/http-cookies.html&#10;.youtube.com	TRUE	/	TRUE	1791191000	SID	..."
+                    rows={7}
+                    className="w-full border border-slate-200 dark:border-slate-700 rounded-lg p-2.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-slate-900 dark:bg-slate-950 dark:text-slate-100"
+                  />
+                  <Button
+                    onClick={handleSaveCookies}
+                    disabled={isSavingCookies || !cookieText.trim()}
+                    className="w-full bg-slate-900 hover:bg-slate-800 dark:bg-blue-600 text-white font-bold h-9 text-xs rounded-lg"
+                  >
+                    {isSavingCookies ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" /> : <Upload className="w-3.5 h-3.5 mr-1.5" />}
+                    Save Cookies to Server
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-xl p-6 text-center hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+                    <input
+                      type="file"
+                      accept=".txt"
+                      id="cookie-file-input"
+                      onChange={handleFileUpload}
+                      className="hidden"
+                    />
+                    <label htmlFor="cookie-file-input" className="cursor-pointer space-y-2 block">
+                      <div className="w-10 h-10 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 mx-auto flex items-center justify-center">
+                        <Upload className="w-5 h-5" />
+                      </div>
+                      <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                        Click to select cookies.txt
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        Only Netscape-formatted .txt files accepted
+                      </div>
+                    </label>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -74,6 +74,7 @@ outputs/
 video/
 uploads/
 temp_videos/
+video_projects/
 *.webm
 *.mp4
 *.mov
@@ -99,6 +100,7 @@ scratch*
 *_dom.html
 cricway.html
 .~lock.*#
+deno.lock
 
 # Generated Reports & Output Dumps
 *.json

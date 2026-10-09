@@ -225,7 +225,7 @@ async def dismiss_role_dialogs(page: Page, max_attempts: int = 3) -> int:
 
                     const dialogs = Array.from(
                         document.querySelectorAll(
-                            '[role="dialog"], [aria-modal="true"], .van-dialog, .van-popup, .modal, .ant-modal, [class*="dialog"], [class*="modal"]'
+                            '[role="dialog"], [aria-modal="true"], .van-dialog, .van-popup, .modal, .ant-modal, [class*="dialog"], [class*="modal"], [class*="z-[999]"], [class*="z-[5000]"], div.fixed.inset-0:not([class*="pointer-events-none"])'
                         )
                     );
 
@@ -238,7 +238,7 @@ async def dismiss_role_dialogs(page: Page, max_attempts: int = 3) -> int:
 
                         const controls = Array.from(
                             dialog.querySelectorAll(
-                                'button, [role="button"], input[type="button"], a, i.van-icon-cross, .van-popup__close-icon, .close, .close-btn, .modal-close'
+                                'button, [role="button"], input[type="button"], a, i.van-icon-cross, .van-popup__close-icon, .close, .close-btn, .modal-close, button.rounded-full, button[class*="-top-"], [class*="-top-"] button'
                             )
                         );
 
@@ -253,8 +253,11 @@ async def dismiss_role_dialogs(page: Page, max_attempts: int = 3) -> int:
                                 control.className
                             );
 
+                            const isCloseClass = label.includes("rounded-full") || label.includes("-top-") || label.includes("close");
+                            const hasSvgOnly = control.querySelector("svg") && (!control.innerText || control.innerText.trim().length === 0);
+
                             for (const safe of safeLabels) {
-                                if (label.includes(safe)) {
+                                if (label.includes(safe) || isCloseClass || hasSvgOnly) {
                                     try {
                                         control.scrollIntoView({ block: "center", inline: "center" });
                                         control.click();
@@ -333,14 +336,23 @@ async def close_popups(page: Page):
         close_selectors = [
             "button:has-text('Close')", "button:has-text('Skip')",
             "button:has-text('I know')", "button:has-text('Confirm')",
-            ".close", ".close-btn", ".modal-close", ".btn-close",
+            "button:has-text('OK')", "a:has-text('OK')", "a:has-text('Ok')",
+            "button:has-text('Got it')", "a:has-text('Got it')",
+            "button:has-text('Agree')", "a:has-text('Agree')",
+            ".close", ".close-btn", ".modal-close", ".btn-close", ".close-mod",
             ".van-popup__close-icon", "i.van-icon-cross",
             "[aria-label='Close']", "[aria-label='close']",
             "i.fa-times", "i.fa-close", "svg.close-icon",
             "div:has-text('✕')", "span:has-text('✕')",
             "div:has-text('✖')", "span:has-text('✖')",
             ".absolute.top-4.right-4 button",
-            ".absolute > button:has(svg)"
+            ".absolute > button:has(svg)",
+            ".absolute.-top-6.right-4",
+            "button.rounded-full.bg-black",
+            "button[class*='-top-']",
+            "div.fixed.inset-0 button.rounded-full",
+            "div[class*='z-[999]'] button",
+            "div.fixed.inset-0 button"
         ]
         for sel in close_selectors:
             locs = page.locator(sel)
@@ -367,6 +379,21 @@ async def close_popups(page: Page):
             else:
                 continue
             break
+
+        # Fallback: if high-z-index overlay/modal is still present, try Escape and backdrop click
+        try:
+            has_overlay = await page.evaluate("""() => {
+                const els = Array.from(document.querySelectorAll('.modal, .ksr_popup54, [class*="popup" i], [class*="dialog" i], [class*="overlay" i]'));
+                return els.some(el => {
+                    const st = window.getComputedStyle(el);
+                    return st.display !== 'none' && st.visibility !== 'hidden' && parseFloat(st.opacity) > 0 && !el.querySelector('input[type="password"]');
+                });
+            }""")
+            if has_overlay:
+                await page.keyboard.press("Escape")
+                await page.wait_for_timeout(500)
+        except Exception:
+            pass
     except Exception as e:
         logging.debug(f"close_popups error: {e}")
 

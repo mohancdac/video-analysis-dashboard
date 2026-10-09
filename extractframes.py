@@ -345,18 +345,23 @@ def startSegment(startTime, frameIndex):
         "ocr_text": "",
         "frame_texts": [],
         "qrTexts": [],
+        "qr_frames": [],
         "amounts": Counter(),
         "counterparties": Counter(),
         "categorized_hits": {}
     }
 
 
-# Attaches the proof frame (middle frame of the segment) — this is the
-# single image used later by the evidence report as visual proof for
-# whatever verdict was computed for that segment
+# Attaches the proof frame — if a QR code was detected in this segment,
+# it prioritizes the exact frame containing the QR code so the visual evidence
+# is always visible, instead of picking a blind middle frame.
 def attachProofFrame(segment, frames_dir):
-    mid_idx = segment["frames"][len(segment["frames"]) // 2]
-    raw_path = os.path.join(frames_dir, f"frame{mid_idx}.jpg")
+    qr_frames = segment.get("qr_frames", [])
+    if qr_frames:
+        chosen_idx = qr_frames[0]
+    else:
+        chosen_idx = segment["frames"][len(segment["frames"]) // 2]
+    raw_path = os.path.join(frames_dir, f"frame{chosen_idx}.jpg")
     try:
         from engine.frame_annotator import ensure_annotated_proof_frame
         annotated_path = ensure_annotated_proof_frame(raw_path)
@@ -604,8 +609,13 @@ def extractFrames(videoPath, outputDir="frames", sampleSeconds=1.0, progress_cal
                     detected_qrs = extract_all_qr_items(rgb)
                     for qr_item in detected_qrs:
                         qr_payload = qr_item.get("raw_payload")
-                        if qr_payload and qr_payload not in currentSegment["qrTexts"]:
-                            currentSegment["qrTexts"].append(qr_payload)
+                        if qr_payload:
+                            if qr_payload not in currentSegment["qrTexts"]:
+                                currentSegment["qrTexts"].append(qr_payload)
+                            if "qr_frames" not in currentSegment:
+                                currentSegment["qr_frames"] = []
+                            if frameIndex not in currentSegment["qr_frames"]:
+                                currentSegment["qr_frames"].append(frameIndex)
                         
                         box = qr_item.get("box")
                         if box:
@@ -695,6 +705,7 @@ def extractFrames(videoPath, outputDir="frames", sampleSeconds=1.0, progress_cal
                         for cp in _extracted_cps:
                             pay_seg["counterparties"][cp] += 1
                         pay_seg["qrTexts"] = list(_qr_payloads)
+                        pay_seg["qr_frames"] = [frameIndex]
                         pay_seg["ocr_text"] = norm_text
                         pay_seg["tokens"] = tokens
                         

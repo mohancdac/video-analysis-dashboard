@@ -76,6 +76,13 @@ sequenceDiagram
 * **Problem**: 4 to 6-digit image captchas inside login modals.
 * **Solution**: Screenshots the captcha canvas/image, enhances contrast via LANCZOS grayscale interpolation, and parses text using Tesseract OCR with character whitelisting (`--psm 7`).
 
+### 5. Modern Tailwind High-Z Modal & Unlabeled Button Dismissal (`dismiss_role_dialogs`, `close_popups`)
+* **Problem**: Modern SPAs (e.g. Tailwind CSS) often construct intrusive promotional popups without semantic `role="dialog"` attributes, utilizing fixed high-z layers (e.g. `div.fixed.inset-0.z-[999]`, `div.fixed.inset-0.z-[5000]`). The close buttons frequently lack descriptive text, aria-labels, or standard icons, instead utilizing negative-margin positioning (e.g. `.absolute.-top-6.right-4`), black rounded containers (`button.rounded-full.bg-black`), or raw unlabelled SVGs. These unclosed backdrops intercept pointer events and prevent subsequent login or cashier clicks.
+* **Solution**:
+  1. `dismiss_role_dialogs()` inspects high-z fixed overlays matching `[class*="z-[999]"]`, `[class*="z-[5000]"]`, and `div.fixed.inset-0:not([class*="pointer-events-none"])`.
+  2. `close_popups()` prioritizes modern negative-top and SVG-only selectors (`.absolute.-top-6.right-4`, `button.rounded-full.bg-black`, `button[class*="-top-"]`, `div.fixed.inset-0 button`).
+  3. Pre-dismissal APK and promo hunters (`apk_hunter.py`) sweep these containers for app download QRs and bonus URLs *before* the backdrop is dismissed.
+
 ---
 
 ## 🔐 Authentication Engine (`auth.py`)
@@ -97,21 +104,31 @@ Modern mobile SPAs (Vue 3, Vant UI) do not rely on standard JavaScript `.click()
 2. Synthetic Pointer/Mouse/Touch DOM event dispatch (`pointerdown` → `mousedown` → `pointerup` → `mouseup` → `click`).
 3. Direct coordinate bounding-box pointer click (`page.mouse.click(x, y)`).
 
+### 4. Non-Standard Trigger Discovery (`h1`–`h3`, `div`, `span`)
+* **Problem**: Gambling SPAs frequently abandon `<button>` and `<a>` elements for primary navigation triggers, rendering login prompts as headings (e.g. `<h2>LOGIN</h2>` or `<h3>LOGIN</h3>`) or styled `<div>` containers with custom pointer event listeners. Standard button-only scrapers fail to open the authentication modal.
+* **Solution**:
+  1. Login trigger selectors explicitly probe heading and container tags (`h2:has-text('LOGIN')`, `h1..h3`).
+  2. A secondary universal scanner uses an exact boundary regex (`re.compile(r"^\s*(login|log\s*in|sign\s*in)\s*$", re.IGNORECASE)`) across all visible DOM elements, executing three-channel submit events on the matched coordinate box.
+
 ---
 
 ## 💳 4-Hub Cashier & Deposit Traversal (`cashier.py`)
 
 ### Cascading Hub Discovery
 Gambling platforms hide the deposit button in various locations. The crawler searches in a 4-hub priority:
-1. **Hub 1**: Direct on-screen multilingual buttons (`"Deposit"`, `"Recharge"`, `"Add Cash"`, `"充值"`, `"Nạp tiền"`).
+1. **Hub 1**: Direct on-screen multilingual buttons & containers (`"Deposit"`, `"Recharge"`, `"Add Cash"`, `"充值"`, `"Nạp tiền"`, including styled `div:text-is('Deposit')` and `div[class*='cursor-pointer']`).
 2. **Hub 2**: Bottom navigation bar (`Wallet`, `Account`, `Mine`, `Me`).
 3. **Hub 3**: Side navigation drawer / Hamburger menu (`Banking`, `Cashier`).
 4. **Hub 4**: Direct SPA hash route injection (`/#/wallet/recharge`, `/#/deposit`).
 
-### 3-Level Self-Healing Form Engine
+### 4-Level Self-Healing Form Engine
 1. **Level 1 (Pre-Audit)**: Automatically selects unselected channel chips (`UPI`, `Paytm`, `IMPS`, `USDT`) and fills synthetic compliant amounts (`₹100`, `₹500`).
 2. **Level 2 (Error Reader)**: Intercepts on-screen validation errors (`"Please enter sender name"`) and injects compliant synthetic values.
 3. **Level 3 (Stuck Alternative Sweep)**: If a channel fails to generate a QR code within 6 seconds, systematically switches to alternative payment channels.
+4. **Level 4 (Workflow & Friction Hurdle Resolver)**:
+   - **Voucher & Wallet Disambiguation**: Bypasses mandatory deposit voucher popups and KYC prompt drawers (`resolve_deposit_voucher_and_wallet_picker`).
+   - **Offline Channel Failover**: Detects maintenance notices (`"Channel Under Maintenance"`, `"Offline"`) and seamlessly re-routes to healthy backup payment rails (`handle_channel_failure_and_switch`).
+   - **Order Cancellation Hurdles**: Automatically confirms cancellation modals when navigating past uncompleted pending transactions (`resolve_order_cancellation_hurdle`).
 
 ---
 

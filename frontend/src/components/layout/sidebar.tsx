@@ -15,7 +15,10 @@ import {
   Loader2,
   Globe,
   Bot,
-  Search
+  Search,
+  RotateCcw,
+  Square,
+  Trash2
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -43,6 +46,9 @@ export function Sidebar() {
   const [tasks, setTasks] = useState<AnalysisTask[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [evidenceFilter, setEvidenceFilter] = useState("All Completed Cases 📁");
+  const [retryingTaskId, setRetryingTaskId] = useState<string | null>(null);
+  const [stoppingTaskId, setStoppingTaskId] = useState<string | null>(null);
+  const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null);
   
   // Upload State
   const [activeTab, setActiveTab] = useState<"upload" | "crawl">("upload");
@@ -62,6 +68,67 @@ export function Sidebar() {
       setTasks(res.data);
     } catch (err) {
       console.error("Failed to fetch analyses", err);
+    }
+  };
+
+  const handleRetryCase = async (e: React.MouseEvent, taskId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setRetryingTaskId(taskId);
+    try {
+      const res = await axios.post(`/api/tasks/${taskId}/retry`);
+      toast.success(res.data?.message || `Task #${taskId} investigation restarted!`);
+      // Optimistically update status in state
+      setTasks((prev) =>
+        prev.map((t) => (t.id === taskId ? { ...t, status: "processing", progress: 0.05 } : t))
+      );
+      fetchTasks();
+    } catch (err: any) {
+      toast.error(err.response?.data?.detail || err.message || `Failed to retry Task #${taskId}`);
+    } finally {
+      setRetryingTaskId(null);
+    }
+  };
+
+  const handleStopCase = async (e: React.MouseEvent, taskId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!window.confirm(`Stop active investigation for Task #${taskId}?`)) {
+      return;
+    }
+    setStoppingTaskId(taskId);
+    try {
+      const res = await axios.post(`/api/tasks/${taskId}/stop`);
+      toast.success(res.data?.message || `Task #${taskId} investigation halted.`);
+      setTasks((prev) =>
+        prev.map((t) => (t.id === taskId ? { ...t, status: "error" } : t))
+      );
+      fetchTasks();
+    } catch (err: any) {
+      toast.error(err.response?.data?.detail || err.message || `Failed to stop Task #${taskId}`);
+    } finally {
+      setStoppingTaskId(null);
+    }
+  };
+
+  const handleDeleteCase = async (e: React.MouseEvent, taskId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!window.confirm(`⚠️ Permanently delete Case #${taskId} and all its forensic files?\n\nThis cannot be undone.`)) {
+      return;
+    }
+    setDeletingTaskId(taskId);
+    try {
+      const res = await axios.delete(`/api/tasks/${taskId}`);
+      toast.success(res.data?.message || `Task #${taskId} deleted successfully.`);
+      setTasks((prev) => prev.filter((t) => t.id !== taskId));
+      if (activeTaskId === taskId) {
+        router.push("/?view=reports");
+      }
+    } catch (err: any) {
+      toast.error(err.response?.data?.detail || err.message || `Failed to delete Task #${taskId}`);
+    } finally {
+      setDeletingTaskId(null);
     }
   };
 
@@ -89,6 +156,8 @@ export function Sidebar() {
       matchesCategory = !!(task.apk_discovered || vname.includes("kixo9") || vname.includes("fairplay") || vname.includes("gameexch"));
     } else if (evidenceFilter.includes("Verified Auth")) {
       matchesCategory = vname.includes("gameexch") || vname.includes("fairplay") || vname.includes("kixo9");
+    } else if (evidenceFilter.includes("Failed")) {
+      matchesCategory = task.status === "error";
     }
 
     return matchesSearch && matchesCategory;
@@ -299,6 +368,7 @@ export function Sidebar() {
             <option value="QR Code Captured 💳">QR Code Captured 💳</option>
             <option value="APK Download Discovered 📱">APK Download Discovered 📱</option>
             <option value="Verified Auth 🔐">Verified Auth 🔐</option>
+            <option value="Failed / Retry Needed 🚨">Failed / Retry Needed 🚨</option>
           </select>
           {evidenceFilter.includes("QR Code") && (
             <div className="text-[10px] text-emerald-600 font-semibold mt-1">
@@ -403,12 +473,60 @@ export function Sidebar() {
                           {prefix}{task.video_name}
                         </span>
                       </div>
-                      {getStatusIcon(task.status)}
+                      <div className="flex items-center gap-1 shrink-0">
+                        {task.status === "error" && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleRetryCase(e, task.id)}
+                            disabled={retryingTaskId === task.id}
+                            title="Retry Investigation"
+                            className="p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-900/40 text-rose-600 hover:text-rose-800 transition-colors"
+                          >
+                            {retryingTaskId === task.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-500" />
+                            ) : (
+                              <RotateCcw className="w-3.5 h-3.5 text-rose-500 hover:rotate-180 transition-transform" />
+                            )}
+                          </button>
+                        )}
+                        {task.status === "processing" && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleStopCase(e, task.id)}
+                            disabled={stoppingTaskId === task.id}
+                            title="Stop Active Investigation"
+                            className="p-1 rounded hover:bg-amber-100 dark:hover:bg-amber-900/40 text-amber-600 hover:text-amber-800 transition-colors"
+                          >
+                            {stoppingTaskId === task.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-600" />
+                            ) : (
+                              <Square className="w-3 h-3 fill-current text-amber-600" />
+                            )}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => handleDeleteCase(e, task.id)}
+                          disabled={deletingTaskId === task.id}
+                          title="Permanently Delete Case"
+                          className="p-1 rounded hover:bg-red-100 dark:hover:bg-red-900/40 text-slate-400 hover:text-red-600 transition-colors opacity-60 hover:opacity-100"
+                        >
+                          {deletingTaskId === task.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-red-500" />
+                          ) : (
+                            <Trash2 className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                        {getStatusIcon(task.status)}
+                      </div>
                     </div>
                     <div className="text-[10px] text-slate-400 flex justify-between pl-5">
                       <span>
                         {isKixo && <span className="text-amber-500 font-bold">⭐ Merchant QR</span>}
                         {isGameexch && <span className="text-blue-500 font-bold">⭐ Verified Auth</span>}
+                        {task.status === "error" && (
+                          <span className="text-rose-500 font-medium">Failed • Click 🔄 to retry</span>
+                        )}
                       </span>
                       {task.status === "processing" && (
                         <span className="text-blue-500 font-bold">{Math.round(task.progress * 100)}%</span>

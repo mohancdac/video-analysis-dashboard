@@ -82,10 +82,11 @@ async def harvest_footer_legal_intelligence(page: Page, base_url: str, domain: s
         }""")
 
         onpage_text = footer_info.get("text", "")
+        raw_links = footer_info.get("links", [])
         # Filter out WAF / Cloudflare challenge links & text
         waf_keywords = ["cloudflare", "challenges.cloudflare", "recaptcha", "hcaptcha", "utm_source=challenge"]
         clean_links = [
-            l for l in links
+            l for l in raw_links
             if not any(b in l.get("href", "").lower() or b in l.get("text", "").lower() for b in waf_keywords)
         ]
         legal_data["footer_links"] = clean_links[:15]

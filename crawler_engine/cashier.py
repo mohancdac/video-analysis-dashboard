@@ -36,11 +36,11 @@ async def phase_2_context_exploration(page: Page, state_callback=None, creds: di
                 logging.info("Found gaming context link. Clicking...")
                 await target.click(timeout=3000)
                 await page.wait_for_timeout(2000)
-                is_404 = await page.evaluate("() => document.body.innerText.includes('404') && (document.body.innerText.includes('Ooops') || document.body.innerText.includes('Not Found'))")
+                is_404 = await page.evaluate("() => (/404/i.test(document.body.innerText) && /(oops|not\\s*found|sorry|error)/i.test(document.body.innerText)) || /404/i.test(document.title)")
                 if is_404:
                     logging.warning("Detected 404 error page after click. Recovering to home...")
-                    back_btn = page.locator("button:has-text('BACK TO HOME'), a:has-text('BACK TO HOME'), text='BACK TO HOME'").first
-                    if await back_btn.is_visible():
+                    back_btn = page.locator("button:has-text('BACK TO HOME'), a:has-text('BACK TO HOME'), text='BACK TO HOME', a[href='/'], a[href*='mobile']").first
+                    if await back_btn.count() > 0 and await back_btn.is_visible():
                         await back_btn.click()
                     else:
                         await page.go_back()
@@ -272,7 +272,8 @@ async def read_and_fix_validation_errors(page: Page, forensic_store: dict = None
                 '[class*="toast"]', '[class*="snack"]', '[class*="notification"]',
                 '[class*="invalid"]', '[class*="tip"]', '[class*="message"]',
                 '[role="alert"]', '[role="status"]', '.van-toast', '.ant-message',
-                '.el-message', '.swal2-popup', '.modal-body p'
+                '.el-message', '.swal2-popup', '.modal-body p',
+                '.van-dialog', '.van-dialog__content', '.van-dialog__message', '[role="dialog"]'
             ];
             const texts = new Set();
             selectors.forEach(sel => {
@@ -328,6 +329,21 @@ async def read_and_fix_validation_errors(page: Page, forensic_store: dict = None
         except Exception:
             pass
 
+    elif re.search(r"unable to collect|channel.*temporarily|channel.*unable|channel.*disabled|channel.*maintenance|try again later|channel.*busy|channel.*limit|temporarily.*unavailable", el):
+        logging.info("[ERROR-LOOP] → Fixing: channel temporarily unavailable. Dismissing dialog...")
+        try:
+            dismiss_btns = page.locator(
+                ".van-dialog__confirm, .van-dialog__cancel, button:has-text('Confirm'), "
+                "button:has-text('Cancel'), button:has-text('OK'), button:has-text('Close'), "
+                ".van-button:has-text('Confirm'), .van-button:has-text('Cancel')"
+            )
+            if await dismiss_btns.count() > 0 and await dismiss_btns.first.is_visible():
+                await dismiss_btns.first.click(force=True)
+                await page.wait_for_timeout(600)
+                logging.info("[ERROR-LOOP] ✔ Dismissed channel error dialog.")
+        except Exception as e:
+            logging.debug(f"[ERROR-LOOP] Dismiss channel dialog error: {e}")
+
     elif re.search(r"login.*required|session.*expired|please.*login|sign.*in.*again", el):
         logging.info("[ERROR-LOOP] → Fixing: page requires re-login. Flagging in forensic store.")
         if forensic_store is not None:
@@ -344,6 +360,84 @@ async def read_and_fix_validation_errors(page: Page, forensic_store: dict = None
         pass
 
     return error_text
+
+
+async def handle_channel_failure_and_switch(
+    page: Page,
+    forensic_store: dict = None,
+    current_tab_index: int = 0
+) -> int:
+    """
+    Recovers from 'This channel is temporarily unable to collect payments' error dialogs
+    by dismissing the popup, switching to the NEXT available payment method category / tab
+    (e.g., QR Pay / Online Pay / Now UPI / ARPay), reselecting the deposit amount chip,
+    and returning the new active tab index.
+    """
+    logging.info(f"[CHANNEL-FAILOVER] Recovering from disabled channel (current tab idx: {current_tab_index})...")
+    
+    # 1. Dismiss any blocking dialog / modal
+    try:
+        dialog_btns = page.locator(
+            ".van-dialog__confirm, .van-dialog__cancel, button:has-text('Confirm'), "
+            "button:has-text('Cancel'), button:has-text('OK'), button:has-text('Close'), "
+            ".van-button:has-text('Confirm'), .van-button:has-text('Cancel')"
+        )
+        if await dialog_btns.count() > 0 and await dialog_btns.first.is_visible():
+            await dialog_btns.first.click(force=True)
+            await page.wait_for_timeout(800)
+            logging.info("[CHANNEL-FAILOVER] ✔ Dismissed error modal.")
+    except Exception as d_err:
+        logging.debug(f"[CHANNEL-FAILOVER] Dialog dismiss note: {d_err}")
+
+    # 2. Find payment method tabs / categories
+    try:
+        top_payment_tabs = page.locator(
+            "[class*='pay-method'] [class*='item'], [class*='payment-item'], "
+            ".van-grid-item, [class*='recharge-type'] [class*='item'], "
+            "[role='tab']"
+        ).filter(
+            has_text=re.compile(r"\b(upi|phonepe|paytm|online|innate|arpay|qr|usdt)\b", re.IGNORECASE)
+        )
+        tab_cnt = await top_payment_tabs.count()
+        next_tab_idx = current_tab_index + 1
+
+        if tab_cnt > next_tab_idx:
+            target_tab = top_payment_tabs.nth(next_tab_idx)
+            if await target_tab.is_visible():
+                tab_text = ((await target_tab.inner_text()) or "").strip().replace("\\n", " ")[:40]
+                logging.info(f"[CHANNEL-FAILOVER] Switching to alternative payment tab [{next_tab_idx + 1}/{tab_cnt}]: '{tab_text}'")
+                await target_tab.scroll_into_view_if_needed()
+                await target_tab.click(force=True)
+                await page.wait_for_timeout(1000)
+
+                # If sub-channels are displayed, click the first sub-channel
+                sub_channels = page.locator(
+                    "[class*='payList'] [class*='item'], [class*='channel'] [class*='item'], "
+                    "[class*='channel-item'], .van-radio, [role='radio']"
+                )
+                if await sub_channels.count() > 0 and await sub_channels.first.is_visible():
+                    sub_txt = ((await sub_channels.first.inner_text()) or "").strip()[:40]
+                    logging.info(f"[CHANNEL-FAILOVER] Selecting sub-channel option: '{sub_txt}'")
+                    await sub_channels.first.click(force=True)
+                    await page.wait_for_timeout(600)
+
+                # Reselect quick deposit amount chip (₹500 / ₹1000)
+                amount_buttons = page.locator("button, a, [role='button'], span, div, .van-tag, .van-button").filter(
+                    has_text=re.compile(r"^\s*([+₹]?\s*(?:500|1[,.]?000|5[,.]?000)|(?:500|1000|5000))\s*$", re.IGNORECASE)
+                )
+                if await amount_buttons.count() > 0:
+                    for ab_i in range(min(await amount_buttons.count(), 3)):
+                        ab = amount_buttons.nth(ab_i)
+                        if await ab.is_visible():
+                            await ab.click(force=True)
+                            await page.wait_for_timeout(500)
+                            break
+
+                return next_tab_idx
+    except Exception as sw_err:
+        logging.warning(f"[CHANNEL-FAILOVER] Channel switch error: {sw_err}")
+
+    return -1
 
 
 async def wait_with_stuck_detection(
@@ -422,11 +516,12 @@ async def wait_with_stuck_detection(
     try:
         overlay_closers = page.locator(
             "[class*='overlay'] button, [class*='modal'] [class*='close'], "
-            ".van-overlay, [class*='popup'] [class*='close'], button:has-text('×'), button:has-text('✕')"
+            ".van-overlay, [class*='popup'] [class*='close'], button:has-text('×'), button:has-text('✕'), "
+            ".van-dialog__confirm, .van-dialog__cancel, button:has-text('Confirm'), button:has-text('Cancel')"
         )
         if await overlay_closers.count() > 0 and await overlay_closers.first.is_visible():
             await overlay_closers.first.click(force=True)
-            logging.info("[STUCK-DETECT] Recovery 4: Dismissed blocking overlay.")
+            logging.info("[STUCK-DETECT] Recovery 4: Dismissed blocking overlay / modal.")
             await page.wait_for_timeout(500)
             recovery_applied = True
     except Exception:
@@ -440,8 +535,51 @@ async def wait_with_stuck_detection(
     return "stuck"
 
 
+UPI_HANDLE_BANK_MAP = {
+    "ybl": ("YES Bank", "PhonePe"),
+    "ibl": ("ICICI Bank", "PhonePe"),
+    "axl": ("Axis Bank", "PhonePe"),
+    "ptyes": ("YES Bank", "Paytm"),
+    "pthdfc": ("HDFC Bank", "Paytm"),
+    "ptaxis": ("Axis Bank", "Paytm"),
+    "ptsbi": ("State Bank of India", "Paytm"),
+    "pty": ("Paytm Payments Bank", "Paytm"),
+    "paytm": ("Paytm Payments Bank", "Paytm"),
+    "okhdfcbank": ("HDFC Bank", "Google Pay"),
+    "okaxis": ("Axis Bank", "Google Pay"),
+    "okicici": ("ICICI Bank", "Google Pay"),
+    "oksbi": ("State Bank of India", "Google Pay"),
+    "upi": ("NPCI Default", "BHIM"),
+    "jkb": ("Jammu & Kashmir Bank", "JKB UPI"),
+    "mbkns": ("Mobikwik / New NBS", "MobiKwik"),
+    "idbi": ("IDBI Bank", "IDBI UPI"),
+    "sbi": ("State Bank of India", "SBI Yono"),
+    "kotak": ("Kotak Mahindra Bank", "Kotak"),
+    "barodampay": ("Bank of Baroda", "BoB"),
+    "pnb": ("Punjab National Bank", "PNB One"),
+    "cnrb": ("Canara Bank", "Canara ai1"),
+    "unionbank": ("Union Bank of India", "Vyom"),
+    "indus": ("IndusInd Bank", "IndusMobile"),
+    "federal": ("Federal Bank", "FedMobile"),
+    "rbl": ("RBL Bank", "RBL MoBank"),
+    "aubank": ("AU Small Finance Bank", "AU 0101"),
+    "equitas": ("Equitas Small Finance Bank", "Equitas"),
+    "fbl": ("Federal Bank", "Fi Money"),
+    "jupiteraxis": ("Axis Bank", "Jupiter"),
+    "slice": ("North East Small Finance Bank", "Slice"),
+}
+
+
+def resolve_sponsoring_bank(vpa: str) -> tuple:
+    """Returns (Bank Name, PSP Name) for an Indian UPI VPA."""
+    if not vpa or "@" not in vpa:
+        return ("Unknown / Unresolved", "Generic UPI")
+    handle = vpa.split("@")[-1].lower().strip()
+    return UPI_HANDLE_BANK_MAP.get(handle, (f"PSP Handle (@{handle})", "UPI Network"))
+
+
 def _parse_upi_intent_string(intent_str: str) -> dict:
-    """Extracts pa (VPA), pn (payee name), and amount from raw upi://pay URI."""
+    """Extracts pa (VPA), pn (payee name), amount, mc (MCC), tid, tr, and bank details from raw upi://pay URI."""
     if not intent_str or "upi://" not in intent_str:
         return {}
     try:
@@ -450,13 +588,145 @@ def _parse_upi_intent_string(intent_str: str) -> dict:
         pa = params.get("pa", [None])[0]
         pn = params.get("pn", [None])[0]
         am = params.get("am", [None])[0]
+        mc = params.get("mc", [None])[0]
+        tid = params.get("tid", [None])[0]
+        tr = params.get("tr", [None])[0]
+        tn = params.get("tn", [None])[0]
+        mode = params.get("mode", [None])[0]
+        orgid = params.get("orgid", [None])[0]
+        sign = params.get("sign", [None])[0]
+
+        clean_vpa = unquote(pa).strip() if pa else None
+        bank_name, psp_name = resolve_sponsoring_bank(clean_vpa) if clean_vpa else ("Unknown", "UPI")
+
         return {
-            "vpa": unquote(pa).strip() if pa else None,
+            "vpa": clean_vpa,
             "payee_name": unquote(pn).strip() if pn else None,
-            "amount": unquote(am).strip() if am else None
+            "amount": unquote(am).strip() if am else None,
+            "mcc": unquote(mc).strip() if mc else None,
+            "tid": unquote(tid).strip() if tid else None,
+            "tr": unquote(tr).strip() if tr else None,
+            "tn": unquote(tn).strip() if tn else None,
+            "mode": unquote(mode).strip() if mode else None,
+            "orgid": unquote(orgid).strip() if orgid else None,
+            "sign": unquote(sign).strip() if sign else None,
+            "sponsoring_bank": bank_name,
+            "psp": psp_name
         }
     except Exception:
         return {}
+
+
+def parse_payment_payload_for_record(payload, url: str, method: str = "POST", status: int = 200, phase: str = "Cashier Traversal", action: str = "Payment API Call") -> dict:
+    """Extracts merchant order ID, transaction ID, VPA, beneficiary name, URLs, and intents from payment API JSON."""
+    res_str = json.dumps(payload) if isinstance(payload, (dict, list)) else str(payload)
+    order_id = ""
+    txn_id = ""
+    vpa = ""
+    beneficiary_name = ""
+    raw_intent = ""
+    cashier_url = ""
+    mcc = ""
+    amount_str = ""
+
+    if isinstance(payload, dict):
+        data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+        order_id = str(data.get("merchantOrderNo") or data.get("orderId") or data.get("arbBuyOrderNo") or data.get("order_id") or data.get("order") or "")
+        txn_id = str(data.get("txnId") or data.get("tradeNo") or data.get("thirdPayOrderNo") or data.get("oid") or data.get("transaction_id") or "")
+        vpa = str(data.get("vpaAddress") or data.get("upiId") or data.get("vpa") or data.get("upi") or "")
+        beneficiary_name = str(data.get("payeeName") or data.get("userName") or data.get("accountName") or data.get("beneficiary") or "")
+        raw_intent = str(data.get("upiLink") or data.get("intentUrl") or data.get("qrCode") or "")
+        cashier_url = str(data.get("payUrl") or data.get("pay_url") or data.get("targetUrl") or data.get("url") or "")
+        amount_str = str(data.get("amount") or data.get("orderAmount") or data.get("rechargeAmount") or "")
+
+    if not cashier_url:
+        found_urls = _deep_find_urls(payload)
+        if found_urls:
+            cashier_url = found_urls[0]
+
+    if "upi://" in res_str and not raw_intent:
+        intent_match = re.search(r'(upi://pay\?[^\s"\'\\]+)', res_str)
+        if intent_match:
+            raw_intent = intent_match.group(1)
+
+    if raw_intent:
+        intent_dict = _parse_upi_intent_string(raw_intent)
+        if intent_dict.get("vpa") and not vpa:
+            vpa = intent_dict["vpa"]
+        if intent_dict.get("payee_name") and not beneficiary_name:
+            beneficiary_name = intent_dict["payee_name"]
+        if intent_dict.get("mcc"):
+            mcc = intent_dict["mcc"]
+        if intent_dict.get("amount") and not amount_str:
+            amount_str = intent_dict["amount"]
+        if intent_dict.get("tid") and not txn_id:
+            txn_id = intent_dict["tid"]
+
+    if not vpa:
+        upi_match = re.search(r'([a-zA-Z0-9.\-_]+@[a-zA-Z0-9]+)', res_str)
+        if upi_match:
+            cand = upi_match.group(1)
+            if not any(x in cand.lower() for x in ["example.com", "@vite", "@webpack", "@types", "@babel"]):
+                vpa = cand
+
+    payment_methods = ""
+    recharge_slabs = ""
+    gateway_status = ""
+
+    if isinstance(payload, dict):
+        # Extract methods if present
+        if "methods" in payload and isinstance(payload["methods"], list):
+            meth_names = [m.get("name") or m.get("label") or str(m.get("id")) for m in payload["methods"] if isinstance(m, dict)]
+            if meth_names:
+                payment_methods = ", ".join(meth_names[:4])
+        # Extract slabs or amounts
+        if "net" in payload and isinstance(payload["net"], dict) and "amounts" in payload["net"]:
+            amts = payload["net"].get("amounts")
+            if isinstance(amts, list):
+                recharge_slabs = ", ".join(str(a) for a in amts[:6])
+        if "error_message" in payload and payload["error_message"]:
+            gateway_status = str(payload["error_message"])
+        elif "msg" in payload and payload["msg"] and str(payload["msg"]).lower() != "success":
+            gateway_status = str(payload["msg"])
+
+        # Check list inside data for recharge slabs
+        if isinstance(payload.get("data"), list):
+            amts = [str(int(item.get("rechargeAmount", 0))) for item in payload["data"] if isinstance(item, dict) and item.get("rechargeAmount")]
+            if amts:
+                recharge_slabs = ", ".join(amts[:6])
+
+    bank_name, psp_name = resolve_sponsoring_bank(vpa) if vpa else ("Unknown", "UPI")
+
+    aggregator_host = ""
+    target_for_host = cashier_url or url
+    if target_for_host and "://" in target_for_host:
+        try:
+            aggregator_host = urlparse(target_for_host).netloc
+        except Exception:
+            pass
+
+    return {
+        "phase": phase,
+        "action_trigger": action,
+        "endpoint_url": url,
+        "method": method,
+        "status": status,
+        "merchant_order_id": order_id if order_id not in ("None", "") else "",
+        "gateway_txn_id": txn_id if txn_id not in ("None", "") else "",
+        "payee_vpa": vpa if vpa not in ("None", "") else "",
+        "beneficiary_name": beneficiary_name if beneficiary_name not in ("None", "") else "",
+        "sponsoring_bank": bank_name,
+        "psp": psp_name,
+        "mcc": mcc,
+        "amount": amount_str,
+        "aggregator_host": aggregator_host,
+        "cashier_url": cashier_url if cashier_url not in ("None", "") else "",
+        "raw_upi_intent": raw_intent if raw_intent not in ("None", "") else "",
+        "payment_methods": payment_methods,
+        "recharge_slabs": recharge_slabs,
+        "gateway_status": gateway_status,
+        "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    }
 
 
 def _deep_find_urls(obj) -> list:
@@ -539,6 +809,212 @@ async def resolve_order_cancellation_hurdle(page: Page) -> bool:
         return False
 
 
+async def _dispatch_3_channel_click(el, page: Page):
+    """
+    Executes 3-channel redundant dispatch per .agents/rules/multi_channel_submit_events.md:
+    1. Direct CDP Force Click
+    2. Full lifecycle Pointer/Mouse events via DOM
+    3. Coordinate Bounding-Box Mouse Click
+    """
+    try:
+        await el.click(force=True, timeout=2000)
+    except Exception:
+        pass
+    try:
+        await page.evaluate("""(btn) => {
+            if (btn) {
+                btn.removeAttribute('disabled');
+                ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(evt => {
+                    btn.dispatchEvent(new MouseEvent(evt, { bubbles: true, cancelable: true, view: window }));
+                });
+                btn.click();
+            }
+        }""", await el.element_handle())
+    except Exception:
+        pass
+    try:
+        box = await el.bounding_box()
+        if box:
+            await page.mouse.click(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+    except Exception:
+        pass
+
+
+async def resolve_deposit_voucher_and_wallet_picker(
+    page: Page,
+    forensic_store: dict = None,
+    txn_tracker: dict = None
+) -> bool:
+    """
+    Level 4 Fallback: Detects and interacts with intermediary Deposit Voucher / KYC Self-Confirmation /
+    Wallet Selection sheets (e.g. ArbPay, ARPay, Lottery7, 91Club, WinAdda, DMFirst).
+    Strictly state-aware per .agents/rules/custom_radio_button_stability.md and crawler_regressions.md.
+    Only triggers when explicit voucher/KYC modal phrasing is present; never on standard cashier tabs.
+    """
+    try:
+        content = (await page.content()).lower()
+
+        # Check 1: If "Order not completed" hurdle is on screen with "Submit deposit voucher"
+        if "order not completed" in content and any(k in content for k in ["submit deposit voucher", "did not fill in the utr", "cancel order"]):
+            logging.info("[CASHIER-FALLBACK] 'Order not completed' dialog detected. Checking action options...")
+            voucher_btn = page.locator(
+                "button:has-text('Submit deposit voucher'), a:has-text('Submit deposit voucher'), "
+                "div:has-text('Submit deposit voucher'), text=/Submit\\s*deposit\\s*voucher/i"
+            ).first
+            if await voucher_btn.count() > 0 and await voucher_btn.is_visible():
+                logging.info("[CASHIER-FALLBACK] Clicking 'Submit deposit voucher' via 3-channel dispatch...")
+                if txn_tracker:
+                    txn_tracker["action"] = "Clicked 'Submit deposit voucher' on uncompleted order dialog"
+                await voucher_btn.scroll_into_view_if_needed()
+                await _dispatch_3_channel_click(voucher_btn, page)
+                await page.wait_for_timeout(1500)
+                content = (await page.content()).lower()
+
+        # Check 2: Strict state verification (custom_radio_button_stability.md):
+        # Require EXPLICIT modal phrases for KYC/voucher sheets — never match generic static text
+        wallet_indicators = [
+            "select the wallet you use to pay",
+            "submit deposit voucher",
+            "kyc self-confirmation",
+            "wallets for kyc",
+            "wallets for payment transfer",
+            "please select the wallet you use",
+            "self-confirmation of account",
+            "connection through otp"
+        ]
+
+        if not any(ind in content for ind in wallet_indicators):
+            return False
+
+        logging.info("[CASHIER-FALLBACK] Confirmed KYC / Deposit Voucher intermediary sheet present! Scanning available wallets...")
+
+        if txn_tracker:
+            txn_tracker["phase"] = "Wallet Selection"
+            txn_tracker["action"] = "Selecting payment wallet in Deposit Voucher KYC sheet"
+
+        # List of priority wallets in descending order
+        # PhonePe & Paytm are the primary real-money UPI gateways on ArbPay/Lottery7
+        wallet_targets = [
+            ("PhonePe", re.compile(r"^\s*phonepe\s*$", re.IGNORECASE), re.compile(r"phonepe", re.IGNORECASE)),
+            ("Paytm", re.compile(r"^\s*paytm\s*$", re.IGNORECASE), re.compile(r"paytm", re.IGNORECASE)),
+            ("Google Pay", re.compile(r"^\s*(google\s*pay|gpay)\s*$", re.IGNORECASE), re.compile(r"(google\s*pay|gpay)", re.IGNORECASE)),
+            ("Supermoney", re.compile(r"^\s*supermoney\s*$", re.IGNORECASE), re.compile(r"supermoney", re.IGNORECASE)),
+            ("FreeCharge", re.compile(r"^\s*freecharge\s*$", re.IGNORECASE), re.compile(r"freecharge", re.IGNORECASE)),
+            ("Mobikwik", re.compile(r"^\s*mobikwik\s*$", re.IGNORECASE), re.compile(r"mobikwik", re.IGNORECASE)),
+            ("Slice", re.compile(r"^\s*slice\s*$", re.IGNORECASE), re.compile(r"slice", re.IGNORECASE)),
+            ("Navi", re.compile(r"^\s*navi\s*$", re.IGNORECASE), re.compile(r"navi", re.IGNORECASE)),
+            ("MoneyView", re.compile(r"^\s*money\s*view\s*$", re.IGNORECASE), re.compile(r"money\s*view", re.IGNORECASE)),
+        ]
+
+        wallet_clicked = False
+        selected_wallet_name = ""
+
+        for w_name, w_exact_regex, w_fuzzy_regex in wallet_targets:
+            w_locs = page.locator(
+                ".van-cell, [class*='cell'], [class*='item'], [class*='wallet'], li, div, button, span"
+            ).filter(has_text=w_fuzzy_regex)
+
+            count = await w_locs.count()
+            if count > 0:
+                for i in range(count):
+                    w_el = w_locs.nth(i)
+                    if await w_el.is_visible():
+                        txt = ((await w_el.inner_text()) or "").strip()
+                        # Avoid giant containers, only target concise items
+                        if len(txt) <= 60 and not any(k in txt.lower() for k in ["only supports", "connection through otp", "arrival"]):
+                            logging.info(f"[CASHIER-FALLBACK] ✔ Found wallet target '{w_name}' (text: '{txt}'). Clicking via 3-channel dispatch...")
+                            selected_wallet_name = w_name
+                            await w_el.scroll_into_view_if_needed()
+                            await page.wait_for_timeout(300)
+                            await _dispatch_3_channel_click(w_el, page)
+                            wallet_clicked = True
+                            break
+            if wallet_clicked:
+                break
+
+        # Fallback via direct JS click if locator missed
+        if not wallet_clicked:
+            js_res = await page.evaluate(r"""() => {
+                const targets = ['phonepe', 'paytm', 'supermoney', 'freecharge', 'mobikwik', 'money view', 'moneyview'];
+                const all = [...document.querySelectorAll('div, span, li, p, button, a')].filter(el => {
+                    if (el.offsetWidth <= 0 || el.offsetHeight <= 0) return false;
+                    const t = (el.innerText || '').trim();
+                    if (!t || t.length > 50) return false;
+                    if (t.toLowerCase().includes('supports') || t.toLowerCase().includes('otp') || t.toLowerCase().includes('arrival')) return false;
+                    return targets.some(target => t.toLowerCase().includes(target));
+                });
+                if (all.length > 0) {
+                    const targetEl = all[0];
+                    targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(evt => {
+                        targetEl.dispatchEvent(new MouseEvent(evt, { bubbles: true, cancelable: true, view: window }));
+                    });
+                    targetEl.click();
+                    return targetEl.innerText.trim();
+                }
+                return null;
+            }""")
+            if js_res:
+                selected_wallet_name = js_res
+                wallet_clicked = True
+                logging.info(f"[CASHIER-FALLBACK] ✔ JS fallback clicked wallet element: '{js_res}'")
+
+        if wallet_clicked:
+            logging.info(f"[CASHIER-FALLBACK] ✔ Selected wallet '{selected_wallet_name}'. Updating forensics and awaiting next step...")
+            if forensic_store is not None:
+                chans = forensic_store.setdefault("deposit_channels", [])
+                entry = f"Selected Wallet: {selected_wallet_name}"
+                if entry not in chans:
+                    chans.append(entry)
+            if txn_tracker:
+                txn_tracker["action"] = f"Selected wallet '{selected_wallet_name}' in KYC sheet"
+
+            await page.wait_for_timeout(1500)
+
+            # Check if there is a secondary action/submit button below or on screen
+            try:
+                await page.evaluate("window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' })")
+                await page.wait_for_timeout(500)
+            except Exception:
+                pass
+
+            proceed_selectors = [
+                "button:has-text('Submit')", "button:has-text('Confirm')", "button:has-text('Next')",
+                "button:has-text('Proceed')", "button:has-text('Pay')", "button:has-text('Continue')",
+                "button:has-text('Go to pay')", "button:has-text('Understood')",
+                ".van-button--primary", ".van-button:has-text('Confirm')", ".van-button:has-text('Submit')",
+                "div:has-text('Next')", "div:has-text('Confirm')", "div:has-text('Submit')"
+            ]
+
+            for p_sel in proceed_selectors:
+                p_loc = page.locator(p_sel).last
+                if await p_loc.count() > 0 and await p_loc.is_visible():
+                    p_txt = ((await p_loc.inner_text()) or "").strip()
+                    if len(p_txt) < 30 and not any(skip in p_txt.lower() for skip in ["cancel", "close", "history"]):
+                        logging.info(f"[CASHIER-FALLBACK] Clicking secondary proceed button '{p_txt}' ({p_sel}) via 3-channel dispatch...")
+                        await p_loc.scroll_into_view_if_needed()
+                        await _dispatch_3_channel_click(p_loc, page)
+                        await page.wait_for_timeout(1500)
+                        break
+
+            # Check if a new tab or window was triggered by clicking the wallet (e.g. gateway link)
+            if hasattr(page, 'context') and page.context:
+                pages = page.context.pages
+                if len(pages) > 1:
+                    newest = pages[-1]
+                    if newest != page and not newest.is_closed():
+                        logging.info(f"[CASHIER-FALLBACK] ✔ New payment gateway tab detected: '{newest.url}'. Bringing to front...")
+                        await newest.bring_to_front()
+                        await page.wait_for_timeout(2000)
+
+            return True
+
+        return False
+    except Exception as e:
+        logging.debug(f"[CASHIER-FALLBACK] Notice in resolve_deposit_voucher_and_wallet_picker: {e}")
+        return False
+
+
 async def phase_4_financial_execution(page: Page, state_callback=None, creds: dict = None, otp_callback=None, forensic_store: dict = None):
     """
     Critical Phase: 4-Hub Universal Multilingual Cashier Navigator.
@@ -585,66 +1061,22 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
             if not payload or not isinstance(payload, (dict, list)):
                 return
 
-            res_str = json.dumps(payload)
-            order_id = ""
-            txn_id = ""
-            vpa = ""
-            beneficiary_name = ""
-            raw_intent = ""
-            cashier_url = ""
+            record = parse_payment_payload_for_record(
+                payload,
+                response.url,
+                method=response.request.method,
+                status=response.status,
+                phase=txn_tracker.get("phase", "Gateway Discovery"),
+                action=txn_tracker.get("action", "Cashier interaction")
+            )
 
-            if isinstance(payload, dict):
-                data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
-                order_id = str(data.get("merchantOrderNo") or data.get("orderId") or data.get("arbBuyOrderNo") or data.get("order_id") or "")
-                txn_id = str(data.get("txnId") or data.get("tradeNo") or data.get("thirdPayOrderNo") or data.get("oid") or data.get("transaction_id") or "")
-                vpa = str(data.get("vpaAddress") or data.get("upiId") or data.get("vpa") or data.get("upi") or "")
-                beneficiary_name = str(data.get("payeeName") or data.get("userName") or data.get("accountName") or data.get("beneficiary") or "")
-                raw_intent = str(data.get("upiLink") or data.get("intentUrl") or data.get("qrCode") or "")
-                cashier_url = str(data.get("payUrl") or data.get("pay_url") or data.get("targetUrl") or data.get("url") or "")
-
-            if not cashier_url:
-                found_urls = _deep_find_urls(payload)
-                if found_urls:
-                    cashier_url = found_urls[0]
-
-            if "upi://" in res_str and not raw_intent:
-                intent_match = re.search(r'(upi://pay\?[^\s"\'\\]+)', res_str)
-                if intent_match:
-                    raw_intent = intent_match.group(1)
-
-            if raw_intent and not vpa:
-                intent_dict = _parse_upi_intent_string(raw_intent)
-                if intent_dict.get("vpa"):
-                    vpa = intent_dict["vpa"]
-                if intent_dict.get("payee_name") and not beneficiary_name:
-                    beneficiary_name = intent_dict["payee_name"]
-
-            if not vpa:
-                upi_match = re.search(r'([a-zA-Z0-9.\-_]+@[a-zA-Z0-9]+)', res_str)
-                if upi_match:
-                    cand = upi_match.group(1)
-                    if not any(x in cand.lower() for x in ["example.com", "@vite", "@webpack", "@types"]):
-                        vpa = cand
+            order_id = record.get("merchant_order_id", "")
+            vpa = record.get("payee_vpa", "")
 
             sig = (response.url, response.request.method, order_id or vpa or "")
             if sig in seen_endpoint_signatures and not (order_id or vpa):
                 return
             seen_endpoint_signatures.add(sig)
-
-            record = {
-                "phase": txn_tracker.get("phase", "Gateway Discovery"),
-                "action_trigger": txn_tracker.get("action", "Cashier interaction"),
-                "endpoint_url": response.url,
-                "method": response.request.method,
-                "status": response.status,
-                "merchant_order_id": order_id if order_id != "None" else "",
-                "gateway_txn_id": txn_id if txn_id != "None" else "",
-                "payee_vpa": vpa if vpa != "None" else "",
-                "beneficiary_name": beneficiary_name if beneficiary_name != "None" else "",
-                "cashier_url": cashier_url if cashier_url != "None" else "",
-                "raw_upi_intent": raw_intent if raw_intent != "None" else "",
-                "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            }
 
             network_endpoints.append(record)
             payment_apis.append({"url": response.url, "data": payload, "status": response.status, "method": response.request.method})
@@ -692,9 +1124,13 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
         # =========================================================================
         logging.info("[CASHIER-HUB-1] Scanning on-screen direct deposit triggers...")
         primary_deposit_selectors = [
+            # Exchange & Sportsbook Direct Selectors
+            "a.deposit_btn", ".wallet_header a", ".depo-and-wdrl-sec a",
+            "li.wallet_header a", "a.deposit_btn span",
             # English
             "button:has-text('DEPOSIT')", "button:has-text('Deposit')",
             "a:has-text('DEPOSIT')", "a:has-text('Deposit')",
+            "div:text-is('Deposit')", "div:text-is('DEPOSIT')", "div[class*='cursor-pointer']:has-text('Deposit')",
             "[role='button']:has-text('DEPOSIT')", "[role='button']:has-text('Deposit')",
             "a[href*='deposit' i]", "button[onclick*='deposit' i]",
             ".deposit-btn", ".btn-deposit", "button.deposit", "a.deposit",
@@ -944,6 +1380,70 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                     pass
 
         await page.wait_for_timeout(2000)
+
+        # =========================================================================
+        # 0A. EXCHANGE WHATSAPP / TELEGRAM DEPOSIT MODAL HARVESTING
+        # Specifically handles Indian Cricket Exchanges (BigBull365, SkyExchange, etc.)
+        # =========================================================================
+        wa_modal_found = False
+        wa_modal_selectors = [
+            "#whatsup-depositModal", ".whatsup-modal-wrapper", "[id*='whatsup' i]",
+            "[class*='whatsup' i]", ".modal:has-text('Customer Support')",
+            ".modal:has-text('WhatsApp')", ".modal:has-text('Deposit')",
+            "[role='dialog']:has-text('WhatsApp')"
+        ]
+        for wa_sel in wa_modal_selectors:
+            try:
+                wa_loc = page.locator(wa_sel).first
+                if await wa_loc.count() > 0:
+                    modal_text = await page.evaluate(f"""() => {{
+                        const el = document.querySelector('{wa_sel}');
+                        if (!el) return '';
+                        try {{
+                            el.classList.add('show');
+                            el.style.display = 'block';
+                            el.style.opacity = '1';
+                            el.style.zIndex = '99999';
+                        }} catch(e) {{}}
+                        return el.textContent || el.innerText || '';
+                    }}""")
+                    phone_numbers = re.findall(r"(?:\+91[\-\s]?)?[6-9]\d{9}", modal_text)
+                    if phone_numbers or "whatsapp" in modal_text.lower():
+                        wa_modal_found = True
+                        logging.info(f"[CASHIER] ✔ Detected Exchange WhatsApp Deposit modal ({wa_sel})!")
+                        deposit_channels = forensic_store.setdefault("deposit_channels", [])
+                        for num in phone_numbers:
+                            clean_num = num.replace(" ", "").replace("-", "")
+                            entry = f"WhatsApp Deposit: {clean_num}"
+                            if entry not in deposit_channels:
+                                deposit_channels.append(entry)
+                                logging.info(f"[CASHIER] ✔ Captured WhatsApp Deposit rail: {entry}")
+                        
+                        wa_links = await wa_loc.locator("a[href*='wa.me'], a[href*='whatsapp.com'], a[href*='t.me']").all()
+                        for link in wa_links:
+                            href = await link.get_attribute("href")
+                            if href and href not in deposit_channels:
+                                deposit_channels.append(f"Deposit Channel Link: {href}")
+                                logging.info(f"[CASHIER] ✔ Captured Deposit Link: {href}")
+
+                        txn_tracker["phase"] = "Cashier Resolution"
+                        txn_tracker["action"] = f"Captured WhatsApp Deposit Modal ({wa_sel})"
+                        break
+            except Exception as wa_err:
+                logging.debug(f"WhatsApp modal check notice: {wa_err}")
+
+        if wa_modal_found:
+            logging.info("[CASHIER] ✔ WhatsApp deposit rails captured. Waiting 3s for video evidence recording...")
+            await page.wait_for_timeout(3000)
+            try:
+                close_btn = page.locator("#whatsup-depositModal button, .whatsup-modal-wrapper button, [data-bs-dismiss='modal'], [data-dismiss='modal'], .modal .close, .modal .btn-close").first
+                if await close_btn.count() > 0 and await close_btn.is_visible():
+                    await close_btn.click()
+                    await page.wait_for_timeout(1000)
+            except Exception:
+                pass
+            return
+
         await close_popups(page)
         await solve_cloudflare_turnstile(page)
 
@@ -1347,8 +1847,9 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
             "button:has-text('Confirmar')", "button:has-text('Pagar')", "button:has-text('Continuar')"
         ]
 
-        for submit_attempt in range(3):
-            logging.info(f"Submit attempt {submit_attempt + 1}/3...")
+        current_payment_tab_index = 0
+        for submit_attempt in range(4):
+            logging.info(f"Submit attempt {submit_attempt + 1}/4...")
 
             submit_clicked = False
             for n_sel in next_selectors:
@@ -1438,7 +1939,22 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                 logging.info(f"✔ Submit attempt {submit_attempt + 1} succeeded (DOM/URL/Tab changed).")
                 break
 
-            elif dom_result == "recovered":
+            # Channel offline failover detection
+            is_channel_down = await page.evaluate(r"""() => {
+                const text = (document.body ? document.body.innerText : '').toLowerCase();
+                return /unable to collect|channel.*temporarily|channel.*unable|channel.*disabled|channel.*maintenance|try again later/i.test(text);
+            }""")
+
+            if is_channel_down:
+                logging.warning(f"[CASHIER] ⚠️ Channel offline modal detected on submit attempt {submit_attempt + 1}. Initiating failover...")
+                new_tab = await handle_channel_failure_and_switch(page, forensic_store, current_tab_index=current_payment_tab_index)
+                if new_tab >= 0:
+                    current_payment_tab_index = new_tab
+                    logging.info(f"[CASHIER] Switched to tab {current_payment_tab_index}. Retrying deposit submit...")
+                    await page.wait_for_timeout(800)
+                    continue
+
+            if dom_result == "recovered":
                 logging.info(f"Recovered from stuck state. Retrying submit (attempt {submit_attempt + 2})...")
                 await page.wait_for_timeout(500)
                 await audit_form_before_submit(page, forensic_store)
@@ -1454,7 +1970,7 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                 break
 
         # =========================================================================
-        # QR CODE & BANK MULE EVIDENCE CAPTURE (15 SECONDS MULTI-TAB POLL)
+        # QR CODE & BANK MULE EVIDENCE CAPTURE (20 SECONDS MULTI-TAB POLL)
         # =========================================================================
         logging.info("Scanning for dynamic QR code / UPI VPA / bank details post-submit...")
         txn_tracker["phase"] = "Cashier Resolution"
@@ -1462,8 +1978,13 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
         qr_found = False
         bank_found = False
 
-        for poll_iter in range(15):
+        for poll_iter in range(20):
             await page.wait_for_timeout(1000)
+
+            # -------------------------------------------------------------------------
+            # PRIMARY PATH FIRST: Scan for dynamic QR code / UPI VPA / bank details
+            # Ensures 100% zero-regression for all platforms that load gateways directly
+            # -------------------------------------------------------------------------
             try:
                 all_pages = page.context.pages if hasattr(page, 'context') and page.context else [page]
                 for p in all_pages:
@@ -1517,6 +2038,7 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                         except Exception:
                             pass
 
+                # If primary detection succeeds, break immediately to record forensic proof
                 if qr_found or bank_found:
                     logging.info("✔ Financial evidence captured. Allowing 4s for high-res video recording...")
                     await page.wait_for_timeout(4000)
@@ -1524,6 +2046,25 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
 
             except Exception as poll_err:
                 logging.debug(f"Post-submit poll error: {poll_err}")
+
+            # -------------------------------------------------------------------------
+            # LEVEL 4 FALLBACK: Only triggers if NO QR or bank details found after 3s
+            # Allows standard direct gateways to render undisturbed without interference
+            # -------------------------------------------------------------------------
+            if not qr_found and not bank_found and poll_iter >= 3:
+                try:
+                    action_taken = await resolve_deposit_voucher_and_wallet_picker(page, forensic_store, txn_tracker)
+                    if action_taken:
+                        logging.info("[CASHIER-FALLBACK] Deposit voucher / KYC wallet action executed. Waiting 3s for gateway telemetry...")
+                        await page.wait_for_timeout(3000)
+                    elif poll_iter >= 8:
+                        # Secondary Fallback: Clear stale uncompleted order hurdle if blocking
+                        c_cleared = await resolve_order_cancellation_hurdle(page)
+                        if c_cleared:
+                            logging.info("[CASHIER-FALLBACK] Cleared order cancellation hurdle during poll. Waiting 2s...")
+                            await page.wait_for_timeout(2000)
+                except Exception as p_act_err:
+                    logging.debug(f"[CASHIER-FALLBACK] Notice during fallback interaction: {p_act_err}")
 
         if not qr_found and not bank_found:
             logging.warning("No dynamic QR/bank details detected. Performing smooth scroll for video forensic usefulness.")

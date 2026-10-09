@@ -1,6 +1,7 @@
 import re
 import random
 import logging
+from urllib.parse import urlparse
 from playwright.async_api import Page
 from crawler_engine.solvers import (
     solve_slider_puzzle,
@@ -228,6 +229,8 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
         state_callback("current_phase", "auth")
 
     try:
+        initial_url = page.url
+        initial_domain = urlparse(initial_url).netloc.replace("www.", "").lower()
         await wait_for_rendering(page, timeout_ms=8000)
         await bypass_splash_screen(page, wait_timeout=3.0)
         await close_popups(page)
@@ -257,6 +260,10 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
 
         if not modal_open and not active_iframe:
             header_selectors = [
+                "h2:has-text('LOGIN')", "h2:has-text('Login')", "h2:has-text('Log In')",
+                "h1:has-text('LOGIN')", "h1:has-text('Login')", "h1:has-text('Log In')",
+                "h3:has-text('LOGIN')", "h3:has-text('Login')", "h3:has-text('Log In')",
+                "header h2", ".header h2",
                 "header [class*='login' i]", ".header [class*='login' i]",
                 "[class*='header'] [class*='login' i]",
                 "[class*='nav'] [class*='login' i]",
@@ -299,6 +306,23 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                             break
                 if modal_open or active_iframe or clicked_login_header:
                     break
+
+            if not clicked_login_header and not modal_open and not active_iframe:
+                try:
+                    exact_login_els = page.locator("h1, h2, h3, h4, h5, h6, button, a, div, span").filter(
+                        has_text=re.compile(r"^\s*(login|log\s*in|sign\s*in)\s*$", re.IGNORECASE)
+                    )
+                    for idx in range(await exact_login_els.count()):
+                        el = exact_login_els.nth(idx)
+                        if await el.is_visible():
+                            txt = (await el.inner_text()).strip()
+                            logging.info(f"Found exact text login trigger ('{txt}'). Clicking...")
+                            await el.click(force=True)
+                            await page.wait_for_timeout(2500)
+                            clicked_login_header = True
+                            break
+                except Exception as ex_e:
+                    logging.debug(f"Exact login scan notice: {ex_e}")
 
             # If still on home page and no input is found, attempt direct route navigation
             if not modal_open and not active_iframe and await page.locator("input:not([type='hidden'])").count() == 0:
@@ -789,6 +813,21 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                 curr_url = page.url.lower()
                 if any(x in curr_url for x in ["/deposit", "/wallet", "/user", "/member", "/profile", "/dashboard"]):
                     logging.info(f"✔ Successfully logged in! Authenticated URL detected: {page.url}")
+                    return True
+
+                curr_dom = urlparse(page.url).netloc.replace("www.", "").lower()
+                if curr_dom and initial_domain and curr_dom != initial_domain and "login" not in curr_url:
+                    logging.info(f"✔ Successfully logged in! Detected domain redirection to exchange platform: {page.url} (from {initial_domain} to {curr_dom})")
+                    if forensic_store is not None:
+                        forensic_store["redirected_exchange_domain"] = curr_dom
+                        forensic_store["domain_transition"] = {
+                            "initial_domain": initial_domain,
+                            "redirected_domain": curr_dom,
+                            "entry_url": page.url,
+                            "post_auth_url": page.url,
+                            "transition_detected": True,
+                            "technical_observation": f"Post-login cross-domain redirection detected: User entered via marketing front-door '{initial_domain}', and session transitioned to live backend exchange engine '{curr_dom}'."
+                        }
                     return True
 
                 error_toast = page.locator(".van-toast--fail, .van-toast--text, [role='alert'], .el-message--error, .ant-message-error, .toast-error, .error-message, .alert-danger")

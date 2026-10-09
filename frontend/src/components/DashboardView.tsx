@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import axios from "axios";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, Video, BarChart2, Clock, Target, CreditCard, Search, FileText, Sun, Moon } from "lucide-react";
+import { Loader2, Video, BarChart2, Clock, Target, CreditCard, Search, FileText, Sun, Moon, RotateCcw, UploadCloud, Square, Trash2, Zap } from "lucide-react";
+import { toast } from "sonner";
 
 import { formatDurationMinSec } from "@/lib/utils";
 import { useDashboardMetrics } from "@/hooks/useDashboardMetrics";
@@ -40,6 +41,126 @@ export default function DashboardView() {
   const [summaryData, setSummaryData] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const [isAttachingVideo, setIsAttachingVideo] = useState(false);
+  const [isStopping, setIsStopping] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [isReinvestigating, setIsReinvestigating] = useState(false);
+  const videoInputRef = useRef<HTMLInputElement>(null);
+
+  const handleReinvestigate = async () => {
+    if (!taskId) return;
+    const targetLabel = taskData?.original_filename || `Task #${taskId}`;
+    const confirmMsg =
+      `⚡ LAUNCH NEW INVESTIGATION CASE?\n\n` +
+      `Are you sure you want to spawn a brand new investigation case for ${targetLabel} (Task #${taskId})?\n\n` +
+      `• Target URL / Domain and Complaint metadata will be used for a fresh crawl.\n` +
+      `• A new Case ID will be assigned and autonomous recording will begin.\n` +
+      `• Existing court report & evidence for Task #${taskId} will remain 100% SAFE and PRESERVED.\n\n` +
+      `Click OK to proceed, or Cancel to abort.`;
+
+    if (!window.confirm(confirmMsg)) {
+      return;
+    }
+
+    setIsReinvestigating(true);
+    try {
+      const res = await axios.post(`/api/tasks/${taskId}/reinvestigate`);
+      const newId = res.data?.new_task_id;
+      toast.success(res.data?.message || `Spawned fresh investigation Case #${newId}!`);
+      if (newId) {
+        router.push(`/?task=${newId}`);
+      }
+    } catch (err: any) {
+      toast.error(err.response?.data?.detail || err.message || "Failed to launch new investigation.");
+    } finally {
+      setIsReinvestigating(false);
+    }
+  };
+
+  const handleStopTask = async () => {
+    if (!taskId) return;
+    if (!window.confirm(`Are you sure you want to stop the active investigation for Task #${taskId}?`)) {
+      return;
+    }
+    setIsStopping(true);
+    try {
+      const res = await axios.post(`/api/tasks/${taskId}/stop`);
+      toast.success(res.data?.message || `Task #${taskId} investigation halted.`);
+      setTaskData((prev: any) => ({
+        ...prev,
+        status: "error",
+        error_message: "Investigation halted by user."
+      }));
+    } catch (err: any) {
+      toast.error(err.response?.data?.detail || err.message || "Failed to stop task.");
+    } finally {
+      setIsStopping(false);
+    }
+  };
+
+  const handleDeleteTask = async () => {
+    if (!taskId) return;
+    const confirmDelete = window.confirm(
+      `⚠️ WARNING: Are you sure you want to PERMANENTLY DELETE Task #${taskId} and all its forensic evidence, video files, and reports?\n\nThis action cannot be undone.`
+    );
+    if (!confirmDelete) return;
+
+    setIsDeleting(true);
+    try {
+      const res = await axios.delete(`/api/tasks/${taskId}`);
+      toast.success(res.data?.message || `Task #${taskId} permanently deleted.`);
+      router.push("/?view=reports");
+    } catch (err: any) {
+      toast.error(err.response?.data?.detail || err.message || "Failed to delete task.");
+      setIsDeleting(false);
+    }
+  };
+
+  const handleAttachVideo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !taskId) return;
+    setIsAttachingVideo(true);
+    const formData = new FormData();
+    formData.append("file", file);
+    try {
+      const res = await axios.post(`/api/tasks/${taskId}/upload-video`, formData, {
+        headers: { "Content-Type": "multipart/form-data" }
+      });
+      toast.success(res.data?.message || `Video attached to Task #${taskId}! Starting analysis...`);
+      setTaskData((prev: any) => ({
+        ...prev,
+        status: "processing",
+        progress: 0.05,
+        error_message: null
+      }));
+    } catch (err: any) {
+      toast.error(err.response?.data?.detail || err.message || "Failed to attach video.");
+    } finally {
+      setIsAttachingVideo(false);
+      if (videoInputRef.current) videoInputRef.current.value = "";
+    }
+  };
+
+  const handleRetry = async (forceRecrawl: boolean = false) => {
+    if (!taskId) return;
+    setIsRetrying(true);
+    try {
+      const res = await axios.post(`/api/tasks/${taskId}/retry${forceRecrawl ? "?force_recrawl=true" : ""}`);
+      toast.success(res.data?.message || `Task #${taskId} investigation restarted!`);
+      // Update local task state immediately so UI flips to processing
+      setTaskData((prev: any) => ({
+        ...prev,
+        status: "processing",
+        progress: 0.05,
+        error_message: null
+      }));
+    } catch (err: any) {
+      toast.error(err.response?.data?.detail || err.message || "Failed to restart investigation.");
+    } finally {
+      setIsRetrying(false);
+    }
+  };
 
   useEffect(() => {
     if (!taskId) return;
@@ -189,6 +310,7 @@ export default function DashboardView() {
   }
 
   const isProcessing = taskData?.status === "processing";
+  const isError = taskData?.status === "error";
 
   return (
     <div className="space-y-6 pb-20 font-sans">
@@ -208,17 +330,55 @@ export default function DashboardView() {
                 Processing {Math.round((taskData.progress || 0) * 100)}%
               </span>
             )}
+            {isError && (
+              <span className="font-mono text-xs text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 px-3 py-1 rounded-full border border-rose-200 dark:border-rose-800 font-bold">
+                ⚠️ Execution Halted
+              </span>
+            )}
           </div>
-          {!isProcessing && (
-            <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2">
+            {isProcessing && (
               <button
-                onClick={() => handleTabChange("reports")}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs"
+                disabled={isStopping}
+                onClick={handleStopTask}
+                className="bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+                title="Halt active crawler / processing worker"
               >
-                <FileText className="w-3.5 h-3.5" /> Jump to Forensic Report
+                {isStopping ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Square className="w-3.5 h-3.5 fill-current" />}
+                <span>Stop Investigation</span>
               </button>
-            </div>
-          )}
+            )}
+
+            {!isProcessing && !isError && (
+              <>
+                <button
+                  disabled={isReinvestigating}
+                  onClick={handleReinvestigate}
+                  className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+                  title="Spawn fresh investigation Case # for this target while keeping current report"
+                >
+                  {isReinvestigating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5 text-amber-300 fill-amber-300" />}
+                  <span>Re-investigate (New Case)</span>
+                </button>
+                <button
+                  onClick={() => handleTabChange("reports")}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+                >
+                  <FileText className="w-3.5 h-3.5" /> Jump to Forensic Report
+                </button>
+              </>
+            )}
+
+            <button
+              disabled={isDeleting}
+              onClick={handleDeleteTask}
+              className="bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-bold text-xs px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+              title="Permanently remove case and all forensic files"
+            >
+              {isDeleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />}
+              <span>Delete Case</span>
+            </button>
+          </div>
         </div>
 
         {!isProcessing && metrics && (
@@ -254,9 +414,20 @@ export default function DashboardView() {
           <div className="mt-4 space-y-4 max-w-3xl">
             {/* Progress Bar */}
             <div className="space-y-1">
-              <div className="flex justify-between text-xs font-bold text-slate-500 uppercase">
+              <div className="flex justify-between items-center text-xs font-bold text-slate-500 uppercase">
                 <span>Pipeline Progress: {taskData?.current_phase || "Processing"}</span>
-                <span>{Math.round((taskData.progress || 0) * 100)}%</span>
+                <div className="flex items-center gap-2">
+                  <span>{Math.round((taskData.progress || 0) * 100)}%</span>
+                  <button
+                    disabled={isStopping}
+                    onClick={handleStopTask}
+                    className="text-amber-600 dark:text-amber-400 hover:text-amber-700 flex items-center gap-1 text-[11px] font-semibold lowercase px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 cursor-pointer"
+                    title="Stop active investigation"
+                  >
+                    {isStopping ? <Loader2 className="w-2.5 h-2.5 animate-spin" /> : <Square className="w-2.5 h-2.5 fill-current" />}
+                    <span>stop</span>
+                  </button>
+                </div>
               </div>
               <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
                 <div 
@@ -332,9 +503,117 @@ export default function DashboardView() {
             </div>
           </div>
         )}
+
+        {isError && (
+          <div className="mt-4 p-5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-2xl space-y-4 max-w-3xl">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 bg-rose-100 dark:bg-rose-900/60 rounded-xl text-rose-600 dark:text-rose-400 shrink-0">
+                <span className="text-xl">🚨</span>
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="font-bold text-sm text-rose-900 dark:text-rose-200">
+                  Execution Halted / Pipeline Error
+                </h3>
+                <p className="text-xs text-rose-700 dark:text-rose-300 mt-1 font-mono break-all bg-white dark:bg-slate-900/80 p-3 rounded-lg border border-rose-200 dark:border-rose-900/60 leading-relaxed">
+                  {taskData?.error_message || "An unexpected error occurred during execution."}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <input
+                type="file"
+                ref={videoInputRef}
+                onChange={handleAttachVideo}
+                accept="video/*"
+                className="hidden"
+              />
+
+              <button
+                disabled={isRetrying}
+                onClick={() => handleRetry(false)}
+                className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-all flex items-center gap-2 shadow-xs cursor-pointer"
+              >
+                {isRetrying ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <RotateCcw className="w-3.5 h-3.5" />
+                )}
+                <span>🔄 Re-crawl & Retry Investigation</span>
+              </button>
+
+              <button
+                disabled={isAttachingVideo}
+                onClick={() => videoInputRef.current?.click()}
+                className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-all flex items-center gap-2 shadow-xs cursor-pointer"
+              >
+                {isAttachingVideo ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <UploadCloud className="w-3.5 h-3.5" />
+                )}
+                <span>📁 Attach / Upload Video File</span>
+              </button>
+
+              <button
+                disabled={isRetrying}
+                onClick={() => handleRetry(true)}
+                className="bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-all flex items-center gap-2 shadow-xs cursor-pointer"
+              >
+                <span>⚡</span> Force Re-download
+              </button>
+
+              <button
+                onClick={() => router.push("/?view=crawler")}
+                className="bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-bold text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+              >
+                <span>🌐</span> Web Investigator (Cookies)
+              </button>
+
+              <button
+                disabled={isDeleting}
+                onClick={handleDeleteTask}
+                className="bg-rose-700 hover:bg-rose-800 disabled:opacity-50 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-all flex items-center gap-2 shadow-xs cursor-pointer ml-auto"
+                title="Permanently delete this case and files"
+              >
+                {isDeleting ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="w-3.5 h-3.5" />
+                )}
+                <span>🗑️ Delete Case</span>
+              </button>
+            </div>
+
+            {taskData?.error_message?.toLowerCase().includes("age") && (
+              <div className="bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-900 rounded-xl p-3.5 text-xs text-amber-900 dark:text-amber-200 space-y-2">
+                <div className="font-bold flex items-center gap-1.5 text-amber-950 dark:text-amber-100">
+                  <span>💡</span> Why this happened & 3 ways to fix it:
+                </div>
+                <p className="text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
+                  YouTube marked this video as age-restricted (18+), requiring authenticated account verification to download.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-[11px]">
+                  <div className="p-2.5 bg-white/70 dark:bg-slate-900/60 rounded-lg border border-amber-200/60 dark:border-amber-900/60">
+                    <div className="font-bold text-emerald-700 dark:text-emerald-400 mb-1">1. Click "Re-crawl & Retry"</div>
+                    <p className="text-slate-600 dark:text-slate-400">If the video was downloaded in any previous task, it will be automatically recovered and processed instantly.</p>
+                  </div>
+                  <div className="p-2.5 bg-white/70 dark:bg-slate-900/60 rounded-lg border border-amber-200/60 dark:border-amber-900/60">
+                    <div className="font-bold text-indigo-700 dark:text-indigo-400 mb-1">2. Attach Video File</div>
+                    <p className="text-slate-600 dark:text-slate-400">If you downloaded the video (via Y2mate, ssYouTube, or locally), click <strong>"Attach / Upload Video File"</strong> above.</p>
+                  </div>
+                  <div className="p-2.5 bg-white/70 dark:bg-slate-900/60 rounded-lg border border-amber-200/60 dark:border-amber-900/60">
+                    <div className="font-bold text-amber-700 dark:text-amber-400 mb-1">3. Export Cookies</div>
+                    <p className="text-slate-600 dark:text-slate-400">In Brave/Chrome, click the <em>Get cookies.txt LOCALLY</em> extension, copy cookies, and paste in Web Investigator.</p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
-      {!isProcessing && metrics && (
+      {!isProcessing && !isError && metrics && (
         <Tabs value={currentTab} onValueChange={handleTabChange} className="w-full">
           <TabsList className="w-full flex justify-start bg-transparent border-b border-slate-200 p-0 h-10 mb-6 overflow-x-auto gap-4">
             <TabsTrigger value="overview" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 data-[state=active]:text-slate-900 data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-2 font-medium text-slate-500 hover:text-slate-700">
@@ -376,6 +655,12 @@ export default function DashboardView() {
             <ReportsTab summaryData={summaryData} taskId={taskId} />
           </TabsContent>
         </Tabs>
+      )}
+
+      {!isProcessing && !isError && !metrics && !isLoading && (
+        <div className="p-8 text-center bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl max-w-3xl">
+          <p className="text-slate-500 text-sm font-medium">No analysis data or segments available for this task.</p>
+        </div>
       )}
     </div>
   );

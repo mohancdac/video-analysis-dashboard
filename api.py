@@ -1,10 +1,11 @@
 import os
+import sys
 import csv
 import tempfile
 import json
 import time
 from pathlib import Path
-from fastapi import FastAPI, UploadFile, File, BackgroundTasks, Depends
+from fastapi import FastAPI, UploadFile, File, BackgroundTasks, Depends, Request
 from fastapi.responses import JSONResponse, FileResponse
 import re
 from engine.generate_html_report import generate_html_report
@@ -18,8 +19,9 @@ from extractframes import extractFrames
 from database import SessionLocal, get_db
 from models import VideoTask, AnalysisSummary, VideoSegment
 from pydantic import BaseModel
-from typing import Optional, List, Union
+from typing import Optional, List, Union, Any, Dict
 from crawler import crawl_and_record
+from engine.youtube_investigator import is_youtube_url, download_and_analyze_youtube_video
 from integration import push_evidence_to_cms, send_web_investigator_callback, get_callback_history
 import collections
 import contextvars
@@ -104,7 +106,16 @@ if os.path.exists(".env"):
     except Exception:
         pass
 
+def clean_error_text(text: Any) -> str:
+    """Strips ANSI terminal escape sequences and normalizes error messages."""
+    if not text:
+        return ""
+    ansi_regex = re.compile(r'\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])')
+    return ansi_regex.sub('', str(text)).strip()
+
 CRAWLER_STATES = {}  # task_id -> {"status": "running" | "waiting_for_otp", "otp_code": None, "event": asyncio.Event()}
+ACTIVE_SUBPROCESSES: Dict[int, Any] = {}
+ACTIVE_ASYNC_TASKS: Dict[int, asyncio.Task] = {}
 
 app = FastAPI(title="Video Intel Dashboard API")
 
@@ -124,7 +135,8 @@ app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 @app.get("/health")
 @app.get("/healthz")
-def health_check():
+@app.get("/api/health")
+async def health_check():
     return {"status": "ok", "service": "Video Intel Dashboard API"}
 
 @app.on_event("startup")
@@ -162,6 +174,46 @@ async def periodic_seed_sync_worker():
         cfg = load_sync_config()
         interval_secs = max(300, int(cfg.get("interval_hours", 4) * 3600))
         await asyncio.sleep(interval_secs)
+
+
+async def run_video_processing_subprocess(task_id: int, file_path: str):
+    """
+    Executes the video processing pipeline in an independent, decoupled OS subprocess.
+    Streams subprocess stdout into TASK_LOGS in real time.
+    Guarantees the main FastAPI uvicorn event loop is 100% idle and responsive to all users.
+    """
+    current_task_id_var.set(task_id)
+    logger.info(f"Task #{task_id}: Spawning isolated background worker process for {file_path}")
+    
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable, "-m", "engine.worker", str(task_id), str(file_path),
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT
+    )
+    ACTIVE_SUBPROCESSES[task_id] = proc
+    try:
+        while True:
+            line = await proc.stdout.readline()
+            if not line:
+                break
+            text = line.decode("utf-8", errors="ignore").rstrip()
+            if text:
+                entry = {
+                    "time": datetime.now().strftime("%H:%M:%S"),
+                    "level": "INFO",
+                    "source": "worker",
+                    "message": text
+                }
+                TASK_LOGS[task_id].append(entry)
+                GLOBAL_LOGS.append(entry)
+                
+        await proc.wait()
+        if proc.returncode != 0:
+            logger.error(f"Task #{task_id}: Subprocess worker exited with code {proc.returncode}")
+        else:
+            logger.info(f"Task #{task_id}: Subprocess worker completed successfully.")
+    finally:
+        ACTIVE_SUBPROCESSES.pop(task_id, None)
 
 
 def process_video_background(task_id: int, file_path: str):
@@ -331,7 +383,7 @@ async def analyze_video(background_tasks: BackgroundTasks, file: UploadFile = Fi
     new_task.original_filename = os.path.basename(file_path)
     db.commit()
         
-    background_tasks.add_task(process_video_background, new_task.id, file_path)
+    background_tasks.add_task(run_video_processing_subprocess, new_task.id, file_path)
     
     # Return string task_id to maintain frontend compatibility
     return {"task_id": str(new_task.id)}
@@ -343,6 +395,9 @@ class CrawlRequest(BaseModel):
 
 class SyncSheetRequest(BaseModel):
     sheet_url: Optional[str] = None
+
+class CookieUploadRequest(BaseModel):
+    content: Optional[str] = None
 
 @app.post("/seeds/sync-google-sheet")
 def sync_seeds_endpoint(req: SyncSheetRequest):
@@ -416,26 +471,227 @@ def get_seed_accounts_endpoint():
     return {"total": len(seeds), "seeds": seeds}
 
 
-@app.post("/crawl")
-async def start_crawl_analysis(
-    req: CrawlRequest, 
-    background_tasks: BackgroundTasks, 
-    db: Session = Depends(get_db)
-):
-    """
-    Crawls a URL autonomously, records the screen as a video, and processes it.
-    """
-    raw_url = req.url.strip()
-    if not raw_url.startswith(("http://", "https://")):
-        raw_url = f"https://{raw_url}"
+@app.get("/api/youtube/cookies/status")
+@app.get("/youtube/cookies/status")
+def get_youtube_cookies_status():
+    """Returns current status of YouTube authentication cookies."""
+    cookie_paths = ["cookies.txt", "youtube_cookies.txt", "rules/cookies.txt"]
+    for cp in cookie_paths:
+        p = Path(cp)
+        if p.exists() and p.is_file() and p.stat().st_size > 10:
+            mtime = datetime.fromtimestamp(p.stat().st_mtime, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+            return {
+                "has_cookies": True,
+                "source": cp,
+                "size_bytes": p.stat().st_size,
+                "last_modified": mtime
+            }
+
+    # Check browser sessions
+    for browser in ["firefox", "chrome", "chromium", "brave", "edge"]:
+        try:
+            from yt_dlp.cookies import extract_cookies_from_browser
+            jar = extract_cookies_from_browser(browser)
+            yt_c = [c for c in jar if "youtube.com" in c.domain or "google.com" in c.domain]
+            if any(c.name in ["SID", "SSID", "HSID", "LOGIN_INFO"] for c in yt_c):
+                return {
+                    "has_cookies": True,
+                    "source": f"Browser ({browser})",
+                    "size_bytes": len(yt_c),
+                    "last_modified": "Live Session"
+                }
+        except Exception:
+            pass
+
+    return {
+        "has_cookies": False,
+        "source": None,
+        "size_bytes": 0,
+        "last_modified": None
+    }
+
+
+@app.post("/api/youtube/cookies/upload")
+@app.post("/youtube/cookies/upload")
+async def upload_youtube_cookies(request: Request):
+    """Saves YouTube Netscape format cookies.txt file for age-restricted video extraction."""
+    content = ""
+    content_type = request.headers.get("content-type", "")
     
-    parsed_url = urlparse(raw_url)
+    if "multipart/form-data" in content_type:
+        try:
+            form = await request.form()
+            file_obj = form.get("file")
+            if file_obj and hasattr(file_obj, "read"):
+                raw_bytes = await file_obj.read()
+                content = raw_bytes.decode("utf-8", errors="ignore")
+        except Exception as e:
+            logger.error(f"Failed to parse multipart cookie file: {e}")
+    else:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                content = body.get("content", "")
+        except Exception:
+            try:
+                raw_bytes = await request.body()
+                content = raw_bytes.decode("utf-8", errors="ignore")
+            except Exception:
+                pass
+
+    if not content or not content.strip():
+        return JSONResponse(status_code=400, content={"detail": "Empty cookie content provided."})
+
+    target_path = Path("cookies.txt")
+    with open(target_path, "w", encoding="utf-8") as f:
+        f.write(content.strip() + "\n")
+
+    return {
+        "success": True,
+        "message": f"Successfully updated cookies.txt ({len(content)} characters saved).",
+        "size_bytes": target_path.stat().st_size
+    }
+
+
+@app.delete("/api/youtube/cookies")
+@app.delete("/youtube/cookies")
+def delete_youtube_cookies():
+    """Removes cookies.txt."""
+    removed = []
+    for cp in ["cookies.txt", "youtube_cookies.txt"]:
+        p = Path(cp)
+        if p.exists():
+            p.unlink()
+            removed.append(cp)
+    return {"success": True, "removed": removed}
+
+
+async def run_crawl_sequence(task_id: int, url: str, duration: int, clean_domain: str):
+    """Executes crawl or YouTube download, then triggers video processing."""
+    current_task_id_var.set(task_id)
+    ACTIVE_ASYNC_TASKS[task_id] = asyncio.current_task()
+    logger.info(f"Task #{task_id}: Launching stealth crawl session for {url} ({duration}s duration)")
+    
+    async def request_otp_from_user():
+        if task_id in CRAWLER_STATES:
+            CRAWLER_STATES[task_id]["crawler_state"] = "waiting_for_otp"
+            await CRAWLER_STATES[task_id]["event"].wait()
+            otp = CRAWLER_STATES[task_id]["otp_code"]
+            CRAWLER_STATES[task_id]["event"].clear()
+            CRAWLER_STATES[task_id]["crawler_state"] = "active"
+            return otp
+        return None
+
+    def state_callback(key, value):
+        if task_id in CRAWLER_STATES:
+            CRAWLER_STATES[task_id][key] = value
+
+    try:
+        if is_youtube_url(url):
+            logger.info(f"Task #{task_id}: Detected YouTube target: {url}. Initiating video download & forensic link harvest.")
+            loop = asyncio.get_running_loop()
+            yt_res = await loop.run_in_executor(
+                None,
+                lambda: download_and_analyze_youtube_video(url, task_id=task_id, output_dir="uploads", max_duration_sec=300)
+            )
+            dest_path = yt_res["video_path"]
+        else:
+            video_path = await crawl_and_record(url, duration=duration, task_id=task_id, otp_callback=request_otp_from_user, state_callback=state_callback)
+            dest_path = f"uploads/{task_id}_{clean_domain}.webm"
+            shutil.move(video_path, dest_path)
+        
+        # Update DB with final filename
+        db_session = SessionLocal()
+        task = db_session.query(VideoTask).filter(VideoTask.id == task_id).first()
+        if task:
+            task.original_filename = os.path.basename(dest_path)
+            db_session.commit()
+        db_session.close()
+
+        # Clean up crawler state
+        CRAWLER_STATES.pop(task_id, None)
+
+        # 3. Start Video Processing in an isolated subprocess (zero event loop contention)
+        await run_video_processing_subprocess(task_id, dest_path)
+        
+    except asyncio.CancelledError:
+        logger.info(f"Task #{task_id}: Crawl sequence cancelled by user.")
+        db_session = SessionLocal()
+        task = db_session.query(VideoTask).filter(VideoTask.id == task_id).first()
+        if task:
+            task.status = "error"
+            task.error_message = "Investigation halted by user."
+            db_session.commit()
+        db_session.close()
+        raise
+    except Exception as e:
+        cleaned_err = clean_error_text(e)
+        db_session = SessionLocal()
+        task = db_session.query(VideoTask).filter(VideoTask.id == task_id).first()
+        if task:
+            task.status = "error"
+            task.error_message = f"Crawler failed: {cleaned_err}"
+            db_session.commit()
+        db_session.close()
+        CRAWLER_STATES.pop(task_id, None)
+    finally:
+        ACTIVE_ASYNC_TASKS.pop(task_id, None)
+
+
+def resolve_task_target_url(task: VideoTask) -> Optional[str]:
+    """Resolves target URL for a task from database, forensic JSONs, or error message."""
+    if task.target_url and task.target_url.strip():
+        return task.target_url.strip()
+
+    f_path = Path(f"outputs/{task.id}/crawler_forensics.json")
+    if f_path.exists():
+        try:
+            with open(f_path, "r", encoding="utf-8") as f:
+                d = json.load(f)
+                if d.get("url"):
+                    return d["url"].strip()
+        except Exception:
+            pass
+
+    y_path = Path(f"outputs/{task.id}/youtube_intelligence.json")
+    if y_path.exists():
+        try:
+            with open(y_path, "r", encoding="utf-8") as f:
+                d = json.load(f)
+                if d.get("video_url"):
+                    return d["video_url"].strip()
+        except Exception:
+            pass
+
+    err = task.error_message or ""
+    m = re.search(r'\[youtube\]\s+([a-zA-Z0-9_-]{11})', err)
+    if m:
+        return f"https://www.youtube.com/watch?v={m.group(1)}"
+    m2 = re.search(r'ID:\s*([a-zA-Z0-9_-]{11})', err)
+    if m2:
+        return f"https://www.youtube.com/watch?v={m2.group(1)}"
+
+    fn = task.original_filename or ""
+    clean_fn = re.sub(r'^\d+_', '', fn).replace('.webm', '').replace('.mp4', '')
+    if '.' in clean_fn and not clean_fn.startswith('task_'):
+        return f"https://{clean_fn}"
+
+    return None
+
+
+@app.post("/crawl")
+@app.post("/api/crawl")
+async def start_crawl(req: CrawlRequest, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    raw_url = req.url.strip()
+    norm_url = raw_url if raw_url.startswith(("http://", "https://")) else f"https://{raw_url}"
+    parsed_url = urlparse(norm_url)
     domain = parsed_url.netloc.replace("www.", "") or "unknown_domain"
     clean_domain = "".join(c for c in domain if c.isalnum() or c in ".-_")
     
     # 1. Create DB Task immediately
     new_task = VideoTask(
         original_filename=f"{clean_domain}.webm",
+        target_url=raw_url,
         status="processing",
         progress=0.0
     )
@@ -450,70 +706,180 @@ async def start_crawl_analysis(
         "event": asyncio.Event()
     }
 
-    # 2. Define background sequence
-    async def run_crawl_sequence(task_id: int, url: str, duration: int, clean_domain: str):
-        current_task_id_var.set(task_id)
-        logger.info(f"Task #{task_id}: Launching stealth crawl session for {url} ({duration}s duration)")
-        async def request_otp_from_user():
-            if task_id in CRAWLER_STATES:
-                CRAWLER_STATES[task_id]["crawler_state"] = "waiting_for_otp"
-                await CRAWLER_STATES[task_id]["event"].wait()
-                otp = CRAWLER_STATES[task_id]["otp_code"]
-                CRAWLER_STATES[task_id]["event"].clear()
-                CRAWLER_STATES[task_id]["crawler_state"] = "active"
-                return otp
-            return None
-
-        def state_callback(key, value):
-            if task_id in CRAWLER_STATES:
-                CRAWLER_STATES[task_id][key] = value
-
-        try:
-            # Pass task_id so crawler can update state if needed
-            video_path = await crawl_and_record(url, duration=duration, task_id=task_id, otp_callback=request_otp_from_user, state_callback=state_callback)
-            
-            dest_path = f"uploads/{task_id}_{clean_domain}.webm"
-            shutil.move(video_path, dest_path)
-            
-            # Update DB with final filename
-            db_session = SessionLocal()
-            task = db_session.query(VideoTask).filter(VideoTask.id == task_id).first()
-            if task:
-                task.original_filename = os.path.basename(dest_path)
-                db_session.commit()
-            db_session.close()
-
-            # Clean up crawler state
-            CRAWLER_STATES.pop(task_id, None)
-
-            # 3. Start Video Processing Background Task
-            process_video_background(task_id, dest_path)
-            
-        except Exception as e:
-            db_session = SessionLocal()
-            task = db_session.query(VideoTask).filter(VideoTask.id == task_id).first()
-            if task:
-                task.status = "error"
-                task.error_message = f"Crawler failed: {str(e)}"
-                db_session.commit()
-            db_session.close()
-            CRAWLER_STATES.pop(task_id, None)
-
-    # Launch sequence with requested duration (default 180s for full payment execution)
     crawl_dur = req.duration if req.duration and req.duration >= 30 else 180
     background_tasks.add_task(run_crawl_sequence, new_task.id, raw_url, crawl_dur, clean_domain)
 
     return {"task_id": str(new_task.id), "message": f"Crawling started in background ({crawl_dur}s recording)"}
 
 
+@app.post("/api/tasks/{task_id}/retry")
+@app.post("/tasks/{task_id}/retry")
+@app.post("/api/tasks/{task_id}/retry-processing")
+async def retry_task_processing(
+    task_id: int, 
+    background_tasks: BackgroundTasks, 
+    force_recrawl: bool = False,
+    db: Session = Depends(get_db)
+):
+    """
+    Retries an investigation.
+    - If a recorded video exists and force_recrawl is False: re-runs video processing directly.
+    - If no video recording exists or force_recrawl is True: resolves target URL and re-runs the full crawl / download sequence.
+    """
+    task = db.query(VideoTask).filter(VideoTask.id == task_id).first()
+    if not task:
+        return JSONResponse(status_code=404, content={"detail": f"Task #{task_id} not found."})
+
+    target_url = resolve_task_target_url(task)
+
+    target_path = None
+    if not force_recrawl:
+        clean_fn = task.original_filename or f"{task_id}.webm"
+        candidate_paths = [
+            Path(f"uploads/{clean_fn}"),
+            Path(f"uploads/{task_id}_{clean_fn}"),
+            Path(f"uploads/{task_id}.webm"),
+            Path(f"uploads/{task_id}.mp4")
+        ]
+        for p in Path("uploads").glob(f"*{task_id}*.*"):
+            candidate_paths.append(p)
+
+        for p in candidate_paths:
+            if p.exists() and p.is_file() and p.stat().st_size > 1000:
+                target_path = str(p)
+                break
+
+    if target_path and not force_recrawl:
+        task.status = "processing"
+        task.progress = 0.05
+        task.error_message = None
+        db.commit()
+        background_tasks.add_task(run_video_processing_subprocess, task_id, target_path)
+        return {
+            "status": "ok", 
+            "mode": "video_processing", 
+            "message": f"Task #{task_id} video processing re-triggered with existing recording."
+        }
+
+    # Re-crawl / Re-download path
+    if not target_url:
+        return JSONResponse(
+            status_code=400, 
+            content={"detail": f"No target URL or video file could be found for Task #{task_id}."}
+        )
+
+    norm_url = target_url if target_url.startswith(("http://", "https://")) else f"https://{target_url}"
+    parsed_url = urlparse(norm_url)
+    clean_domain = "".join(c for c in parsed_url.netloc.replace("www.", "") if c.isalnum() or c in ".-_") or f"target_{task_id}"
+
+    task.status = "processing"
+    task.progress = 0.0
+    task.error_message = None
+    task.target_url = target_url
+    db.commit()
+
+    CRAWLER_STATES[task_id] = {
+        "status": "running",
+        "otp_code": None,
+        "event": asyncio.Event()
+    }
+
+    background_tasks.add_task(run_crawl_sequence, task_id, target_url, 180, clean_domain)
+    return {
+        "status": "ok", 
+        "mode": "full_recrawl", 
+        "target_url": target_url, 
+        "message": f"Task #{task_id} re-crawl and investigation launched for {target_url}."
+    }
+
+
+@app.post("/api/tasks/{task_id}/reinvestigate")
+@app.post("/tasks/{task_id}/reinvestigate")
+async def reinvestigate_as_new_task(
+    task_id: int, 
+    background_tasks: BackgroundTasks, 
+    db: Session = Depends(get_db)
+):
+    """
+    Creates a brand NEW investigation Case for the same target domain / URL / complaint ID,
+    preserving the existing completed case and its reports without overwriting them.
+    """
+    old_task = db.query(VideoTask).filter(VideoTask.id == task_id).first()
+    if not old_task:
+        return JSONResponse(status_code=404, content={"detail": f"Task #{task_id} not found."})
+
+    target_url = resolve_task_target_url(old_task)
+    if not target_url:
+        return JSONResponse(status_code=400, content={"detail": f"Could not resolve target URL for Task #{task_id}."})
+
+    norm_url = target_url if target_url.startswith(("http://", "https://")) else f"https://{target_url}"
+    parsed_url = urlparse(norm_url)
+    clean_domain = "".join(c for c in parsed_url.netloc.replace("www.", "") if c.isalnum() or c in ".-_") or f"target_{task_id}"
+
+    new_task = VideoTask(
+        original_filename=f"{clean_domain}.webm",
+        target_url=target_url,
+        complaint_id=old_task.complaint_id,
+        complaint_date=old_task.complaint_date,
+        status="processing",
+        progress=0.0
+    )
+    db.add(new_task)
+    db.commit()
+    db.refresh(new_task)
+
+    CRAWLER_STATES[new_task.id] = {
+        "status": "running",
+        "otp_code": None,
+        "event": asyncio.Event()
+    }
+
+    background_tasks.add_task(run_crawl_sequence, new_task.id, target_url, 180, clean_domain)
+    return {
+        "success": True,
+        "new_task_id": str(new_task.id),
+        "message": f"Spawned fresh investigation Case #{new_task.id} for {clean_domain} (Archived #{task_id} preserved)."
+    }
+
+
+@app.post("/api/tasks/{task_id}/upload-video")
+@app.post("/tasks/{task_id}/upload-video")
+async def attach_video_to_task(
+    task_id: int,
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db)
+):
+    """Allows uploading/attaching a video directly to an existing task ID (e.g. if crawler was blocked)."""
+    task = db.query(VideoTask).filter(VideoTask.id == task_id).first()
+    if not task:
+        return JSONResponse(status_code=404, content={"detail": f"Task #{task_id} not found."})
+
+    safe_name = os.path.basename(file.filename or "uploaded_video.mp4")
+    dest_path = f"uploads/{task_id}_{safe_name}"
+    
+    with open(dest_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+
+    task.original_filename = f"{task_id}_{safe_name}"
+    task.status = "processing"
+    task.progress = 0.05
+    task.error_message = None
+    db.commit()
+
+    background_tasks.add_task(run_video_processing_subprocess, task_id, dest_path)
+    return {"status": "ok", "message": f"Video attached to Task #{task_id}. Analysis started!"}
+
+
 class TargetItem(BaseModel):
     url: Optional[str] = None
     channel: Optional[str] = None
+    resolved_url: Optional[str] = None
+    link: Optional[str] = None
     target_id: Optional[str] = None
 
-    @property
-    def resolved_url(self) -> str:
-        return (self.channel or self.url or "").strip()
+    def get_url(self) -> str:
+        return (self.resolved_url or self.channel or self.url or self.link or "").strip()
 
 
 class InvestigateRequest(BaseModel):
@@ -569,6 +935,7 @@ async def run_sequential_investigations(
         db_session = SessionLocal()
         new_task = VideoTask(
             original_filename=f"{clean_domain}.webm",
+            target_url=target_url,
             status="processing",
             progress=0.0,
             complaint_id=complaint_number,
@@ -610,16 +977,25 @@ async def run_sequential_investigations(
 
         dest_path = None
         try:
-            # 1. Automated Stealth Crawling & Screen Recording
-            video_path = await crawl_and_record(
-                target_url, 
-                duration=duration, 
-                task_id=task_id, 
-                otp_callback=request_otp_from_user, 
-                state_callback=state_callback
-            )
-            dest_path = f"uploads/{task_id}_{clean_domain}.webm"
-            shutil.move(video_path, dest_path)
+            if is_youtube_url(target_url):
+                logger.info(f"Task #{task_id}: Detected YouTube target from OG-PRATS: {target_url}. Initiating video download & forensic link harvest.")
+                loop = asyncio.get_running_loop()
+                yt_res = await loop.run_in_executor(
+                    None,
+                    lambda: download_and_analyze_youtube_video(target_url, task_id=task_id, output_dir="uploads", max_duration_sec=300)
+                )
+                dest_path = yt_res["video_path"]
+            else:
+                # 1. Automated Stealth Crawling & Screen Recording
+                video_path = await crawl_and_record(
+                    target_url, 
+                    duration=duration, 
+                    task_id=task_id, 
+                    otp_callback=request_otp_from_user, 
+                    state_callback=state_callback
+                )
+                dest_path = f"uploads/{task_id}_{clean_domain}.webm"
+                shutil.move(video_path, dest_path)
             
             db_session = SessionLocal()
             task = db_session.query(VideoTask).filter(VideoTask.id == task_id).first()
@@ -629,8 +1005,8 @@ async def run_sequential_investigations(
             db_session.close()
             CRAWLER_STATES.pop(task_id, None)
             
-            # 2. Sequential Computer Vision & OCR Processing
-            await asyncio.to_thread(process_video_background, task_id, dest_path)
+            # 2. Sequential Computer Vision & OCR Processing (isolated subprocess)
+            await run_video_processing_subprocess(task_id, dest_path)
             
             # 3. Locate Generated Forensic Report (DOCX by default per OG-PRATS spec, fall back to PDF)
             output_dir = Path(f"outputs/{task_id}")
@@ -663,12 +1039,13 @@ async def run_sequential_investigations(
             logger.info(f"[{idx}/{total}] Completed target: {target_url}")
             
         except Exception as e:
-            logger.error(f"[{idx}/{total}] Failed target {target_url}: {e}")
+            cleaned_err = clean_error_text(e)
+            logger.error(f"[{idx}/{total}] Failed target {target_url}: {cleaned_err}")
             db_session = SessionLocal()
             task = db_session.query(VideoTask).filter(VideoTask.id == task_id).first()
             if task:
                 task.status = "error"
-                task.error_message = f"Investigation failed: {str(e)}"
+                task.error_message = f"Investigation failed: {cleaned_err}"
                 db_session.commit()
             db_session.close()
             CRAWLER_STATES.pop(task_id, None)
@@ -678,7 +1055,7 @@ async def run_sequential_investigations(
                 complaint_number=complaint_number,
                 channel=target_url,
                 status="failed",
-                error=str(e),
+                error=cleaned_err,
                 job_id=job_id,
                 target_id=target_id,
                 callback_url=callback_url
@@ -702,7 +1079,7 @@ async def start_investigation(
     target_items = []
     if req.targets:
         for t in req.targets:
-            u = t.resolved_url
+            u = t.get_url()
             if u:
                 target_items.append({"url": u, "target_id": t.target_id})
     elif req.urls:
@@ -849,24 +1226,118 @@ def get_active_tasks(db: Session = Depends(get_db)):
     return result
 
 
-@app.post("/tasks/{task_id}/cancel")
-@app.post("/api/tasks/{task_id}/cancel")
-def cancel_task(task_id: int, db: Session = Depends(get_db)):
-    """Cancels an ongoing processing task and releases crawler state."""
+async def stop_or_cancel_task_internal(task_id: int, db: Session, reason: str = "Investigation halted by user."):
+    """Halts any running subprocess worker or crawler task and sets status to error."""
     task = db.query(VideoTask).filter(VideoTask.id == task_id).first()
     if not task:
-        return JSONResponse(status_code=404, content={"detail": f"Task #{task_id} not found."})
-    
+        return None
+
+    # 1. Terminate subprocess if active
+    proc = ACTIVE_SUBPROCESSES.pop(task_id, None)
+    if proc:
+        try:
+            logger.info(f"Terminating worker subprocess for Task #{task_id}")
+            proc.terminate()
+            try:
+                await asyncio.wait_for(proc.wait(), timeout=2.0)
+            except asyncio.TimeoutError:
+                proc.kill()
+        except Exception as e:
+            logger.warning(f"Error terminating worker subprocess for Task #{task_id}: {e}")
+
+    # 2. Cancel async crawler task if active
+    async_t = ACTIVE_ASYNC_TASKS.pop(task_id, None)
+    if async_t and not async_t.done():
+        try:
+            logger.info(f"Cancelling active async task for Task #{task_id}")
+            async_t.cancel()
+        except Exception as e:
+            logger.warning(f"Error cancelling async task for Task #{task_id}: {e}")
+
+    # 3. Clean crawler state
     if task_id in CRAWLER_STATES:
         CRAWLER_STATES[task_id]["status"] = "cancelled"
         if "event" in CRAWLER_STATES[task_id]:
             CRAWLER_STATES[task_id]["event"].set()
         CRAWLER_STATES.pop(task_id, None)
-        
+
     task.status = "error"
-    task.error_message = "Task cancelled by user / team administrator."
+    task.error_message = reason
     db.commit()
-    return {"success": True, "message": f"Task #{task_id} has been cancelled."}
+    return task
+
+
+@app.post("/tasks/{task_id}/stop")
+@app.post("/api/tasks/{task_id}/stop")
+@app.post("/tasks/{task_id}/cancel")
+@app.post("/api/tasks/{task_id}/cancel")
+async def stop_or_cancel_task(task_id: int, db: Session = Depends(get_db)):
+    """Halts an ongoing processing task and releases crawler/worker state."""
+    task = await stop_or_cancel_task_internal(task_id, db, reason="Investigation halted by user.")
+    if not task:
+        return JSONResponse(status_code=404, content={"detail": f"Task #{task_id} not found."})
+    return {"success": True, "message": f"Task #{task_id} investigation has been stopped."}
+
+
+@app.delete("/tasks/{task_id}")
+@app.delete("/api/tasks/{task_id}")
+async def delete_task_endpoint(task_id: int, db: Session = Depends(get_db)):
+    """
+    Permanently deletes a case:
+    1. Halts any running worker subprocess or crawler task.
+    2. Deletes outputs directory outputs/{task_id}.
+    3. Deletes associated video files in uploads/{task_id}_* and uploads/{task_id}.*.
+    4. Deletes database records (VideoTask, AnalysisSummary, VideoSegment) with cascade.
+    5. Cleans in-memory logs and states.
+    """
+    task = db.query(VideoTask).filter(VideoTask.id == task_id).first()
+    if not task:
+        return JSONResponse(status_code=404, content={"detail": f"Task #{task_id} not found."})
+
+    # 1. Halt running processes
+    await stop_or_cancel_task_internal(task_id, db, reason="Task deleted by user.")
+
+    # 2. Delete outputs directory
+    out_dir = Path(f"outputs/{task_id}")
+    if out_dir.exists():
+        try:
+            shutil.rmtree(out_dir, ignore_errors=True)
+            logger.info(f"Deleted outputs directory for Task #{task_id}")
+        except Exception as e:
+            logger.warning(f"Failed to delete {out_dir}: {e}")
+
+    # 3. Delete uploaded or downloaded video files
+    try:
+        uploads_dir = Path("uploads")
+        if uploads_dir.exists():
+            for f in uploads_dir.glob(f"{task_id}_*"):
+                if f.is_file():
+                    f.unlink(missing_ok=True)
+            for f in uploads_dir.glob(f"{task_id}.*"):
+                if f.is_file():
+                    f.unlink(missing_ok=True)
+            if task.original_filename:
+                specific_file = uploads_dir / task.original_filename
+                if specific_file.exists() and specific_file.is_file():
+                    specific_file.unlink(missing_ok=True)
+    except Exception as e:
+        logger.warning(f"Failed to clean uploads for Task #{task_id}: {e}")
+
+    # 4. Clean memory structures
+    TASK_LOGS.pop(task_id, None)
+    CRAWLER_STATES.pop(task_id, None)
+
+    # 5. Delete database record
+    filename = task.original_filename or f"Task #{task_id}"
+    db.delete(task)
+    db.commit()
+
+    logger.info(f"Task #{task_id} ({filename}) permanently deleted.")
+    return {
+        "success": True,
+        "message": f"Task #{task_id} and all associated forensic artifacts have been deleted.",
+        "task_id": task_id
+    }
 
 
 @app.post("/system/clean-stale")

@@ -499,6 +499,25 @@ def extract_forensic_intelligence(output_dir, video_path=None, task_id=None, com
     social_intel = crawler_forensics.get("social_intelligence", {})
     payment_wire_apis = crawler_forensics.get("payment_apis", [])
     promo_qrs = crawler_forensics.get("promo_qr_codes", [])
+    youtube_intel = crawler_forensics.get("youtube_intelligence")
+    redirected_exchange_domain = crawler_forensics.get("redirected_exchange_domain")
+    domain_transition = crawler_forensics.get("domain_transition")
+    if not youtube_intel:
+        yt_paths = [
+            os.path.join(output_dir, "youtube_intelligence.json"),
+            f"outputs/{task_id}/youtube_intelligence.json" if task_id else ""
+        ]
+        for yp in yt_paths:
+            if yp and os.path.exists(yp):
+                try:
+                    with open(yp, "r", encoding="utf-8") as yf:
+                        youtube_intel = json.load(yf)
+                    break
+                except Exception:
+                    pass
+
+    if youtube_intel and (not target_domain or target_domain in ["unknown_domain", "N/A", "youtube.com"]):
+        target_domain = youtube_intel.get("channel_name") or target_domain
 
     # Incorporate promo QR codes discovered during pre-dismissal phase
     for pq in promo_qrs:
@@ -541,6 +560,8 @@ def extract_forensic_intelligence(output_dir, video_path=None, task_id=None, com
             "complaint_id": str(complaint_id or "N/A"),
             "complaint_date": str(complaint_date or "N/A"),
             "target_domain": target_domain,
+            "redirected_exchange_domain": redirected_exchange_domain,
+            "domain_transition": domain_transition,
             "source_video_path": video_path or "N/A",
             "video_sha256": video_hashes["sha256"],
             "video_md5": video_hashes["md5"],
@@ -615,6 +636,15 @@ def extract_forensic_intelligence(output_dir, video_path=None, task_id=None, com
             "intercepted": len(payment_wire_apis) > 0,
             "count": len(payment_wire_apis),
             "endpoints": payment_wire_apis
-        }
+        },
+        "redirected_exchange_domain": redirected_exchange_domain,
+        "domain_transition": domain_transition,
+        "infrastructure_intelligence": {
+            "entry_domain": target_domain,
+            "redirected_exchange_domain": redirected_exchange_domain,
+            "domain_transition_detected": bool(redirected_exchange_domain),
+            "domain_transition_details": domain_transition
+        },
+        "youtube_intelligence": youtube_intel
     }
 

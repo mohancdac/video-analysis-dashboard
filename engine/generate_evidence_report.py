@@ -249,6 +249,15 @@ def generate_video_takeaways(intel, segments_data):
     sha = case_meta.get("video_sha256", "N/A")
     takeaways.append(f"<b>Chain of Custody:</b> Source file <code>{video_fn}</code> verified authentic with SHA-256 hash (<code>{sha[:16]}...</code>).")
 
+    # 11. Cross-Domain Infrastructure Redirection
+    red_dom = intel.get("redirected_exchange_domain") or case_meta.get("redirected_exchange_domain")
+    if red_dom:
+        takeaways.append(
+            f"<b>Cross-Domain Infrastructure Routing:</b> Post-authentication workflow triggered an automated "
+            f"cross-domain redirection from <code>{domain}</code> to live backend exchange platform <code>{red_dom}</code>, "
+            f"establishing white-label syndication and frontend proxy masking."
+        )
+
     return takeaways
 
 

@@ -52,7 +52,7 @@ flowchart TD
     subgraph Vision ["🎥 Video & Vision Engine (extractframes.py & engine/)"]
         Sampler["1 FPS Video Frame Sampler"]
         OCR["Dual-Pass Tesseract OCR Engine"]
-        QRScanner["Dual-Engine QR Hunter (pyzbar + OpenCV)"]
+        QRScanner["Multi-Engine QR Hunter (pyzbar + zxing-cpp + OpenCV WeChat)"]
         BettingClassifier["Casino & Sportsbook Classifier"]
     end
 
@@ -268,6 +268,23 @@ As you maintain this codebase, keep these 6 architectural principles in mind:
 ### 6. 4-Hub Cashier Navigation
 * Finding the deposit button on 120+ platforms requires cascading through 4 priority hubs: Direct On-Screen Buttons ➔ Bottom Navigation Bar ➔ Side Drawer Menu ➔ Direct SPA Route Injection (`/#/wallet/recharge`).
 
+### 7. Modern Tailwind High-Z Fixed Modal & SVG-Only Dismissal
+* Modern frameworks render splash modals as fixed high-z layers (`fixed inset-0 z-[999]`) without standard `role="dialog"` attributes.
+* Their close buttons often use negative-margin positioning (`.absolute.-top-6.right-4`) or unlabeled black circles (`button.rounded-full.bg-black`).
+* `crawler_engine/solvers.py` (`dismiss_role_dialogs`, `close_popups`) specifically targets these high-z layers and dismisses them, while `apk_hunter.py` sweeps them beforehand for app QR codes.
+
+### 8. Non-Standard Heading & Semantic Login Triggers
+* SPAs increasingly render primary navigation prompts using headings (`<h2>LOGIN</h2>`, `<h3>LOGIN</h3>`) or clickable styled divs rather than standard `<button>` or `<a>` tags.
+* `crawler_engine/auth.py` probes heading tags directly and employs a universal boundary regex fallback (`re.compile(r"^\s*(login|log\s*in|sign\s*in)\s*$", re.IGNORECASE)`) with three-channel dispatch.
+
+### 9. Multi-Engine QR Scanning with Checksum-Tolerant Placeholder Detection
+* Platforms frequently display mock stock vector illustrations (e.g. iStockPhoto placeholders on app download modals) or suffer lossy WebM compression artifacts where Reed-Solomon checksums fail.
+* `engine/qr_scanner.py` runs a 5-tier pipeline: `pyzbar` → `zxing-cpp` (with fast rotation/inversion) → OpenCV `wechat_qrcode` → `cv2.QRCodeDetector` → Visual Checksum-Tolerant Detector (`return_errors=True`). Dummy illustrations are classified as `SAMPLE_PLACEHOLDER_QR` with bounding box coordinates and image crops so no on-screen visual evidence is lost.
+
+### 10. Level 4 Cashier Hurdle & Friction Self-Healing
+* In addition to form filling (Levels 1–3), platforms frequently introduce multi-step deposit hurdles: mandatory deposit voucher selection drawers, KYC prompt dismissals, offline payment channel warnings, and pending order cancellation hurdles.
+* `crawler_engine/cashier.py` implements Level 4 self-healing: `resolve_deposit_voucher_and_wallet_picker`, `handle_channel_failure_and_switch`, and `resolve_order_cancellation_hurdle`.
+
 ---
 
 ## 8. 🛠️ Troubleshooting & Common Gotchas Playbook
@@ -275,6 +292,7 @@ As you maintain this codebase, keep these 6 architectural principles in mind:
 ### Q1: The crawler runs but reports "Login unconfirmed / failed"?
 * **Check Seed Accounts**: Verify that `rules/seed_accounts.csv` has a matching record for the domain.
 * **Check Candidate Queue**: Platforms may require 10-digit mobile, 91+10-digit, username, or account ID. Look at the logs to see which candidate was attempted.
+* **Check for Non-Standard Triggers**: Inspect if the login button is actually an `<h2>` or styled `<div>`.
 * **Check for ALTCHA / Captcha**: Check if the site introduced a new captcha slider or ALTCHA challenge.
 
 ### Q2: Video recording is completely blank (white screen)?
@@ -284,7 +302,8 @@ As you maintain this codebase, keep these 6 architectural principles in mind:
 
 ### Q3: A dynamic QR code was rendered on screen but not detected in the report?
 * Dark-mode or low-contrast backgrounds can cause `pyzbar` to miss the code.
-* The system applies OpenCV's WeChat QR detector fallback with CLAHE contrast enhancement. Check `engine/qr_scanner.py`.
+* The system cascades through `zxing-cpp` and OpenCV's WeChat QR detector fallback with CLAHE contrast enhancement.
+* If the QR is a dummy marketing graphic (e.g. iStockPhoto vector), the engine classifies it as `SAMPLE_PLACEHOLDER_QR` with crop coordinates. Check `engine/qr_scanner.py`.
 
 ### Q4: Port 8000 or Port 3000 is already in use?
 ```bash
@@ -296,9 +315,14 @@ lsof -i :3000
 kill -9 <PID>
 ```
 
-### Q5: Missing Python module (e.g. `cv2` or `pyzbar`)?
+### Q5: Missing Python module (e.g. `cv2`, `zxingcpp`, or `pyzbar`)?
 * Ensure you are running inside the virtual environment: `source venv/bin/activate`.
 * If `libzbar.so` is missing, install the Linux system package: `sudo apt install libzbar0`.
+* Ensure `zxing-cpp` is installed: `pip install zxing-cpp`.
+
+### Q6: Click actions fail due to a greyed-out overlay or transparent backdrop?
+* Modern Tailwind SPAs render promotional modals as `fixed inset-0 z-[999]` that intercept pointer events.
+* Ensure `dismiss_role_dialogs()` and `close_popups()` run before attempting auth or cashier interactions.
 
 ---
 

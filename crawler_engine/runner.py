@@ -7,7 +7,13 @@ from playwright.async_api import async_playwright, Page
 from playwright_stealth import Stealth
 
 from crawler_engine.credentials import normalize_url_for_login, get_seed_credentials
-from crawler_engine.solvers import wait_for_rendering, bypass_splash_screen, solve_cloudflare_turnstile
+from crawler_engine.solvers import (
+    wait_for_rendering,
+    bypass_splash_screen,
+    solve_cloudflare_turnstile,
+    close_popups,
+    dismiss_role_dialogs
+)
 from crawler_engine.apk_hunter import harvest_and_dismiss_popups, phase_homepage_apk_hunt
 from crawler_engine.legal_harvester import perform_smooth_footer_journey, harvest_footer_legal_intelligence
 from crawler_engine.social_harvester import harvest_social_channels, merge_social_intelligence
@@ -15,7 +21,8 @@ from crawler_engine.auth import phase_1_authentication
 from crawler_engine.cashier import (
     phase_2_context_exploration,
     phase_3_affiliate_profile,
-    phase_4_financial_execution
+    phase_4_financial_execution,
+    parse_payment_payload_for_record
 )
 
 async def crawl_and_record(
@@ -105,6 +112,22 @@ async def crawl_and_record(
                                 if api_record not in forensic_store["payment_apis"]:
                                     forensic_store["payment_apis"].append(api_record)
                                     logging.info(f"✔ Intercepted payment gateway API payload from: {response.url}")
+
+                                net_eps = forensic_store.setdefault("network_endpoints", [])
+                                if not any(ep.get("endpoint_url") == response.url and ep.get("method") == response.request.method for ep in net_eps):
+                                    ep_record = parse_payment_payload_for_record(
+                                        json_data,
+                                        response.url,
+                                        method=response.request.method,
+                                        status=response.status,
+                                        phase="Gateway Telemetry",
+                                        action="Background Payment API Call"
+                                    )
+                                    net_eps.append(ep_record)
+                                    if ep_record.get("payee_vpa"):
+                                        vpas = forensic_store.setdefault("captured_vpas", [])
+                                        if ep_record["payee_vpa"] not in vpas:
+                                            vpas.append(ep_record["payee_vpa"])
             except Exception:
                 pass
 
@@ -131,7 +154,7 @@ async def crawl_and_record(
         nav_success = False
         for attempt in range(2):
             try:
-                await page.goto(normalized_url, wait_until="domcontentloaded", timeout=15000)
+                await page.goto(normalized_url, wait_until="domcontentloaded", timeout=25000)
                 await page.wait_for_timeout(1500)
                 cur_url = page.url
                 if cur_url and cur_url != "about:blank":
@@ -146,7 +169,7 @@ async def crawl_and_record(
         if not nav_success or page.url == "about:blank":
             try:
                 logging.info("Forcing commit navigation fallback to avoid blank video...")
-                await page.goto(normalized_url, wait_until="commit", timeout=15000)
+                await page.goto(normalized_url, wait_until="commit", timeout=25000)
                 await page.wait_for_timeout(2000)
             except Exception as e:
                 logging.error(f"Commit navigation fallback failed: {e}")
@@ -168,30 +191,68 @@ async def crawl_and_record(
 
         creds = get_seed_credentials(url, current_page_url=page.url)
 
+        active_lobby_url = normalized_url
         if creds:
             logging.info(f"Found Seed Credentials for {creds.get('name', url)}. ID: {creds['username']}, Captcha: {creds['captcha_required']}, OTP: {creds['otp_required']}")
             auth_success = await phase_1_authentication(page, creds, otp_callback, state_callback, forensic_store=forensic_store)
             if not auth_success:
                 logging.warning("Auth completed with warnings. Proceeding with exploration.")
+            else:
+                post_auth_url = page.url
+                if post_auth_url and post_auth_url != "about:blank" and "login" not in post_auth_url.lower() and not any(p in post_auth_url.lower() for p in ["/wallet", "/deposit", "/cashier"]):
+                    active_lobby_url = post_auth_url
+                    logging.info(f"Updated active session lobby URL: {active_lobby_url}")
+                    post_auth_domain = urlparse(post_auth_url).netloc.replace("www.", "").lower()
+                    if post_auth_domain and post_auth_domain != clean_domain:
+                        logging.info(f"🚨 Detected post-login domain switch: {clean_domain} -> {post_auth_domain}")
+                        forensic_store["redirected_exchange_domain"] = post_auth_domain
+                        forensic_store["domain_transition"] = {
+                            "initial_domain": clean_domain,
+                            "redirected_domain": post_auth_domain,
+                            "entry_url": normalized_url,
+                            "post_auth_url": post_auth_url,
+                            "transition_detected": True,
+                            "technical_observation": f"Post-login cross-domain redirection detected: User entered via marketing front-door '{clean_domain}', and session transitioned to live backend exchange engine '{post_auth_domain}'."
+                        }
         else:
             logging.warning(f"No matching credentials found for {url}. Proceeding unauthenticated.")
 
         await bypass_splash_screen(page, wait_timeout=2.0)
         await harvest_and_dismiss_popups(page, forensic_store, clean_domain)
 
-        if state_callback:
-            state_callback("current_phase", "homepage_apk")
-        await phase_homepage_apk_hunt(page, forensic_store, page.url, clean_domain)
+        # =========================================================================
+        # PHASE 2: IMMEDIATE FINANCIAL EXECUTION (DEPOSIT & CASHIER)
+        # Prioritized immediately after login while session is fresh and Deposit is in view
+        # =========================================================================
+        logging.info("Executing Phase 4 Financial Execution immediately post-login...")
+        await phase_4_financial_execution(page, state_callback, creds=creds, otp_callback=otp_callback, forensic_store=forensic_store)
 
-        if state_callback:
-            state_callback("current_phase", "footer_legal")
-        await perform_smooth_footer_journey(page)
-        await harvest_footer_legal_intelligence(page, page.url, clean_domain, forensic_store)
+        # =========================================================================
+        # RECOVERY / RETURN-TO-LOBBY HANDSHAKE
+        # Ensure deposit modals are dismissed or page returns to main lobby for game traversal
+        # =========================================================================
+        async def recover_if_stranded_or_404():
+            try:
+                await close_popups(page)
+                await dismiss_role_dialogs(page)
+                cur_url = page.url
+                is_404 = "404" in cur_url or "404" in (await page.title()).lower()
+                if not is_404:
+                    is_404 = await page.evaluate("() => (/404/i.test(document.body.innerText) && /(oops|not\\s*found|sorry|error)/i.test(document.body.innerText))")
+                if is_404 or any(p in cur_url.lower() for p in ["/wallet", "/recharge", "/deposit", "/cashier", "/pay", "/order"]) or cur_url.endswith("/app"):
+                    logging.info(f"Returning from cashier/404 view ({cur_url}) back to active lobby ({active_lobby_url})...")
+                    await page.goto(active_lobby_url, wait_until="commit", timeout=10000)
+                    await page.wait_for_timeout(2000)
+                    await bypass_splash_screen(page, wait_timeout=2.0)
+                    await harvest_and_dismiss_popups(page, forensic_store, clean_domain)
+            except Exception as ret_err:
+                logging.debug(f"Lobby recovery notice: {ret_err}")
 
-        await phase_2_context_exploration(page, state_callback, creds=creds, otp_callback=otp_callback)
-        await phase_3_affiliate_profile(page, state_callback, creds=creds, otp_callback=otp_callback)
+        await recover_if_stranded_or_404()
 
-        # STAGE 2: Post-Login Social & Support Footprint (VIP / Member Drawers)
+        # =========================================================================
+        # STAGE 2: POST-LOGIN VIP SOCIAL & SUPPORT FOOTPRINT
+        # =========================================================================
         try:
             post_social = await harvest_social_channels(page, stage="post_login")
             forensic_store["social_intelligence"] = merge_social_intelligence(
@@ -200,7 +261,25 @@ async def crawl_and_record(
         except Exception as s_err2:
             logging.debug(f"Post-login social harvesting notice: {s_err2}")
 
-        await phase_4_financial_execution(page, state_callback, creds=creds, otp_callback=otp_callback, forensic_store=forensic_store)
+        # =========================================================================
+        # PHASE 3: BETTING & CASINO PLATFORM TRAVERSAL (SPORTSBOOK & CASINO LOBBIES)
+        # =========================================================================
+        await phase_2_context_exploration(page, state_callback, creds=creds, otp_callback=otp_callback)
+        await recover_if_stranded_or_404()
+        await phase_3_affiliate_profile(page, state_callback, creds=creds, otp_callback=otp_callback)
+        await recover_if_stranded_or_404()
+
+        # =========================================================================
+        # PHASE 4: HOMEPAGE APK HUNT & FOOTER LEGAL HARVESTING
+        # =========================================================================
+        if state_callback:
+            state_callback("current_phase", "homepage_apk")
+        await phase_homepage_apk_hunt(page, forensic_store, page.url, clean_domain)
+
+        if state_callback:
+            state_callback("current_phase", "footer_legal")
+        await perform_smooth_footer_journey(page)
+        await harvest_footer_legal_intelligence(page, page.url, clean_domain, forensic_store)
 
         if state_callback:
             state_callback("current_phase", "finalizing")

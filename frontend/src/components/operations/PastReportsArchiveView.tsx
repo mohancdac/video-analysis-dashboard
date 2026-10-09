@@ -17,7 +17,11 @@ import {
   Loader2,
   Calendar,
   Layers,
-  ArrowRight
+  ArrowRight,
+  RotateCcw,
+  Square,
+  Trash2,
+  Zap
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -31,6 +35,7 @@ interface TaskItem {
   progress: number;
   complaint_id?: string | null;
   complaint_date?: string | null;
+  report_id?: string | null;
   created_at?: string | null;
   completed_at?: string | null;
   processing_time_seconds?: number | null;
@@ -59,11 +64,98 @@ export function PastReportsArchiveView() {
     fetchTasks();
   }, []);
 
+  const [retryingTaskId, setRetryingTaskId] = useState<string | null>(null);
+  const [reinvestigatingTaskId, setReinvestigatingTaskId] = useState<string | null>(null);
+  const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null);
+
   const completedTasks = tasks.filter(
     (t) => t.status === "complete" || t.status === "completed"
   );
+  const failedTasks = tasks.filter((t) => t.status === "error");
 
-  const filteredTasks = completedTasks.filter((task) => {
+  const handleRetryTask = async (taskId: string) => {
+    setRetryingTaskId(taskId);
+    try {
+      const res = await axios.post(`/api/tasks/${taskId}/retry`);
+      toast.success(res.data?.message || `Task #${taskId} investigation restarted!`);
+      // Update state
+      setTasks((prev) =>
+        prev.map((t) => (t.id === taskId ? { ...t, status: "processing", progress: 0.05, error_message: null } : t))
+      );
+    } catch (err: any) {
+      toast.error(err.response?.data?.detail || err.message || `Failed to retry Task #${taskId}`);
+    } finally {
+      setRetryingTaskId(null);
+    }
+  };
+
+  const handleReinvestigate = async (taskId: string, targetName?: string) => {
+    const label = targetName ? `"${targetName}" (from Case #${taskId})` : `Case #${taskId}`;
+    const confirmMsg =
+      `⚡ LAUNCH NEW INVESTIGATION CASE?\n\n` +
+      `Are you sure you want to spawn a brand new investigation case for ${label}?\n\n` +
+      `• Target URL / Domain and Complaint metadata will be used for a fresh crawl.\n` +
+      `• A new Case ID will be assigned and autonomous recording will begin.\n` +
+      `• Existing court report & evidence for Case #${taskId} will remain 100% SAFE and PRESERVED.\n\n` +
+      `Click OK to proceed, or Cancel to abort.`;
+
+    if (!window.confirm(confirmMsg)) {
+      return;
+    }
+
+    setReinvestigatingTaskId(taskId);
+    try {
+      const res = await axios.post(`/api/tasks/${taskId}/reinvestigate`);
+      const newId = res.data?.new_task_id;
+      toast.success(res.data?.message || `Spawned fresh investigation Case #${newId}!`);
+      try {
+        const listRes = await axios.get("/api/analyses_detailed");
+        setTasks(listRes.data);
+      } catch {}
+      if (newId) {
+        router.push(`/?task=${newId}`);
+      }
+    } catch (err: any) {
+      toast.error(err.response?.data?.detail || err.message || `Failed to launch new investigation for Task #${taskId}`);
+    } finally {
+      setReinvestigatingTaskId(null);
+    }
+  };
+
+  const handleStopTask = async (taskId: string) => {
+    if (!window.confirm(`Stop active investigation for Task #${taskId}?`)) {
+      return;
+    }
+    try {
+      const res = await axios.post(`/api/tasks/${taskId}/stop`);
+      toast.success(res.data?.message || `Task #${taskId} investigation halted.`);
+      setTasks((prev) =>
+        prev.map((t) => (t.id === taskId ? { ...t, status: "error", error_message: "Investigation halted by user." } : t))
+      );
+    } catch (err: any) {
+      toast.error(err.response?.data?.detail || err.message || `Failed to stop Task #${taskId}`);
+    }
+  };
+
+  const handleDeleteTask = async (taskId: string) => {
+    if (!window.confirm(`⚠️ Permanently delete Case #${taskId} and all its forensic reports and evidence files?\n\nThis action cannot be undone.`)) {
+      return;
+    }
+    setDeletingTaskId(taskId);
+    try {
+      const res = await axios.delete(`/api/tasks/${taskId}`);
+      toast.success(res.data?.message || `Task #${taskId} deleted successfully.`);
+      setTasks((prev) => prev.filter((t) => t.id !== taskId));
+    } catch (err: any) {
+      toast.error(err.response?.data?.detail || err.message || `Failed to delete Task #${taskId}`);
+    } finally {
+      setDeletingTaskId(null);
+    }
+  };
+
+  const baseTasks = categoryFilter === "failed" ? failedTasks : completedTasks;
+
+  const filteredTasks = baseTasks.filter((task) => {
     const vname = (task.video_name || "").toLowerCase();
     const tid = (task.id || "").toLowerCase();
     const cid = (task.complaint_id || "").toLowerCase();
@@ -203,6 +295,16 @@ export function PastReportsArchiveView() {
             All Reports ({completedTasks.length})
           </button>
           <button
+            onClick={() => setCategoryFilter("failed")}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+              categoryFilter === "failed"
+                ? "bg-rose-600 text-white font-bold"
+                : "bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/60 hover:bg-rose-50"
+            }`}
+          >
+            <AlertTriangle className="w-3 h-3 text-rose-500" /> Failed / Needs Retry ({failedTasks.length})
+          </button>
+          <button
             onClick={() => setCategoryFilter("qr")}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1 ${
               categoryFilter === "qr"
@@ -248,6 +350,7 @@ export function PastReportsArchiveView() {
                   <th className="p-3.5">Analysis Badges</th>
                   <th className="p-3.5 text-center">View Report</th>
                   <th className="p-3.5 text-center">Quick Downloads</th>
+                  <th className="p-3.5 text-center">Manage</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -308,57 +411,147 @@ export function PastReportsArchiveView() {
 
                       <td className="p-3.5 whitespace-nowrap">
                         <div className="flex flex-wrap gap-1">
-                          {hasQR && (
-                            <span className="bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800 px-1.5 py-0.5 rounded text-[10px] font-bold flex items-center gap-1">
-                              <QrCode className="w-2.5 h-2.5" /> QR Captured
+                          {task.status === "error" ? (
+                            <span className="bg-rose-50 text-rose-800 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800 px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1" title={task.error_message || "Investigation failed"}>
+                              <AlertTriangle className="w-2.5 h-2.5 text-rose-500" /> Pipeline Failed
                             </span>
-                          )}
-                          {hasAPK && (
-                            <span className="bg-blue-50 text-blue-800 border border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800 px-1.5 py-0.5 rounded text-[10px] font-bold flex items-center gap-1">
-                              <Smartphone className="w-2.5 h-2.5" /> APK
-                            </span>
-                          )}
-                          {!hasQR && !hasAPK && (
-                            <span className="text-slate-400 text-[10px] italic">Standard Flow</span>
+                          ) : (
+                            <>
+                              {hasQR && (
+                                <span className="bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800 px-1.5 py-0.5 rounded text-[10px] font-bold flex items-center gap-1">
+                                  <QrCode className="w-2.5 h-2.5" /> QR Captured
+                                </span>
+                              )}
+                              {hasAPK && (
+                                <span className="bg-blue-50 text-blue-800 border border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800 px-1.5 py-0.5 rounded text-[10px] font-bold flex items-center gap-1">
+                                  <Smartphone className="w-2.5 h-2.5" /> APK
+                                </span>
+                              )}
+                              {!hasQR && !hasAPK && (
+                                <span className="text-slate-400 text-[10px] italic">Standard Flow</span>
+                              )}
+                            </>
                           )}
                         </div>
                       </td>
 
                       <td className="p-3.5 text-center whitespace-nowrap">
-                        <button
-                          onClick={() => router.push(`/?task=${task.id}&tab=reports`)}
-                          className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 transition-colors shadow-2xs"
-                        >
-                          <FileText className="w-3.5 h-3.5" /> Inspect Report <ArrowRight className="w-3 h-3" />
-                        </button>
+                        {task.status === "error" ? (
+                          <button
+                            disabled={retryingTaskId === task.id}
+                            onClick={() => handleRetryTask(task.id)}
+                            className="bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-bold text-xs px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+                          >
+                            {retryingTaskId === task.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <RotateCcw className="w-3.5 h-3.5" />
+                            )}
+                            Retry Case
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => router.push(`/?task=${task.id}&tab=reports`)}
+                            className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+                          >
+                            <FileText className="w-3.5 h-3.5" /> Inspect Report <ArrowRight className="w-3 h-3" />
+                          </button>
+                        )}
                       </td>
 
                       <td className="p-3.5 text-center whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1">
-                          <a
-                            href={`/api/analyses/${task.id}/export/docx`}
-                            download={task.report_id ? `${task.report_id}.docx` : true}
-                            title="Download Word Document"
-                            className="p-1.5 rounded border border-blue-200 hover:bg-blue-50 text-blue-700 dark:border-blue-800 dark:text-blue-300 transition-colors"
+                        {task.status === "error" ? (
+                          <span className="text-[10px] text-slate-400 italic">No report (Retry needed)</span>
+                        ) : (
+                          <div className="inline-flex items-center gap-1">
+                            <a
+                              href={`/api/analyses/${task.id}/export/docx`}
+                              download={task.report_id ? `${task.report_id}.docx` : true}
+                              title="Download Word Document"
+                              className="p-1.5 rounded border border-blue-200 hover:bg-blue-50 text-blue-700 dark:border-blue-800 dark:text-blue-300 transition-colors"
+                            >
+                              <span className="text-[10px] font-extrabold font-mono">DOCX</span>
+                            </a>
+                            <a
+                              href={`/api/analyses/${task.id}/export/pdf`}
+                              download={task.report_id ? `${task.report_id}.pdf` : true}
+                              title="Download PDF Report"
+                              className="p-1.5 rounded border border-emerald-200 hover:bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:text-emerald-300 transition-colors"
+                            >
+                              <span className="text-[10px] font-extrabold font-mono">PDF</span>
+                            </a>
+                            <a
+                              href={`/api/analyses/${task.id}/export/html`}
+                              download={task.report_id ? `${task.report_id}.html` : true}
+                              title="Download HTML Report"
+                              className="p-1.5 rounded border border-cyan-200 hover:bg-cyan-50 text-cyan-700 dark:border-cyan-800 dark:text-cyan-300 transition-colors"
+                            >
+                              <span className="text-[10px] font-extrabold font-mono">HTML</span>
+                            </a>
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="p-3.5 text-center whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          {/* Case 1: In-progress task -> Stop button */}
+                          {task.status === "processing" && (
+                            <button
+                              onClick={() => handleStopTask(task.id)}
+                              title="Stop Ongoing Investigation"
+                              className="p-1.5 rounded-lg border border-amber-200 hover:bg-amber-50 text-amber-700 dark:border-amber-900 dark:hover:bg-amber-950/40 dark:text-amber-400 transition-colors cursor-pointer"
+                            >
+                              <Square className="w-3.5 h-3.5 fill-current" />
+                            </button>
+                          )}
+
+                          {/* Case 2: Incomplete / Failed task -> Retry In-Place */}
+                          {task.status !== "complete" && task.status !== "completed" && task.status !== "processing" && (
+                            <button
+                              disabled={retryingTaskId === task.id}
+                              onClick={() => handleRetryTask(task.id)}
+                              title="Retry Investigation (Same Task ID)"
+                              className="p-1.5 rounded-lg border border-emerald-200 hover:bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:hover:bg-emerald-950/40 dark:text-emerald-400 transition-colors cursor-pointer flex items-center gap-1 text-[11px] font-bold"
+                            >
+                              {retryingTaskId === task.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <RotateCcw className="w-3.5 h-3.5" />
+                              )}
+                              <span>Retry</span>
+                            </button>
+                          )}
+
+                          {/* Case 3: Completed task -> Re-investigate as Fresh New Case */}
+                          {(task.status === "complete" || task.status === "completed") && (
+                            <button
+                              disabled={reinvestigatingTaskId === task.id}
+                              onClick={() => handleReinvestigate(task.id, domainPart || task.video_name)}
+                              title="Re-investigate Target as New Case # (Preserves current report)"
+                              className="p-1.5 rounded-lg border border-indigo-200 hover:bg-indigo-50 text-indigo-700 dark:border-indigo-900 dark:hover:bg-indigo-950/40 dark:text-indigo-400 transition-colors cursor-pointer flex items-center gap-1 text-[11px] font-bold"
+                            >
+                              {reinvestigatingTaskId === task.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                              )}
+                              <span>New Case</span>
+                            </button>
+                          )}
+
+                          {/* Case 4: Delete Case */}
+                          <button
+                            disabled={deletingTaskId === task.id}
+                            onClick={() => handleDeleteTask(task.id)}
+                            title="Permanently Delete Case"
+                            className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 dark:border-rose-900 dark:hover:bg-rose-950/40 dark:text-rose-400 transition-colors cursor-pointer"
                           >
-                            <span className="text-[10px] font-extrabold font-mono">DOCX</span>
-                          </a>
-                          <a
-                            href={`/api/analyses/${task.id}/export/pdf`}
-                            download={task.report_id ? `${task.report_id}.pdf` : true}
-                            title="Download PDF Report"
-                            className="p-1.5 rounded border border-emerald-200 hover:bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:text-emerald-300 transition-colors"
-                          >
-                            <span className="text-[10px] font-extrabold font-mono">PDF</span>
-                          </a>
-                          <a
-                            href={`/api/analyses/${task.id}/export/html`}
-                            download={task.report_id ? `${task.report_id}.html` : true}
-                            title="Download HTML Report"
-                            className="p-1.5 rounded border border-cyan-200 hover:bg-cyan-50 text-cyan-700 dark:border-cyan-800 dark:text-cyan-300 transition-colors"
-                          >
-                            <span className="text-[10px] font-extrabold font-mono">HTML</span>
-                          </a>
+                            {deletingTaskId === task.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="w-3.5 h-3.5" />
+                            )}
+                          </button>
                         </div>
                       </td>
                     </tr>

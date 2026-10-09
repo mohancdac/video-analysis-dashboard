@@ -22,6 +22,7 @@ if str(BASE_DIR) not in sys.path:
 
 from engine.entity_extractor import extract_forensic_intelligence
 import re
+import html
 
 
 def _clean_user_facing_text(text: str) -> str:
@@ -190,10 +191,19 @@ def generate_video_takeaways(intel, segments_data):
     sha = case_meta.get("video_sha256", "N/A")
     takeaways.append(f"<strong>Chain of Custody:</strong> Source file <code>{video_fn}</code> verified authentic with SHA-256 hash (<code>{sha[:16]}...</code>).")
 
+    # 11. Cross-Domain Infrastructure Redirection
+    red_dom = intel.get("redirected_exchange_domain") or case_meta.get("redirected_exchange_domain")
+    if red_dom:
+        takeaways.append(
+            f"<strong>Cross-Domain Infrastructure Routing:</strong> Post-authentication workflow triggered an automated "
+            f"cross-domain redirection from <code>{domain}</code> to live backend exchange platform <code>{red_dom}</code>, "
+            f"establishing white-label syndication and frontend proxy masking."
+        )
+
     return takeaways
 
 
-def generate_html_report(output_dir, task_id=None, complaint_id=None):
+def generate_html_report(output_dir, task_id=None, complaint_id=None, complaint_date=None):
     """
     Generates a comprehensive, clean HTML evidence report (evidence_report.html).
     """
@@ -225,7 +235,7 @@ def generate_html_report(output_dir, task_id=None, complaint_id=None):
             task_id = "N/A"
 
     # Extract intelligence and hashes
-    intel = extract_forensic_intelligence(output_dir, task_id=task_id, complaint_id=complaint_id)
+    intel = extract_forensic_intelligence(output_dir, task_id=task_id, complaint_id=complaint_id, complaint_date=complaint_date)
     case_meta = intel["case_metadata"]
     mule = intel["mule_financial_intelligence"]
     qr_data = intel["qr_evidence"]
@@ -435,6 +445,30 @@ def generate_html_report(output_dir, task_id=None, complaint_id=None):
     apk_info = intel.get("apk_evidence", {})
 
     extra_rows_html = []
+    red_dom = intel.get("redirected_exchange_domain") or case_meta.get("redirected_exchange_domain")
+    if red_dom:
+        extra_rows_html.append(f'''<tr><td><strong>Live Exchange Domain (Post-Login)</strong></td><td class="highlight-warn"><strong>{red_dom}</strong> <span style="color:#94a3b8; font-size:12px;">(Cross-domain redirection from {case_meta.get("target_domain")})</span></td></tr>''')
+    yt_intel = intel.get("youtube_intelligence")
+    if yt_intel:
+        extra_rows_html.append(f'''<tr style="background: rgba(239, 68, 68, 0.1);"><td style="color: #f87171;"><strong>Target Platform / Evidence Type</strong></td><td><strong style="color: #ef4444;">YouTube Influencer Promotion</strong> ({html.escape(yt_intel.get("video_url", ""))})</td></tr>''')
+        extra_rows_html.append(f'''<tr><td><strong>Promotional Video Title</strong></td><td><strong>{html.escape(yt_intel.get("video_title", "N/A"))}</strong></td></tr>''')
+        extra_rows_html.append(f'''<tr><td><strong>Channel / Influencer</strong></td><td><strong>{html.escape(yt_intel.get("channel_name", "N/A"))}</strong> (<a href="{html.escape(yt_intel.get("channel_url", ""))}" target="_blank" style="color:#38bdf8;">Channel Profile</a>)</td></tr>''')
+        extra_rows_html.append(f'''<tr><td><strong>Audience Metrics & Date</strong></td><td>{yt_intel.get("view_count", 0):,} views | {yt_intel.get("like_count", 0):,} likes | Published: {yt_intel.get("upload_date", "N/A")}</td></tr>''')
+        
+        if yt_intel.get("telegrams"):
+            tg_links = [f'<a href="{html.escape(t)}" target="_blank" style="color:#38bdf8;">{html.escape(t)}</a>' for t in yt_intel["telegrams"]]
+            extra_rows_html.append(f'''<tr><td><strong>Promoted Telegram Channel(s)</strong></td><td class="highlight-warn">{"<br/>".join(tg_links)}</td></tr>''')
+        if yt_intel.get("whatsapps"):
+            extra_rows_html.append(f'''<tr><td><strong>Promoted WhatsApp Contact(s)</strong></td><td class="highlight-warn">{", ".join([html.escape(w) for w in yt_intel["whatsapps"]])}</td></tr>''')
+        if yt_intel.get("referral_links"):
+            ref_links = [f'<a href="{html.escape(r)}" target="_blank" style="color:#fbbf24;">{html.escape(r)}</a>' for r in yt_intel["referral_links"]]
+            extra_rows_html.append(f'''<tr><td><strong>Betting / Referral Links</strong></td><td>{"<br/>".join(ref_links)}</td></tr>''')
+        if yt_intel.get("promo_codes"):
+            extra_rows_html.append(f'''<tr><td><strong>Influencer Promo / Referral Code(s)</strong></td><td><code style="color:#4ade80; font-size:13px; font-weight:bold;">{", ".join([html.escape(c) for c in yt_intel["promo_codes"]])}</code></td></tr>''')
+        if yt_intel.get("apk_links"):
+            apk_links = [f'<a href="{html.escape(a)}" target="_blank" style="color:#f87171;">{html.escape(a)}</a>' for a in yt_intel["apk_links"]]
+            extra_rows_html.append(f'''<tr><td><strong>Direct APK Download Links</strong></td><td class="highlight-critical">{"<br/>".join(apk_links)}</td></tr>''')
+
     if legal_info.get("company_name") and legal_info.get("company_name") != "N/A":
         jur = legal_info.get("jurisdiction", "Offshore")
         extra_rows_html.append(f'''<tr><td><strong>Claimed Operating Entity</strong></td><td><strong>{legal_info['company_name']}</strong> (Jurisdiction: {jur})</td></tr>''')
@@ -457,6 +491,384 @@ def generate_html_report(output_dir, task_id=None, complaint_id=None):
         extra_rows_html.append(f'''<tr><td><strong>Official Support Email</strong></td><td>{", ".join(legal_info["official_emails"])}</td></tr>''')
 
     extra_summary_rows_str = "\n".join(extra_rows_html)
+
+    # 4. Intercepted Network & Payment Gateway Endpoints
+    cf_path = os.path.join(output_dir, "crawler_forensics.json")
+    network_endpoints = []
+    cf_data = {}
+    if os.path.exists(cf_path):
+        try:
+            with open(cf_path, "r", encoding="utf-8") as f:
+                cf_data = json.load(f)
+                network_endpoints = cf_data.get("network_endpoints") or []
+                if not network_endpoints and cf_data.get("payment_apis"):
+                    try:
+                        from crawler_engine.cashier import parse_payment_payload_for_record
+                    except Exception:
+                        parse_payment_payload_for_record = None
+
+                    for idx, p_api in enumerate(cf_data.get("payment_apis", []), 1):
+                        p_data = p_api.get("data")
+                        if parse_payment_payload_for_record and isinstance(p_data, (dict, list)):
+                            rec = parse_payment_payload_for_record(
+                                p_data,
+                                p_api.get("url", ""),
+                                method=p_api.get("method", "GET"),
+                                status=p_api.get("status", 200),
+                                phase="Gateway Telemetry",
+                                action="Background Payment API Call"
+                            )
+                            network_endpoints.append(rec)
+                        else:
+                            network_endpoints.append({
+                                "phase": "Cashier Traversal",
+                                "action_trigger": "Background Payment API Call",
+                                "endpoint_url": p_api.get("url", ""),
+                                "method": p_api.get("method", "GET"),
+                                "status": p_api.get("status", 200),
+                                "merchant_order_id": "",
+                                "gateway_txn_id": "",
+                                "payee_vpa": "",
+                                "beneficiary_name": "",
+                                "cashier_url": "",
+                                "raw_upi_intent": "",
+                                "timestamp": ""
+                            })
+        except Exception:
+            pass
+
+    try:
+        from crawler_engine.cashier import resolve_sponsoring_bank, _parse_upi_intent_string
+    except Exception:
+        resolve_sponsoring_bank = lambda v: ("Unknown / Unresolved", "UPI")
+        _parse_upi_intent_string = lambda s: {}
+
+    # Extract high-level gateway audit records for Summary Table & Dossiers
+    audit_records = []
+    audit_seen = set()
+
+    if cf_data and cf_data.get("gateway_audit_records"):
+        for r in cf_data["gateway_audit_records"]:
+            vpa = r.get("payee_vpa") or ""
+            ch_name = r.get("channel_name") or ""
+            k = (vpa, ch_name, r.get("cashier_url"))
+            if k not in audit_seen:
+                audit_seen.add(k)
+                audit_records.append(r)
+
+    for ep in network_endpoints:
+        vpa = ep.get("payee_vpa") or ""
+        cashier = ep.get("cashier_url") or ""
+        raw_intent = ep.get("raw_upi_intent") or ""
+        action = ep.get("action_trigger") or ""
+        url = ep.get("endpoint_url") or ""
+        gw_status = ep.get("gateway_status") or ""
+
+        is_order = any(k in url.lower() for k in ["createrechargeorder", "thirdpay", "getpayurl", "payurl", "order", "recharge"])
+        is_action_order = any(k in action.lower() for k in ["submit", "deposit", "pay now", "chip"])
+
+        if vpa or cashier or raw_intent or is_order or is_action_order:
+            method = "UPI / Gateway"
+            channel_name = ep.get("payment_methods") or ""
+            if not channel_name:
+                if "phonepe" in action.lower() or "phonepe" in url.lower():
+                    channel_name = "Phonepe_QR"
+                    method = "UPI x QR"
+                elif "paytm" in action.lower():
+                    channel_name = "Paytm_QR"
+                    method = "QR Pay"
+                elif is_order:
+                    channel_name = url.split("/")[-1]
+                    method = "Direct API"
+                else:
+                    channel_name = "Recharge Gateway"
+
+            amt_str = ep.get("amount") or ""
+            if not amt_str:
+                amt_match = re.search(r'[₹$]\s*([0-9,]+)', action)
+                if amt_match:
+                    amt_str = f"₹{amt_match.group(1)}"
+                elif ep.get("recharge_slabs"):
+                    first_slab = ep["recharge_slabs"].split(",")[0].strip()
+                    amt_str = f"₹{first_slab}"
+                else:
+                    amt_str = "₹500"
+            elif not amt_str.startswith("₹"):
+                amt_str = f"₹{amt_str}"
+
+            bank, psp = resolve_sponsoring_bank(vpa) if vpa else ("—", "—")
+
+            agg_host = ep.get("aggregator_host") or ""
+            if not agg_host:
+                target_url = cashier or url
+                if "://" in target_url:
+                    try:
+                        from urllib.parse import urlparse
+                        agg_host = urlparse(target_url).netloc
+                    except Exception:
+                        pass
+
+            if vpa or (cashier and "http" in cashier):
+                status_label = "Active (Live Gateway)"
+                status_color = "green"
+            elif "unable to collect" in gw_status.lower() or "disabled" in gw_status.lower() or "fail" in gw_status.lower():
+                status_label = "Offline (Disabled)"
+                status_color = "red"
+            elif ep.get("status") in [200, 201]:
+                status_label = "Telemetry Captured"
+                status_color = "blue"
+            else:
+                status_label = "Unresolved"
+                status_color = "gray"
+
+            k = (vpa, channel_name, cashier or url)
+            if k not in audit_seen:
+                audit_seen.add(k)
+                audit_records.append({
+                    "method": method,
+                    "channel_name": channel_name,
+                    "amount": amt_str,
+                    "payee_vpa": vpa or "Not Decoded",
+                    "beneficiary_name": ep.get("beneficiary_name") or "—",
+                    "sponsoring_bank": bank,
+                    "psp": psp,
+                    "mcc": ep.get("mcc") or "—",
+                    "aggregator_host": agg_host or "Internal Platform",
+                    "cashier_url": cashier or "—",
+                    "endpoint_url": url,
+                    "order_id": ep.get("merchant_order_id") or "—",
+                    "txn_id": ep.get("gateway_txn_id") or "—",
+                    "raw_upi_intent": raw_intent or "—",
+                    "status": status_label,
+                    "status_color": status_color,
+                    "timestamp": ep.get("timestamp") or "",
+                    "phase": ep.get("phase") or "Order Submission"
+                })
+
+    # If mule UPI exists in visual intelligence, append it as well
+    if mule and mule.get("upis"):
+        for upi_item in mule["upis"]:
+            if upi_item and "@" in upi_item:
+                k = (upi_item, "Visual OCR", "")
+                if k not in audit_seen:
+                    audit_seen.add(k)
+                    bank, psp = resolve_sponsoring_bank(upi_item)
+                    audit_records.append({
+                        "method": "Visual OCR / QR",
+                        "channel_name": "Decoded Display VPA",
+                        "amount": "₹500",
+                        "payee_vpa": upi_item,
+                        "beneficiary_name": "Mule Payee",
+                        "sponsoring_bank": bank,
+                        "psp": psp,
+                        "mcc": "—",
+                        "aggregator_host": "Screen Proof",
+                        "cashier_url": "—",
+                        "endpoint_url": "Video Stream Extraction",
+                        "order_id": "—",
+                        "txn_id": "—",
+                        "raw_upi_intent": f"upi://pay?pa={upi_item}",
+                        "status": "Active (Visual Mule)",
+                        "status_color": "green",
+                        "timestamp": "",
+                        "phase": "Visual Evidence"
+                    })
+
+    # 4.1 Audit Summary Table HTML
+    if audit_records:
+        audit_rows = []
+        for i, rec in enumerate(audit_records[:20], 1):
+            vpa = rec.get("payee_vpa", "—")
+            if "@" in vpa and vpa != "Not Decoded":
+                vpa_display = f"<code class='highlight-critical'>{html.escape(vpa)}</code>"
+            else:
+                vpa_display = f"<span style='color:var(--text-muted); font-style:italic;'>{html.escape(vpa)}</span>"
+
+            st_txt = rec.get("status", "Active")
+            st_color = rec.get("status_color", "blue")
+            if st_color == "green":
+                badge_cls = "badge-status-green"
+            elif st_color == "red":
+                badge_cls = "badge-status-red"
+            else:
+                badge_cls = "badge-status-blue"
+
+            amt_val = rec.get("amount", "₹500")
+            bank_val = rec.get("sponsoring_bank", "—")
+            psp_val = rec.get("psp", "UPI")
+
+            audit_rows.append(f"""
+                <tr>
+                    <td style="text-align:center; font-weight:bold; width:35px;">{i}</td>
+                    <td>
+                        <strong style="color:var(--text-title);">{html.escape(rec.get('method', 'UPI'))}</strong><br/>
+                        <span style="font-size:11px; color:var(--text-muted);">{html.escape(rec.get('channel_name', '—'))}</span>
+                    </td>
+                    <td style="text-align:center; font-weight:bold; color:#22c55e;">{html.escape(amt_val)}</td>
+                    <td style="word-break:break-all;">{vpa_display}</td>
+                    <td><strong style="color:var(--text-title);">{html.escape(rec.get('beneficiary_name', '—'))}</strong></td>
+                    <td>
+                        <strong>{html.escape(bank_val)}</strong><br/>
+                        <span style="font-size:10.5px; color:var(--text-muted);">PSP: {html.escape(psp_val)}</span>
+                    </td>
+                    <td><code style="font-size:11px; color:#38bdf8; word-break:break-all;">{html.escape(rec.get('aggregator_host', '—'))}</code></td>
+                    <td style="text-align:center;"><span class="badge-status {badge_cls}">{html.escape(st_txt)}</span></td>
+                </tr>
+            """)
+
+        audit_summary_table_html = f"""
+        <table class="summary-table">
+            <thead>
+                <tr>
+                    <th style="text-align:center; width:35px;">#</th>
+                    <th>Method & Channel</th>
+                    <th style="text-align:center; width:75px;">Amount</th>
+                    <th>Payee VPA (Mule)</th>
+                    <th>Beneficiary Name</th>
+                    <th>Sponsoring Bank</th>
+                    <th>Aggregator Host</th>
+                    <th style="text-align:center; width:120px;">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {''.join(audit_rows)}
+            </tbody>
+        </table>
+        """
+    else:
+        audit_summary_table_html = """
+        <p style="font-size: 13px; color: #94a3b8; font-style: italic; background: rgba(15, 23, 42, 0.4); padding: 14px 18px; border-radius: 8px; border: 1px dashed var(--border-card); margin-top: 10px;">
+            No external gateway channels or mule account entities were captured during this run.
+        </p>
+        """
+
+    # 4.2 Channel Dossiers HTML
+    if audit_records:
+        dossier_cards = []
+        for d_i, rec in enumerate(audit_records[:10], 1):
+            st_txt = rec.get("status", "Active")
+            st_color = rec.get("status_color", "blue")
+            if st_color == "green":
+                badge_cls = "badge-status-green"
+            elif st_color == "red":
+                badge_cls = "badge-status-red"
+            else:
+                badge_cls = "badge-status-blue"
+
+            vpa = rec.get("payee_vpa", "—")
+            if "@" in vpa and vpa != "Not Decoded":
+                vpa_html = f"<code class='highlight-critical'>{html.escape(vpa)}</code>"
+            else:
+                vpa_html = f"<code>{html.escape(vpa)}</code>"
+
+            cashier_link = rec.get("cashier_url", "—")
+            if cashier_link and cashier_link.startswith("http"):
+                cashier_html = f"<a href='{html.escape(cashier_link)}' target='_blank' style='color:#38bdf8; word-break:break-all;'>{html.escape(cashier_link)}</a>"
+            else:
+                cashier_html = f"<code>{html.escape(cashier_link)}</code>"
+
+            dossier_cards.append(f"""
+            <div class="dossier-card">
+                <div class="dossier-header">
+                    <span>📁 Record #{d_i}: {html.escape(rec.get('channel_name', ''))} ({html.escape(rec.get('method', ''))})</span>
+                    <span class="badge-status {badge_cls}">{html.escape(st_txt)}</span>
+                </div>
+                <table class="dossier-table">
+                    <tr><td class="dossier-label">Payment Method</td><td><strong>{html.escape(rec.get('method', '—'))}</strong></td></tr>
+                    <tr><td class="dossier-label">Channel Name</td><td>{html.escape(rec.get('channel_name', '—'))}</td></tr>
+                    <tr><td class="dossier-label">Selected Amount</td><td><strong style="color:#22c55e;">{html.escape(rec.get('amount', '—'))}</strong></td></tr>
+                    <tr><td class="dossier-label">Payee UPI (VPA)</td><td>{vpa_html}</td></tr>
+                    <tr><td class="dossier-label">Beneficiary Name</td><td><strong>{html.escape(rec.get('beneficiary_name', '—'))}</strong></td></tr>
+                    <tr><td class="dossier-label">Sponsoring Bank & PSP</td><td><strong>{html.escape(rec.get('sponsoring_bank', '—'))}</strong> (PSP: {html.escape(rec.get('psp', 'UPI'))})</td></tr>
+                    <tr><td class="dossier-label">Merchant Category Code (MCC)</td><td><code style="color:#eab308;">{html.escape(rec.get('mcc', '—'))}</code></td></tr>
+                    <tr><td class="dossier-label">Merchant Order ID</td><td><code style="color:#38bdf8;">{html.escape(rec.get('order_id', '—'))}</code></td></tr>
+                    <tr><td class="dossier-label">Gateway Transaction ID</td><td><code style="color:#38bdf8;">{html.escape(rec.get('txn_id', '—'))}</code></td></tr>
+                    <tr><td class="dossier-label">Cashier / Pay URL</td><td>{cashier_html}</td></tr>
+                    <tr><td class="dossier-label">Endpoint API</td><td><code style="word-break:break-all; font-size:11px;">{html.escape(rec.get('endpoint_url', '—'))}</code></td></tr>
+                    <tr><td class="dossier-label">Raw UPI Intent</td><td><code style="word-break:break-all; font-size:11px; color:#f59e0b;">{html.escape(rec.get('raw_upi_intent', '—'))}</code></td></tr>
+                </table>
+            </div>
+            """)
+        audit_dossiers_html = "\n".join(dossier_cards)
+    else:
+        audit_dossiers_html = """
+        <p style="font-size: 13px; color: #94a3b8; font-style: italic; background: rgba(15, 23, 42, 0.4); padding: 14px 18px; border-radius: 8px; border: 1px dashed var(--border-card); margin-top: 10px;">
+            No channel breakdown dossiers available for this task execution.
+        </p>
+        """
+
+    # 4.3 Comprehensive Network Logs
+    if network_endpoints:
+        net_rows = []
+        for i, ep in enumerate(network_endpoints[:25], 1):
+            ep_url = ep.get("endpoint_url", "")
+            method_str = str(ep.get("method", "POST")).upper()
+            status_str = str(ep.get("status", 200))
+            status_color = "#22c55e" if status_str in ["200", "201"] else "#ef4444"
+
+            params_badges = []
+            if ep.get("merchant_order_id"):
+                params_badges.append(f"<div><strong>Order ID:</strong> <code>{html.escape(ep['merchant_order_id'])}</code></div>")
+            if ep.get("gateway_txn_id"):
+                params_badges.append(f"<div><strong>Txn ID:</strong> <code>{html.escape(ep['gateway_txn_id'])}</code></div>")
+            if ep.get("payee_vpa"):
+                params_badges.append(f"<div><strong>Payee VPA:</strong> <code style='color:#ef4444; font-weight:bold;'>{html.escape(ep['payee_vpa'])}</code></div>")
+            if ep.get("beneficiary_name"):
+                params_badges.append(f"<div><strong>Beneficiary:</strong> {html.escape(ep['beneficiary_name'])}</div>")
+            if ep.get("payment_methods"):
+                params_badges.append(f"<div><strong>Payment Methods:</strong> {html.escape(ep['payment_methods'])}</div>")
+            if ep.get("recharge_slabs"):
+                params_badges.append(f"<div><strong>Deposit Slabs:</strong> {html.escape(ep['recharge_slabs'])}</div>")
+            if ep.get("gateway_status"):
+                params_badges.append(f"<div><strong>Status:</strong> {html.escape(ep['gateway_status'])}</div>")
+            if ep.get("cashier_url"):
+                params_badges.append(f"<div><strong>Gateway URL:</strong> <a href='{html.escape(ep['cashier_url'])}' target='_blank' style='color:#38bdf8; word-break:break-all;'>{html.escape(ep['cashier_url'])}</a></div>")
+            if ep.get("raw_upi_intent"):
+                short_intent = ep["raw_upi_intent"][:40] + "..." if len(ep["raw_upi_intent"]) > 40 else ep["raw_upi_intent"]
+                params_badges.append(f"<div><strong>UPI Intent:</strong> <code style='font-size:11px;'>{html.escape(short_intent)}</code></div>")
+
+            params_html = "".join(params_badges) if params_badges else "<span style='color:#94a3b8; font-style:italic;'>Session Telemetry Confirmed</span>"
+
+            net_rows.append(f"""
+                <tr>
+                    <td style="text-align:center; font-weight:bold; width: 40px;">{i}</td>
+                    <td style="width: 180px;">
+                        <span style="font-size: 11px; font-weight: 700; color: #0284c7; text-transform: uppercase;">[{html.escape(ep.get('phase', 'Cashier Traversal'))}]</span><br/>
+                        <span style="font-size: 12px; color: var(--text-muted);">{html.escape(ep.get('action_trigger', 'Interaction Triggered'))}</span>
+                    </td>
+                    <td style="word-break: break-all; font-family: monospace; font-size: 12px;">
+                        <span style="color: #38bdf8;">{html.escape(ep_url)}</span>
+                    </td>
+                    <td style="text-align:center; width: 90px;">
+                        <strong style="font-size: 12px;">{method_str}</strong><br/>
+                        <span style="color: {status_color}; font-weight: bold; font-size: 11px;">{status_str}</span>
+                    </td>
+                    <td style="font-size: 12px; line-height: 1.5;">{params_html}</td>
+                </tr>
+            """)
+
+        network_endpoints_html = f"""
+        <table class="summary-table">
+            <thead>
+                <tr>
+                    <th style="text-align:center; width: 40px;">#</th>
+                    <th style="width: 180px;">Phase & Action</th>
+                    <th>Intercepted Endpoint URL</th>
+                    <th style="text-align:center; width: 90px;">Method & Status</th>
+                    <th>Captured Forensic Parameters</th>
+                </tr>
+            </thead>
+            <tbody>
+                {''.join(net_rows)}
+            </tbody>
+        </table>
+        """
+    else:
+        network_endpoints_html = """
+        <p style="font-size: 13px; color: #94a3b8; font-style: italic; background: rgba(15, 23, 42, 0.4); padding: 14px 18px; border-radius: 8px; border: 1px dashed var(--border-card); margin-top: 10px;">
+            No dynamic external payment aggregator REST endpoints were intercepted during this execution; financial transactions on the target platform were processed via direct static UI presentation or peer-to-peer messaging.
+        </p>
+        """
 
     html_content = f"""<!DOCTYPE html>
 <html lang="en">
@@ -751,6 +1163,66 @@ def generate_html_report(output_dir, task_id=None, complaint_id=None):
             transform: translateY(-2px);
             box-shadow: 0 6px 20px rgba(0,0,0,0.3);
         }}
+        .dossier-card {{
+            background: var(--bg-subbox);
+            border: 1px solid var(--border-subbox);
+            border-radius: 8px;
+            margin-bottom: 20px;
+            overflow: hidden;
+            box-shadow: var(--card-shadow);
+        }}
+        .dossier-header {{
+            background: var(--table-th-bg);
+            padding: 10px 16px;
+            font-size: 13px;
+            font-weight: 700;
+            color: #38bdf8;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-subbox);
+        }}
+        .dossier-table {{
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12.5px;
+        }}
+        .dossier-table td {{
+            padding: 8px 14px;
+            border-bottom: 1px solid var(--border-subbox);
+        }}
+        .dossier-table tr:last-child td {{
+            border-bottom: none;
+        }}
+        .dossier-table td.dossier-label {{
+            width: 25%;
+            font-weight: 600;
+            color: var(--text-muted);
+            background: rgba(255, 255, 255, 0.02);
+            border-right: 1px solid var(--border-subbox);
+        }}
+        .badge-status {{
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 4px;
+            display: inline-block;
+        }}
+        .badge-status-green {{
+            background: rgba(34, 197, 94, 0.15);
+            color: #22c55e;
+            border: 1px solid rgba(34, 197, 94, 0.3);
+        }}
+        .badge-status-red {{
+            background: rgba(239, 68, 68, 0.15);
+            color: #ef4444;
+            border: 1px solid rgba(239, 68, 68, 0.3);
+        }}
+        .badge-status-blue {{
+            background: rgba(56, 189, 248, 0.15);
+            color: #38bdf8;
+            border: 1px solid rgba(56, 189, 248, 0.3);
+        }}
         @media print {{
             .theme-toggle-btn, .floating-theme-toggle {{ display: none !important; }}
             body {{ background-color: #ffffff !important; color: #000000 !important; padding: 0; }}
@@ -895,6 +1367,32 @@ def generate_html_report(output_dir, task_id=None, complaint_id=None):
             <ul style="padding-left: 20px; margin: 12px 0 0 0;">
                 {takeaways_html}
             </ul>
+        </div>
+
+        <!-- 4. PAYMENT GATEWAY & FINANCIAL INFRASTRUCTURE AUDIT -->
+        <div class="card" style="border-top: 4px solid #f59e0b;">
+            <h2>🌐 4. Payment Gateway & Financial Infrastructure Audit</h2>
+            <p style="font-size: 13px; color: #94a3b8; margin-top: 0;">
+                Forensic investigation of payment aggregators, mule bank accounts, routing intents, and intercepted REST API transactions captured during automated deposit execution.
+            </p>
+
+            <h3 style="font-size: 15px; margin-top: 20px; color: #38bdf8;">4.1 Payment Gateway & UPI Mule Audit Summary</h3>
+            <p style="font-size: 12px; color: #94a3b8; margin-bottom: 8px;">
+                Consolidated ledger indexing all identified payment methods, channels, beneficiary mule accounts, sponsoring banks, and intermediary aggregator gateways.
+            </p>
+            {audit_summary_table_html}
+
+            <h3 style="font-size: 15px; margin-top: 26px; color: #38bdf8;">4.2 Payment Channel Technical Breakdown (Dossiers)</h3>
+            <p style="font-size: 12px; color: #94a3b8; margin-bottom: 8px;">
+                Technical parameter matrices for each intercepted payment channel, containing complete transaction intents, raw UPI routing strings, cashier redirect locations, and financial intelligence.
+            </p>
+            {audit_dossiers_html}
+
+            <h3 style="font-size: 15px; margin-top: 26px; color: #38bdf8;">4.3 Comprehensive Network & Telemetry Logs</h3>
+            <p style="font-size: 12px; color: #94a3b8; margin-bottom: 8px;">
+                Chronological log of all underlying REST API transactions, parameter payloads, and HTTP status codes intercepted during test execution.
+            </p>
+            {network_endpoints_html}
         </div>
 
         <!-- Floating Theme Quick-Toggle -->

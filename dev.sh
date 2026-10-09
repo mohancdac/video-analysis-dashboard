@@ -96,8 +96,11 @@ function start_services() {
     clean_all_ports
 
     # 1. Start FastAPI Backend
-    echo -e "\n${BLUE}[1/2] Launching FastAPI Backend on port 8000...${NC}"
-    python -m uvicorn api:app --host 0.0.0.0 --port 8000 --reload > "$LOG_DIR/backend.log" 2>&1 &
+    python -m uvicorn api:app --host 0.0.0.0 --port 8000 --reload \
+        --reload-exclude "outputs/*" \
+        --reload-exclude "uploads/*" \
+        --reload-exclude "temp_videos/*" \
+        --reload-exclude ".logs/*" > "$LOG_DIR/backend.log" 2>&1 &
     local backend_pid=$!
     echo $backend_pid > "$PID_DIR/backend.pid"
     echo -e "${GREEN}✓ FastAPI Backend started (PID: $backend_pid). Logs: .logs/backend.log${NC}"

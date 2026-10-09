@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { 
   Activity, 
@@ -36,18 +36,38 @@ export function SystemTaskManagerModal() {
   const [isLoading, setIsLoading] = useState(false);
   const [cancellingId, setCancellingId] = useState<number | null>(null);
   const [cleaningStale, setCleaningStale] = useState(false);
+  const consecutiveFailuresRef = useRef<number>(0);
 
   const fetchStatus = async () => {
     try {
       const [healthRes, tasksRes] = await Promise.all([
-        axios.get("/api/health").catch(() => null),
-        axios.get("/api/tasks/active").catch(() => ({ data: [] })),
+        axios.get("/api/health", { timeout: 5000 }).catch(() => null),
+        axios.get("/api/tasks/active", { timeout: 5000 }).catch(() => null),
       ]);
 
-      setIsBackendHealthy(healthRes?.status === 200);
-      setActiveTasks(tasksRes.data || []);
+      const isHealthy = healthRes?.status === 200 || tasksRes?.status === 200;
+
+      if (isHealthy) {
+        consecutiveFailuresRef.current = 0;
+        setIsBackendHealthy(true);
+        if (tasksRes?.data && Array.isArray(tasksRes.data)) {
+          setActiveTasks(tasksRes.data);
+        }
+      } else {
+        consecutiveFailuresRef.current += 1;
+        // Require 3 consecutive failed cycles (12 seconds) before marking API offline
+        // to prevent false "API Offline" flickers during heavy CPU / video processing spikes
+        if (consecutiveFailuresRef.current >= 3) {
+          setIsBackendHealthy(false);
+          setActiveTasks([]);
+        }
+      }
     } catch {
-      setIsBackendHealthy(false);
+      consecutiveFailuresRef.current += 1;
+      if (consecutiveFailuresRef.current >= 3) {
+        setIsBackendHealthy(false);
+        setActiveTasks([]);
+      }
     }
   };
 
@@ -95,8 +115,10 @@ export function SystemTaskManagerModal() {
           className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
             activeTasks.length > 0
               ? "bg-amber-500/10 border-amber-500/30 text-amber-500 hover:bg-amber-500/20 animate-pulse"
-              : isBackendHealthy
+              : isBackendHealthy === true
               ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-500 hover:bg-emerald-500/20"
+              : isBackendHealthy === null
+              ? "bg-slate-500/10 border-slate-500/30 text-slate-500"
               : "bg-red-500/10 border-red-500/30 text-red-500 hover:bg-red-500/20"
           }`}
           title="Click to manage ongoing tasks and view server status"
@@ -105,16 +127,20 @@ export function SystemTaskManagerModal() {
           <span>
             {activeTasks.length > 0
               ? `${activeTasks.length} Active Job${activeTasks.length > 1 ? "s" : ""}`
-              : isBackendHealthy
+              : isBackendHealthy === true
               ? "System Healthy"
+              : isBackendHealthy === null
+              ? "Connecting..."
               : "API Offline"}
           </span>
           <span
             className={`w-2 h-2 rounded-full ${
               activeTasks.length > 0
                 ? "bg-amber-500 animate-ping"
-                : isBackendHealthy
+                : isBackendHealthy === true
                 ? "bg-emerald-500"
+                : isBackendHealthy === null
+                ? "bg-slate-400 animate-pulse"
                 : "bg-red-500"
             }`}
           />

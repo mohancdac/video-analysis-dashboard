@@ -112,7 +112,7 @@ async def inspect_and_harvest_dialog_apks(page: Page, forensic_store: dict = Non
         apk_links = await page.evaluate("""() => {
             const found = [];
             const dialogs = document.querySelectorAll(
-                '[role="dialog"], [aria-modal="true"], .van-dialog, .van-popup, .modal, .ant-modal, [class*="dialog"], [class*="modal"]'
+                '[role="dialog"], [aria-modal="true"], .van-dialog, .van-popup, .modal, .ant-modal, [class*="dialog"], [class*="modal"], [class*="z-[999]"], [class*="z-[5000]"], div.fixed.inset-0:not([class*="pointer-events-none"])'
             );
             for (const d of dialogs) {
                 const r = d.getBoundingClientRect();
@@ -159,7 +159,8 @@ async def inspect_and_harvest_dialog_promos(page: Page, forensic_store: dict = N
         has_dialog = await page.evaluate("""() => {
             const dialogs = document.querySelectorAll(
                 '[role="dialog"], [aria-modal="true"], .van-dialog, .van-popup, .modal, .ant-modal, ' +
-                '[class*="dialog"], [class*="modal"], [class*="announcement"], [class*="notice"], [class*="promo"]'
+                '[class*="dialog"], [class*="modal"], [class*="announcement"], [class*="notice"], [class*="promo"], ' +
+                '[class*="z-[999]"], [class*="z-[5000]"], div.fixed.inset-0:not([class*="pointer-events-none"])'
             );
             for (const d of dialogs) {
                 const r = d.getBoundingClientRect();
@@ -213,9 +214,9 @@ async def phase_homepage_apk_hunt(page: Page, forensic_store: dict = None, base_
     current_base = base_url or page.url
     current_dom = domain or urlparse(current_base).netloc.replace("www.", "").lower()
 
-    async def _scan_current_page_for_apks(source_label: str):
+    async def _scan_target_page_for_apks(target_p: Page, source_label: str):
         try:
-            apk_triggers = await page.evaluate("""() => {
+            apk_triggers = await target_p.evaluate("""() => {
                 const results = [];
                 const elements = document.querySelectorAll(
                     'a[href*=".apk" i], a[download*=".apk" i], [class*="download" i], [id*="download" i], ' +
@@ -242,13 +243,13 @@ async def phase_homepage_apk_hunt(page: Page, forensic_store: dict = None, base_
             for trig in apk_triggers:
                 u = trig.get("url")
                 if u and (u.startswith("http") or u.endswith(".apk") or "/" in u):
-                    asyncio.create_task(download_apk_in_background(u, page.url, current_dom, source_label, forensic_store))
+                    asyncio.create_task(download_apk_in_background(u, target_p.url, current_dom, source_label, forensic_store))
                     forensic_store.setdefault("active_downloads", []).append({"url": u, "source": source_label})
                     logging.info(f"APK trigger found on {source_label}: {u[:80]}")
         except Exception as e:
             logging.debug(f"APK scan error on {source_label}: {e}")
 
-    await _scan_current_page_for_apks("homepage_widget")
+    await _scan_target_page_for_apks(page, "homepage_widget")
 
     homepage_url = page.url
     nav_subpage_url = None
@@ -282,18 +283,40 @@ async def phase_homepage_apk_hunt(page: Page, forensic_store: dict = None, base_
         if candidate not in subpage_candidates:
             subpage_candidates.append(candidate)
 
-    for subpage_url in subpage_candidates[:4]:
-        try:
-            parsed = urlparse(subpage_url if subpage_url.startswith("http") else base_root + "/" + subpage_url.lstrip("/"))
-            full_subpage = parsed.geturl() if parsed.scheme else base_root + subpage_url
+    # Use isolated temporary probe page so we never hijack or strand the main session tab
+    probe_page = None
+    try:
+        if hasattr(page, "context") and page.context:
+            probe_page = await page.context.new_page()
+    except Exception:
+        probe_page = None
 
-            logging.info(f"APK Subpage Probe: navigating to {full_subpage}")
-            resp = await page.goto(full_subpage, wait_until="domcontentloaded", timeout=8000)
-            if resp and resp.status in (200, 304):
-                await page.wait_for_timeout(1500)
-                await _scan_current_page_for_apks(f"apk_subpage:{full_subpage}")
-                if forensic_store.get("apks"):
-                    logging.info(f"APK found on subpage {full_subpage}! Stopping subpage probe.")
-                    break
-        except Exception as e:
-            logging.debug(f"Subpage probe {subpage_url} failed: {e}")
+    active_probe = probe_page if probe_page else page
+
+    try:
+        for subpage_url in subpage_candidates[:4]:
+            try:
+                parsed = urlparse(subpage_url if subpage_url.startswith("http") else base_root + "/" + subpage_url.lstrip("/"))
+                full_subpage = parsed.geturl() if parsed.scheme else base_root + subpage_url
+
+                logging.info(f"APK Subpage Probe: probing {full_subpage}")
+                resp = await active_probe.goto(full_subpage, wait_until="domcontentloaded", timeout=8000)
+                if resp and resp.status in (200, 304):
+                    await active_probe.wait_for_timeout(1500)
+                    await _scan_target_page_for_apks(active_probe, f"apk_subpage:{full_subpage}")
+                    if forensic_store.get("apks"):
+                        logging.info(f"APK found on subpage {full_subpage}! Stopping subpage probe.")
+                        break
+            except Exception as e:
+                logging.debug(f"Subpage probe {subpage_url} failed: {e}")
+    finally:
+        if probe_page:
+            try:
+                await probe_page.close()
+            except Exception:
+                pass
+        elif page.url != homepage_url:
+            try:
+                await page.goto(homepage_url, wait_until="domcontentloaded", timeout=8000)
+            except Exception:
+                pass

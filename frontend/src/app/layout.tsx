@@ -19,8 +19,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className={`${inter.className} bg-slate-50 overflow-hidden flex flex-col h-screen text-slate-900`}>
+    <html lang="en" suppressHydrationWarning>
+      <body className={`${inter.className} bg-slate-50 overflow-hidden flex flex-col h-screen text-slate-900`} suppressHydrationWarning>
         <Header />
         <div className="flex flex-1 overflow-hidden">
           <Suspense fallback={<div className="w-72 bg-white border-r border-slate-200 hidden md:block" />}>

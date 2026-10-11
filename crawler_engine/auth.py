@@ -258,7 +258,19 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                     modal_open = True
                     break
 
-        if not modal_open and not active_iframe:
+        # Check if login inputs are already visible on screen (e.g. /login landing page)
+        has_visible_login_inputs = False
+        try:
+            pw_cands = page.locator("input[type='password'], input[name='password'], input[placeholder*='password' i]")
+            for pwi in range(await pw_cands.count()):
+                if await pw_cands.nth(pwi).is_visible():
+                    has_visible_login_inputs = True
+                    logging.info("✔ Visible login password input already present on screen. Skipping header trigger sweep.")
+                    break
+        except Exception:
+            pass
+
+        if not modal_open and not active_iframe and not has_visible_login_inputs:
             header_selectors = [
                 "h2:has-text('LOGIN')", "h2:has-text('Login')", "h2:has-text('Log In')",
                 "h1:has-text('LOGIN')", "h1:has-text('Login')", "h1:has-text('Log In')",
@@ -289,6 +301,9 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                         btn_text = (await cand.inner_text()).strip()
                         if "register" in btn_text.lower() and "login" in btn_text.lower():
                             continue  # Skip composite parent wrapper
+                        # Prioritize real seed credentials over demo login when creds are available
+                        if "demo" in btn_text.lower() and (creds.get("username") or creds.get("username_val") or creds.get("mobile")):
+                            continue
                         if 1 < len(btn_text) < 40 and any(k in btn_text.lower() for k in ["log in", "login", "sign in"]):
                             logging.info(f"Found visible header login trigger ('{btn_text}' via {sel}). Clicking...")
                             await cand.click(force=True)

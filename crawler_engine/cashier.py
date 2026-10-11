@@ -1124,12 +1124,17 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
         # =========================================================================
         logging.info("[CASHIER-HUB-1] Scanning on-screen direct deposit triggers...")
         primary_deposit_selectors = [
-            # Exchange & Sportsbook Direct Selectors
+            # Exchange & Sportsbook Direct Selectors (Powerplay, SkyExchange, Lotus365, BigBull)
+            "button:has-text('Deposit Now')", "a:has-text('Deposit Now')", "div:has-text('Deposit Now')",
+            "button:has-text('DEPOSIT NOW')", "a:has-text('DEPOSIT NOW')", "div:has-text('DEPOSIT NOW')",
+            ".header-deposit", "[class*='header'] [class*='deposit' i]",
             "a.deposit_btn", ".wallet_header a", ".depo-and-wdrl-sec a",
             "li.wallet_header a", "a.deposit_btn span",
             # English
             "button:has-text('DEPOSIT')", "button:has-text('Deposit')",
             "a:has-text('DEPOSIT')", "a:has-text('Deposit')",
+            "div:has-text('DEPOSIT')", "div:has-text('Deposit')",
+            "span:has-text('DEPOSIT')", "span:has-text('Deposit')",
             "div:text-is('Deposit')", "div:text-is('DEPOSIT')", "div[class*='cursor-pointer']:has-text('Deposit')",
             "[role='button']:has-text('DEPOSIT')", "[role='button']:has-text('Deposit')",
             "a[href*='deposit' i]", "button[onclick*='deposit' i]",
@@ -1165,7 +1170,8 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                     loc = locs.nth(i)
                     if await loc.is_visible():
                         text_peek = ((await loc.inner_text()) or "").strip()
-                        if not is_safe_action_text(text_peek):
+                        # Strictly ignore overly broad container elements and unsafe ledger/statement items
+                        if len(text_peek) > 40 or not is_safe_action_text(text_peek):
                             continue
                         logging.info(f"[CASHIER-HUB-1] ✔ Found direct Deposit element ({d_sel}: '{text_peek}')! Clicking...")
                         txn_tracker["phase"] = "Gateway Discovery"
@@ -1315,6 +1321,14 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                         if cashier_reached:
                             break
 
+                    if not cashier_reached:
+                        logging.info("[CASHIER-HUB-2] Bottom/Sidebar nav clicked but no inner deposit button found. Recovering to home view...")
+                        try:
+                            await page.go_back()
+                            await page.wait_for_timeout(1500)
+                        except Exception:
+                            pass
+
             except Exception as h2_err:
                 logging.debug(f"[CASHIER-HUB-2] Bottom navbar sweep error: {h2_err}")
 
@@ -1382,8 +1396,8 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
         await page.wait_for_timeout(2000)
 
         # =========================================================================
-        # 0A. EXCHANGE WHATSAPP / TELEGRAM DEPOSIT MODAL HARVESTING
-        # Specifically handles Indian Cricket Exchanges (BigBull365, SkyExchange, etc.)
+        # 0A. EXCHANGE WHATSAPP / TELEGRAM DEPOSIT MODAL & TRIGGER HARVESTING
+        # Specifically handles Indian Cricket Exchanges (BigBull365, SkyExchange, Powerplay, etc.)
         # =========================================================================
         wa_modal_found = False
         wa_modal_selectors = [
@@ -1432,9 +1446,31 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
             except Exception as wa_err:
                 logging.debug(f"WhatsApp modal check notice: {wa_err}")
 
+        # Scan for on-screen visible WhatsApp deposit icons/links (e.g. header support icon)
+        try:
+            on_page_wa = page.locator("a[href*='wa.me'], a[href*='whatsapp.com'], a[href*='api.whatsapp.com'], [class*='whatsapp' i] a, a:has([class*='whatsapp' i])")
+            op_count = await on_page_wa.count()
+            for op_i in range(min(op_count, 5)):
+                op_el = on_page_wa.nth(op_i)
+                if await op_el.is_visible():
+                    op_href = (await op_el.get_attribute("href") or "").strip()
+                    if op_href and any(dom in op_href.lower() for dom in ["wa.me", "whatsapp.com"]):
+                        deposit_channels = forensic_store.setdefault("deposit_channels", [])
+                        if op_href not in deposit_channels:
+                            deposit_channels.append(f"WhatsApp Deposit Link: {op_href}")
+                            logging.info(f"[CASHIER] ✔ Captured On-Screen WhatsApp Deposit Link: {op_href}")
+                        wa_nums = re.findall(r"(?:wa\.me/(?:\+?91)?)(\d{10})", op_href)
+                        for wn in wa_nums:
+                            wn_entry = f"WhatsApp Deposit: {wn}"
+                            if wn_entry not in deposit_channels:
+                                deposit_channels.append(wn_entry)
+                                logging.info(f"[CASHIER] ✔ Captured WhatsApp Phone: {wn}")
+        except Exception as op_wa_err:
+            logging.debug(f"On-screen WhatsApp check notice: {op_wa_err}")
+
         if wa_modal_found:
-            logging.info("[CASHIER] ✔ WhatsApp deposit rails captured. Waiting 3s for video evidence recording...")
-            await page.wait_for_timeout(3000)
+            logging.info("[CASHIER] ✔ WhatsApp deposit rails captured. Waiting 2s for video evidence recording...")
+            await page.wait_for_timeout(2000)
             try:
                 close_btn = page.locator("#whatsup-depositModal button, .whatsup-modal-wrapper button, [data-bs-dismiss='modal'], [data-dismiss='modal'], .modal .close, .modal .btn-close").first
                 if await close_btn.count() > 0 and await close_btn.is_visible():
@@ -1442,7 +1478,6 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                     await page.wait_for_timeout(1000)
             except Exception:
                 pass
-            return
 
         await close_popups(page)
         await solve_cloudflare_turnstile(page)

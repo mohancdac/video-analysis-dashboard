@@ -174,8 +174,23 @@ async def crawl_and_record(
             except Exception as e:
                 logging.error(f"Commit navigation fallback failed: {e}")
 
-        await wait_for_rendering(page, timeout_ms=8000)
+        rendered = await wait_for_rendering(page, timeout_ms=8000)
         await solve_cloudflare_turnstile(page)
+
+        # Blank page recovery (handles hung affiliate redirects / protocol errors like refpa3665.com)
+        if not rendered:
+            try:
+                body_len = await page.evaluate("() => document.body ? (document.body.innerText || '').trim().length : 0")
+                if body_len < 5:
+                    logging.warning(f"🚨 Page rendered empty DOM on {normalized_url}. Probing fallback navigation...")
+                    await page.goto(normalized_url, wait_until="load", timeout=12000)
+                    await page.wait_for_timeout(2000)
+                    rendered = await wait_for_rendering(page, timeout_ms=5000)
+                    if not rendered and await page.evaluate("() => document.body ? (document.body.innerText || '').trim().length : 0") < 5:
+                        forensic_store["crawler_error"] = f"Target host '{clean_domain}' rendered a blank canvas. Upstream HTTP handshake or CDN geo-restriction prevented client rendering."
+                        logging.warning(f"Target host '{clean_domain}' failed client rendering.")
+            except Exception as bp_err:
+                logging.debug(f"Blank page recovery note: {bp_err}")
 
         await bypass_splash_screen(page, wait_timeout=3.0)
         await harvest_and_dismiss_popups(page, forensic_store, clean_domain)

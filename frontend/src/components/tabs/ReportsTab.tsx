@@ -62,7 +62,7 @@ export function ReportsTab({ summaryData, taskId }: { summaryData: any; taskId?:
   if (!summaryData) return null;
 
   const activeTaskId = taskId || summaryData?.task_id || summaryData?.id || summaryData?.metadata?.task_id || "227";
-  const reportFileName = (ext: string) => summaryData?.report_id ? `${summaryData.report_id}.${ext}` : undefined;
+  const reportFileName = (ext: string) => summaryData?.report_id ? `${summaryData.report_id.replace(/\//g, '_')}.${ext}` : undefined;
   const [isDispatching, setIsDispatching] = useState(false);
   const [exportingFmt, setExportingFmt] = useState<string | null>(null);
 

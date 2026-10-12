@@ -350,6 +350,7 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                     base_url + "/#/user/login",
                     base_url + "/account/login"
                 ]
+                route_landed = False
                 for login_route in login_routes:
                     logging.info(f"No on-screen login inputs found. Probing direct login route: {login_route}")
                     try:
@@ -357,9 +358,18 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                         await page.wait_for_timeout(2000)
                         if await page.locator("input[type='password'], input[placeholder*='password' i], input[type='number'], input[type='tel']").count() > 0:
                             logging.info(f"✔ Successfully landed on login route: {login_route}")
+                            route_landed = True
                             break
                     except Exception as route_e:
                         logging.debug(f"Direct login route attempt notice: {route_e}")
+
+                if not route_landed and page.url != cur_url:
+                    try:
+                        logging.info(f"Direct login route probes failed or hit 404. Reverting from '{page.url}' back to '{cur_url}'...")
+                        await page.goto(cur_url, wait_until="domcontentloaded", timeout=8000)
+                        await page.wait_for_timeout(1500)
+                    except Exception as rev_e:
+                        logging.debug(f"Login route revert notice: {rev_e}")
 
         active_modal = None
         for m_sel in ['.loginModal', '[class*="loginModal"], [class*="login-modal"]', '[role="dialog"]', '.van-popup', '.modal']:

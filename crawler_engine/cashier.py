@@ -1393,6 +1393,14 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                 except Exception:
                     pass
 
+            if not cashier_reached and page.url != cur_url:
+                try:
+                    logging.info(f"[CASHIER-HUB-4] Probes did not match cashier. Reverting from '{page.url}' back to lobby '{cur_url}'...")
+                    await page.goto(cur_url, wait_until="domcontentloaded", timeout=8000)
+                    await page.wait_for_timeout(1500)
+                except Exception as rev_err:
+                    logging.debug(f"[CASHIER-HUB-4] Revert notice: {rev_err}")
+
         await page.wait_for_timeout(2000)
 
         # =========================================================================

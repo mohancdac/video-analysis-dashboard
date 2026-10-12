@@ -64,7 +64,8 @@ def send_web_investigator_callback(
     job_id: str = None,
     target_id: str = None,
     max_retries: int = 3,
-    callback_url: str = None
+    callback_url: str = None,
+    custom_filename: str = None
 ) -> bool:
     """
     Sends forensic evidence callback to OG-PRATS web-investigator endpoint via multipart/form-data.
@@ -77,10 +78,32 @@ def send_web_investigator_callback(
       - job_id (str, optional): Echoed back from original job
       - target_id (str, optional): Echoed back from original target
       - file (binary, required if status='completed'): PDF or DOCX evidence report
+      - filename (str, optional): Standardized report filename (e.g. Web-OGAI_2026_397-12102026-In999uu-11Oct2026.docx)
     """
     url = callback_url or OG_PRATS_CALLBACK_URL
     status_clean = status.strip().lower()
     
+    # Resolve upload filename conforming to official OGAI specification
+    upload_filename = None
+    if report_file_path:
+        if custom_filename:
+            upload_filename = custom_filename
+        else:
+            base_name = os.path.basename(report_file_path)
+            if base_name in ["evidence_report.docx", "evidence.docx", "evidence_report.pdf"]:
+                clean_target = str(channel or "").replace("https://", "").replace("http://", "").split("/")[0].replace("www.", "")
+                clean_slug = clean_target.split(".")[0].capitalize() if clean_target else "Target"
+                now_str = datetime.now().strftime("%d%b%Y")
+                yr_str = str(datetime.now().year)
+                c_part = str(complaint_number).split("-")[0].strip() if complaint_number else "Case"
+                file_ext = os.path.splitext(report_file_path)[1].lower() or ".docx"
+                upload_filename = f"Web-OGAI_{yr_str}_{c_part}-{clean_slug}-{now_str}{file_ext}"
+            else:
+                upload_filename = base_name
+
+        # Sanitize to ensure clean filename across OS and filesystems
+        upload_filename = upload_filename.replace("/", "_").replace("\\", "_")
+
     data = {
         "complaint_number": str(complaint_number),
         "channel": str(channel),
@@ -89,6 +112,9 @@ def send_web_investigator_callback(
         "url": str(channel)
     }
     
+    if upload_filename:
+        data["filename"] = upload_filename
+    
     if job_id:
         data["job_id"] = str(job_id)
     if target_id:
@@ -96,7 +122,7 @@ def send_web_investigator_callback(
     if error and status_clean == "failed":
         data["error"] = str(error)
 
-    logger.info(f"Preparing OG-PRATS callback for Complaint #{complaint_number}, Target: {channel}, Status: {status_clean}")
+    logger.info(f"Preparing OG-PRATS callback for Complaint #{complaint_number}, Target: {channel}, Status: {status_clean}, File: {upload_filename or 'None'}")
 
     last_status = "Connection Error / Timeout"
     last_preview = f"Failed after {max_retries} attempts"
@@ -109,7 +135,7 @@ def send_web_investigator_callback(
                 
                 with open(report_file_path, "rb") as report_file:
                     files = {
-                        "file": (os.path.basename(report_file_path), report_file, mime_type)
+                        "file": (upload_filename or os.path.basename(report_file_path), report_file, mime_type)
                     }
                     resp = requests.post(url, data=data, files=files, timeout=60)
             else:
@@ -126,7 +152,7 @@ def send_web_investigator_callback(
                     "status": status_clean,
                     "job_id": job_id,
                     "target_id": target_id,
-                    "report_file": os.path.basename(report_file_path) if report_file_path else None,
+                    "report_file": upload_filename or (os.path.basename(report_file_path) if report_file_path else None),
                     "http_status": f"HTTP {resp.status_code} OK",
                     "success": True,
                     "response_preview": resp.text[:250]
@@ -155,7 +181,7 @@ def send_web_investigator_callback(
         "status": status_clean,
         "job_id": job_id,
         "target_id": target_id,
-        "report_file": os.path.basename(report_file_path) if report_file_path else None,
+        "report_file": upload_filename or (os.path.basename(report_file_path) if report_file_path else None),
         "http_status": last_status,
         "success": False,
         "response_preview": last_preview

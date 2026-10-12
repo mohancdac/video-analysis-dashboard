@@ -254,8 +254,25 @@ async def crawl_and_record(
                 is_404 = "404" in cur_url or "404" in (await page.title()).lower()
                 if not is_404:
                     is_404 = await page.evaluate("() => (/404/i.test(document.body.innerText) && /(oops|not\\s*found|sorry|error)/i.test(document.body.innerText))")
-                if is_404 or any(p in cur_url.lower() for p in ["/wallet", "/recharge", "/deposit", "/cashier", "/pay", "/order"]) or cur_url.endswith("/app"):
-                    logging.info(f"Returning from cashier/404 view ({cur_url}) back to active lobby ({active_lobby_url})...")
+
+                # Blank canvas / empty DOM detection (prevents white screen from unauthenticated SPA shells like polymarket.com/profile)
+                is_blank = False
+                try:
+                    body_len = await page.evaluate("() => document.body ? (document.body.innerText || '').trim().length : 0")
+                    is_blank = (body_len < 10)
+                except Exception:
+                    is_blank = False
+
+                should_recover = (
+                    is_404
+                    or is_blank
+                    or cur_url == "about:blank"
+                    or any(p in cur_url.lower() for p in ["/wallet", "/recharge", "/deposit", "/cashier", "/pay", "/order", "/profile"])
+                    or cur_url.endswith("/app")
+                )
+
+                if should_recover and cur_url != active_lobby_url:
+                    logging.info(f"Returning from cashier/blank/stranded view ({cur_url}, blank={is_blank}) back to active lobby ({active_lobby_url})...")
                     await page.goto(active_lobby_url, wait_until="commit", timeout=10000)
                     await page.wait_for_timeout(2000)
                     await bypass_splash_screen(page, wait_timeout=2.0)

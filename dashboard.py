@@ -1157,10 +1157,13 @@ if not output_dir:
                                 try:
                                     d_resp = requests.get(f"http://127.0.0.1:8000/analyses/{c_item['id']}/export/docx", timeout=2)
                                     if d_resp.status_code == 200:
+                                        cd_hdr = d_resp.headers.get("content-disposition", "")
+                                        fn_match = re.search(r'filename="?([^";]+)"?', cd_hdr)
+                                        out_fn = fn_match.group(1).replace("/", "_") if fn_match else f"evidence_{cid}_{c_item['id']}.docx"
                                         st.download_button(
                                             "📝 DOCX", 
                                             data=d_resp.content, 
-                                            file_name=f"evidence_{cid}_{c_item['id']}.docx",
+                                            file_name=out_fn,
                                             mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                                             key=f"dl_docx_{c_item['id']}",
                                             use_container_width=True

@@ -1026,6 +1026,21 @@ async def run_sequential_investigations(
             elif report_pdf.exists():
                 chosen_report = str(report_pdf)
                 
+            # Resolve standardized report filename (matching Web Investigator export)
+            custom_filename = None
+            if chosen_report:
+                ext = ".docx" if chosen_report.endswith(".docx") else ".pdf"
+                try:
+                    db_session = SessionLocal()
+                    task_obj = db_session.query(VideoTask).filter(VideoTask.id == task_id).first()
+                    if task_obj:
+                        rid = resolve_task_report_id(task_obj, output_dir)
+                        if rid:
+                            custom_filename = f"{rid.replace('/', '_')}{ext}"
+                    db_session.close()
+                except Exception as rid_err:
+                    logger.warning(f"Could not resolve task report_id for callback: {rid_err}")
+
             # 4. Dispatch Individual Callback to OG-PRATS
             send_web_investigator_callback(
                 complaint_number=complaint_number,
@@ -1034,9 +1049,10 @@ async def run_sequential_investigations(
                 report_file_path=chosen_report,
                 job_id=job_id,
                 target_id=target_id,
-                callback_url=callback_url
+                callback_url=callback_url,
+                custom_filename=custom_filename
             )
-            logger.info(f"[{idx}/{total}] Completed target: {target_url}")
+            logger.info(f"[{idx}/{total}] Completed target: {target_url} (file: {custom_filename})")
             
         except Exception as e:
             cleaned_err = clean_error_text(e)
@@ -1374,8 +1390,16 @@ def list_analyses(db: Session = Depends(get_db)):
 def list_analyses_detailed(db: Session = Depends(get_db)):
     """Lists all analyses with detailed status for the React sidebar."""
     tasks = db.query(VideoTask).order_by(VideoTask.id.desc()).all()
-    return [
-        {
+    results = []
+    for task in tasks:
+        report_id = None
+        if task.status in ["complete", "completed"]:
+            try:
+                output_dir = Path(f"outputs/{task.id}")
+                report_id = resolve_task_report_id(task, output_dir).replace("/", "_")
+            except Exception:
+                pass
+        results.append({
             "id": str(task.id),
             "video_name": task.original_filename or f"Task {task.id}",
             "status": task.status,
@@ -1384,13 +1408,13 @@ def list_analyses_detailed(db: Session = Depends(get_db)):
             "complaint_date": getattr(task, "complaint_date", None),
             "job_id": getattr(task, "job_id", None),
             "target_id": getattr(task, "target_id", None),
+            "report_id": report_id,
             "created_at": task.created_at.isoformat() if task.created_at else None,
             "completed_at": task.completed_at.isoformat() if task.completed_at else None,
             "processing_time_seconds": task.processing_time_seconds,
             "error_message": task.error_message
-        }
-        for task in tasks
-    ]
+        })
+    return results
 
 
 @app.get("/api/v1/ingestion/callbacks")
@@ -1440,6 +1464,16 @@ def retry_callback_for_task(task_id: int, db: Session = Depends(get_db)):
                 fn = fn[len(f"{task_id}_"):]
             channel = fn
 
+    custom_filename = None
+    if chosen_report:
+        ext = ".docx" if chosen_report.endswith(".docx") else ".pdf"
+        try:
+            rid = resolve_task_report_id(task, output_dir)
+            if rid:
+                custom_filename = f"{rid.replace('/', '_')}{ext}"
+        except Exception as rid_err:
+            logger.warning(f"Could not resolve task report_id for retry callback: {rid_err}")
+
     result = send_web_investigator_callback(
         complaint_number=task.complaint_id or "GENERAL",
         channel=channel,
@@ -1447,7 +1481,8 @@ def retry_callback_for_task(task_id: int, db: Session = Depends(get_db)):
         report_file_path=chosen_report,
         job_id=task.job_id,
         target_id=task.target_id,
-        error=task.error_message if task.status not in ["complete", "completed"] else None
+        error=task.error_message if task.status not in ["complete", "completed"] else None,
+        custom_filename=custom_filename
     )
     return result
 
@@ -1559,7 +1594,7 @@ def export_analysis_report(
     fmt = export_format.lower()
     complaint_id = task.complaint_id or "N/A"
     report_id = resolve_task_report_id(task, output_dir)
-    file_stem = report_id or f"evidence_report_task_{task_id}"
+    file_stem = (report_id or f"evidence_report_task_{task_id}").replace("/", "_")
 
     if fmt == "pdf":
         target_file = output_dir / "evidence_report.pdf"

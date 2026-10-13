@@ -19,10 +19,10 @@ ENABLED = _flag("COLLECTOR_ENABLED", "0")
 #   backups/                   pg_dump backups (backup.sh)
 DATA_DIR = os.path.abspath(os.path.expanduser(os.environ.get("SIMILARITY_DATA_DIR", "~/similarity-data")))
 
-# The collector's own database (docker-compose.yml in this folder), never the project's DB.
+# The collector's own database, never the project's DB.
 DATABASE_URL = os.environ.get(
     "COLLECTOR_DATABASE_URL",
-    "postgresql://similarity:similarity@localhost:5434/similarity",
+    "postgresql://postgres:postgres@localhost:5432/similarity",
 )
 
 # Response bodies larger than this are recorded (URL + headers + size) but not stored.

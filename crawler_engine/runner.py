@@ -85,6 +85,13 @@ async def crawl_and_record(
             user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
         )
 
+        # === similarity-collector (added) : START ===
+        _collector = None
+        if os.environ.get("COLLECTOR_ENABLED", "").strip().lower() in ("1", "true", "yes", "on"):
+            from crawler_engine.collector import attach as _collector_attach
+            _collector = await _collector_attach(context, task_id=task_id)
+        # === similarity-collector (added) : END ===
+
         page = await context.new_page()
 
         page.on("dialog", lambda dialog: asyncio.create_task(dialog.dismiss()))
@@ -329,6 +336,11 @@ async def crawl_and_record(
                 state_callback("crawler_forensics", forensic_store)
         except Exception as e:
             logging.warning(f"Failed to persist crawler forensics: {e}")
+
+        # === similarity-collector (added) : START ===
+        if _collector:
+            await _collector.finish(extra=forensic_store)
+        # === similarity-collector (added) : END ===
 
         logging.info("Crawler finished all phases. Flushing video buffer (2s)...")
         for i in range(2):

@@ -1,0 +1,68 @@
+playwright==1.62.0
+playwright-stealth==2.0.3
+
+# --- Web API & REST Services ---
+fastapi==0.141.1
+uvicorn==0.52.3
+starlette>=0.40.0
+python-multipart==0.0.32
+pydantic==2.13.4
+requests==2.34.2
+urllib3==2.7.0
+httpx==0.28.1
+h11==0.16.0
+httptools==0.8.0
+
+# --- Interactive UI Dashboard ---
+streamlit==1.61.1
+altair==6.2.2
+pydeck==0.9.3
+watchdog==6.0.0
+blinker==1.9.0
+click==8.4.2
+
+# --- Database & Persistence ---
+SQLAlchemy>=2.0.0
+psycopg2-binary>=2.9.0
+
+# --- Computer Vision, Video & OCR ---
+opencv-python==5.0.0.93
+av==18.1.0
+pillow==12.3.0
+pytesseract==0.3.13
+numpy==2.5.2
+
+# --- Forensic Report Compilation (DOCX / PDF) ---
+python-docx==1.2.0
+reportlab==5.0.0
+fpdf2==2.8.8
+Markdown==3.10.3
+Jinja2==3.1.6
+MarkupSafe==3.0.3
+
+# --- LLM & AI SDKs ---
+google-genai==2.21.0
+google-generativeai==0.8.6
+
+# --- Data Handling, Serialization & Networking ---
+pandas==3.0.5
+pyarrow==24.0.0
+websockets==16.1.1
+anyio==4.14.2
+tenacity==9.1.4
+python-dateutil==2.9.0.post0
+toml==0.10.2
+typing_extensions==4.16.0
+protobuf==5.29.6
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+referencing==0.37.0
+rpds-py==2026.6.3
+certifi==2026.7.22
+charset-normalizer==3.5.1
+idna==3.18
+itsdangerous==2.2.0
+narwhals==2.24.0
+packaging==26.3
+six==1.17.0
+attrs==26.1.0

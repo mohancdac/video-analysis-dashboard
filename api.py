@@ -1237,6 +1237,19 @@ def get_task_similarity(task_id: int):
         return JSONResponse(status_code=503, content={"status": "unavailable", "detail": str(e)})
 
 
+@app.get("/tasks/{task_id}/security-audit")
+@app.get("/api/tasks/{task_id}/security-audit")
+def get_task_security_audit(task_id: int):
+    """Passive security posture, headers audit, leaked secrets, and attack surface.
+    status: no_capture / crawling / ready."""
+    try:
+        from crawler_engine.security_audit import task_security_audit
+        return task_security_audit(task_id)
+    except Exception as e:
+        logger.warning(f"Security audit for task {task_id} unavailable: {e}")
+        return JSONResponse(status_code=503, content={"status": "unavailable", "detail": str(e)})
+
+
 class OTPRequest(BaseModel):
     otp: str
 

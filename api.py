@@ -751,6 +751,7 @@ async def retry_task_processing(
 
     target_path = None
     if not force_recrawl:
+        VALID_VIDEO_EXTS = (".mp4", ".webm", ".mkv", ".avi", ".mov")
         clean_fn = task.original_filename or f"{task_id}.webm"
         candidate_paths = [
             Path(f"uploads/{clean_fn}"),
@@ -758,13 +759,19 @@ async def retry_task_processing(
             Path(f"uploads/{task_id}.webm"),
             Path(f"uploads/{task_id}.mp4")
         ]
-        for p in Path("uploads").glob(f"*{task_id}*.*"):
-            candidate_paths.append(p)
+        for p in sorted(Path("uploads").glob(f"*{task_id}*.*"), key=lambda x: x.stat().st_size, reverse=True):
+            p_name = p.name.lower()
+            if p_name.endswith(VALID_VIDEO_EXTS) and not p_name.endswith((".part", ".ytdl")):
+                if not any(a in p_name for a in (".f251.", ".f140.", ".audio.")):
+                    candidate_paths.append(p)
 
         for p in candidate_paths:
+            p_name = p.name.lower()
             if p.exists() and p.is_file() and p.stat().st_size > 1000:
-                target_path = str(p)
-                break
+                if p_name.endswith(VALID_VIDEO_EXTS) and not p_name.endswith((".part", ".ytdl")):
+                    if not any(a in p_name for a in (".f251.", ".f140.", ".audio.")):
+                        target_path = str(p)
+                        break
 
     if target_path and not force_recrawl:
         task.status = "processing"
@@ -1247,6 +1254,19 @@ def get_task_security_audit(task_id: int):
         return task_security_audit(task_id)
     except Exception as e:
         logger.warning(f"Security audit for task {task_id} unavailable: {e}")
+        return JSONResponse(status_code=503, content={"status": "unavailable", "detail": str(e)})
+
+
+@app.get("/tasks/{task_id}/endpoints")
+@app.get("/api/tasks/{task_id}/endpoints")
+def get_task_captured_endpoints(task_id: int):
+    """Captured API and payment endpoints, aggregator hosts, recharge slabs, and WebSocket feeds.
+    status: no_data / ready."""
+    try:
+        from crawler_engine.endpoints_capture import get_task_endpoints
+        return get_task_endpoints(task_id)
+    except Exception as e:
+        logger.warning(f"Captured endpoints for task {task_id} unavailable: {e}")
         return JSONResponse(status_code=503, content={"status": "unavailable", "detail": str(e)})
 
 

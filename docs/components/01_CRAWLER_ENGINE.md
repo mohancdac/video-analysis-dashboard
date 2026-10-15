@@ -21,8 +21,9 @@ crawler_engine/
 ├── social_harvester.py   # Dual-Stage (Pre-Login + Post-Login) social footprint extraction
 ├── apk_hunter.py         # Pre-dismissal promo QR scanner & APK download stream hunter
 ├── legal_harvester.py    # Footer journey, regulatory license scraping & entity extraction
-├── cashier.py            # Phase 4: 4-Hub cashier navigator & 3-level self-healing deposit form
-└── credentials.py        # Seed account loader, URL normalizer & credential resolver
+├── cashier.py            # Phase 4: 4-Hub cashier navigator & 4-level self-healing deposit form
+├── credentials.py        # Seed account loader, URL normalizer & credential resolver
+└── collector/            # Passive browser session recorder for cross-site similarity analysis
 ```
 
 ---

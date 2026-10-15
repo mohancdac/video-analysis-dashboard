@@ -328,6 +328,8 @@ def download_and_analyze_youtube_video(
         "ffmpeg_location": ffmpeg_bin,
         "quiet": True,
         "no_warnings": True,
+        "noplaylist": True,
+        "playlistend": 1,
         "remote_components": ["ejs:github"],
     }
 

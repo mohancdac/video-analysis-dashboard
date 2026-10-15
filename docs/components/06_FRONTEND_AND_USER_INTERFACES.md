@@ -20,6 +20,8 @@ The application provides two complementary frontend interfaces designed for cybe
 │   │   │   │   ├── TransactionsTab.tsx     # Extracted UPI, bank accounts & crypto wallets
 │   │   │   │   ├── SegmentExplorerTab.tsx  # Video scrubbing synchronized with OCR transcripts
 │   │   │   │   ├── BettingTab.tsx          # Sportsbook & live casino classification proof
+│   │   │   │   ├── SimilarityTab.tsx       # Cross-platform owner & software similarity clustering
+│   │   │   │   ├── SecurityTab.tsx         # Passive security posture & vulnerability audit
 │   │   │   │   ├── TimelineTab.tsx         # Chronological navigation event timeline
 │   │   │   │   └── ReportsTab.tsx          # Evidentiary report preview & DOCX/PDF export
 │   │   │   └── ui/              # Reusable UI primitives (Buttons, Badges, Modals, Cards)
@@ -60,6 +62,24 @@ The application provides two complementary frontend interfaces designed for cybe
 * Interactive in-browser report viewer.
 * Buttons for direct download of the court-ready **Microsoft Word (`.docx`)** report and **PDF** dossier.
 * Push evidence button to sync findings to central investigation databases.
+
+#### 🔗 Similar Sites Tab (`SimilarityTab.tsx`)
+* Queries `GET /api/tasks/{task_id}/similarity` powered by the `similarity_check` engine.
+* Analyzes captured network traffic, DOM snapshots, and TLS certificates against all historical websites in PostgreSQL (`similarity` database).
+* Computes dual-layer similarity scores:
+  * **Operator Score**: Shared cryptocurrency wallets, UPI VPAs, Google Tag Manager IDs, cashier gateway hosts, and support contacts.
+  * **Template Score**: Shared JavaScript bundles, API route schemas, CSS class-name vocabularies, and visual screenshot perceptual hashes (dHash).
+* Renders tier classifications: `Mirror (same website?)`, `Likely same owner`, `Possible link`, and `Same software`.
+
+#### 🛡️ Security Audit Tab (`SecurityTab.tsx`)
+* Evaluates target platform's passive security posture, headers configuration, exposed API endpoints, and infrastructure leakages.
+
+#### 📡 API Capture Tab (`ApiCaptureTab.tsx`)
+* Dedicated network and cashier telemetry inspection console:
+  * **Captured Endpoints Table**: Full directory of HTTP and WebSocket calls (`POST`, `GET`, `WS`) with status codes, action triggers, and timestamps.
+  * **Payment & Cashier Highlights**: Extracts detected payment gateway aggregators (e.g., `api.dmfirst9api.com`, `apiweb.apiarbpay.com`), deposit recharge slabs (e.g., `₹500, ₹1000, ₹50,000`), and payee VPAs.
+  * **Host Topology Mapping**: Categorizes origin hosts vs. third-party payment gateways vs. analytics beacons.
+  * **1-Click Export**: Allows analysts to download all captured routes as court-ready CSV or structured JSON dossiers.
 
 ---
 

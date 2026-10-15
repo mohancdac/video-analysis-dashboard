@@ -19,6 +19,7 @@ import { SegmentExplorerTab } from "./tabs/SegmentExplorerTab";
 import { ReportsTab } from "./tabs/ReportsTab";
 import { SimilarityTab } from "./tabs/SimilarityTab";
 import { SecurityTab } from "./tabs/SecurityTab";
+import { ApiCaptureTab } from "./tabs/ApiCaptureTab";
 
 import { WebInvestigatorView } from "./operations/WebInvestigatorView";
 import { ManualUploadView } from "./operations/ManualUploadView";
@@ -642,6 +643,9 @@ export default function DashboardView() {
             <TabsTrigger value="security" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 data-[state=active]:text-slate-900 data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-2 font-medium text-slate-500 hover:text-slate-700">
               Security Audit
             </TabsTrigger>
+            <TabsTrigger value="endpoints" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 data-[state=active]:text-slate-900 data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-2 font-medium text-slate-500 hover:text-slate-700">
+              API Capture
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="overview">
@@ -667,6 +671,9 @@ export default function DashboardView() {
           </TabsContent>
           <TabsContent value="security">
             <SecurityTab taskId={taskId} />
+          </TabsContent>
+          <TabsContent value="endpoints">
+            <ApiCaptureTab taskId={taskId} />
           </TabsContent>
         </Tabs>
       )}

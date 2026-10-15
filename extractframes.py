@@ -428,6 +428,8 @@ def extractFrames(videoPath, outputDir="frames", sampleSeconds=1.0, progress_cal
 
     # Open video container using PyAV
     container = av.open(videoPath)
+    if not container.streams.video:
+        raise ValueError(f"The input file '{videoPath}' does not contain any video stream (it may be an audio-only, corrupted, or incomplete download).")
     stream = container.streams.video[0]
     if stream.duration:
         total_duration = float(stream.duration * stream.time_base)

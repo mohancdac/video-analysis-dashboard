@@ -14,8 +14,31 @@ import {
   ArrowUpRight,
   Landmark,
   Layers,
-  Banknote
+  Banknote,
+  Eye,
+  X,
+  Sparkles,
+  ShieldCheck,
+  Search
 } from "lucide-react";
+
+interface QrCodeItem {
+  filename: string;
+  captures?: string[];
+  image_url: string;
+  raw_payload?: string | null;
+  is_decoded: boolean;
+  category: string;
+  purpose: string;
+  brief: string;
+  upi_id?: string | null;
+  merchant_name?: string | null;
+  amount?: string | null;
+  currency?: string | null;
+  crypto_address?: string | null;
+  crypto_network?: string | null;
+  timestamps?: string[];
+}
 
 interface BankingIntelData {
   status: string;
@@ -24,6 +47,8 @@ interface BankingIntelData {
   vpas: string[];
   bank_details_detected: boolean;
   qr_detected: boolean;
+  total_qr_codes?: number;
+  qr_codes?: QrCodeItem[];
   deposit_channels: any[];
   crypto_wallets: any[];
   transaction_events: any[];
@@ -36,6 +61,7 @@ export function BankingIntelligenceTab({ taskId }: { taskId: string | null }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [previewQr, setPreviewQr] = useState<QrCodeItem | null>(null);
 
   useEffect(() => {
     if (!taskId) return;
@@ -75,7 +101,7 @@ export function BankingIntelligenceTab({ taskId }: { taskId: string | null }) {
       <div className="flex flex-col items-center justify-center p-16 space-y-4">
         <Loader2 className="w-8 h-8 animate-spin text-amber-500" />
         <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
-          Synthesizing cashier telemetry, mule accounts & payment endpoints...
+          Synthesizing cashier telemetry, mule accounts & payment QR code matrices...
         </p>
       </div>
     );
@@ -92,6 +118,9 @@ export function BankingIntelligenceTab({ taskId }: { taskId: string | null }) {
       </div>
     );
   }
+
+  const qrList = data.qr_codes || [];
+  const qrVpaSet = new Set(qrList.map((q) => q.upi_id).filter(Boolean));
 
   return (
     <div className="space-y-6 font-['Inter']">
@@ -148,19 +177,18 @@ export function BankingIntelligenceTab({ taskId }: { taskId: string | null }) {
             </span>
             <QrCode className="w-4 h-4 text-indigo-500" />
           </div>
-          <div className="mt-3">
-            <span
-              className={`text-base font-bold px-2.5 py-0.5 rounded-full inline-block ${
-                data.qr_detected
-                  ? "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
-                  : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
-              }`}
-            >
-              {data.qr_detected ? "📱 Dynamic QR Triggered" : "None Detected"}
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-3xl font-extrabold text-slate-900 dark:text-white">
+              {qrList.length > 0 ? qrList.length : data.qr_detected ? 1 : 0}
             </span>
+            <span className="text-xs text-slate-400 font-medium">captured</span>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            {data.qr_detected ? "Checkout generated payee QR" : "No QR popups encountered"}
+            {qrList.length > 0
+              ? `${qrList.filter((q) => q.is_decoded).length} decoded via PyZbar`
+              : data.qr_detected
+              ? "Dynamic QR code detected in session"
+              : "No QR popups encountered"}
           </p>
         </div>
 
@@ -184,41 +212,295 @@ export function BankingIntelligenceTab({ taskId }: { taskId: string | null }) {
         </div>
       </div>
 
+      {/* Primary Section: Captured Payment QR Code Evidence & Payee Intel */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-xs space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+              <QrCode className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="font-bold text-slate-900 dark:text-white text-sm">
+                Captured Payment QR Code Evidence & Decoded Payee Matrix
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Visual matrix scan decoded using PyZbar and computer vision algorithms
+              </p>
+            </div>
+          </div>
+          {qrList.length > 0 && (
+            <span className="text-xs font-bold font-mono px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+              {qrList.length} Unique QR {qrList.length === 1 ? "Evidence" : "Evidences"}
+            </span>
+          )}
+        </div>
+
+        {qrList.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {qrList.map((qr, idx) => {
+              const isUpi = qr.category === "UPI_PAYMENT" || Boolean(qr.upi_id);
+              const isCrypto = qr.category === "CRYPTO_WALLET" || Boolean(qr.crypto_address);
+              const isApk = qr.category === "APP_DISTRIBUTION";
+
+              return (
+                <div
+                  key={idx}
+                  className="bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-4 flex flex-col justify-between space-y-4 hover:border-indigo-300 dark:hover:border-indigo-700 transition-colors"
+                >
+                  <div className="space-y-3.5">
+                    {/* Header Row: Type and Captures */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {isUpi && (
+                          <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 flex items-center gap-1">
+                            <CreditCard className="w-3 h-3" /> UPI Payment QR
+                          </span>
+                        )}
+                        {isCrypto && (
+                          <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-purple-100 text-purple-800 dark:bg-purple-950/50 dark:text-purple-300 border border-purple-300 dark:border-purple-800 flex items-center gap-1">
+                            <Coins className="w-3 h-3" /> {qr.crypto_network || "Crypto Wallet"}
+                          </span>
+                        )}
+                        {isApk && (
+                          <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-blue-100 text-blue-800 dark:bg-blue-950/50 dark:text-blue-300 border border-blue-300 dark:border-blue-800">
+                            APK Download Link
+                          </span>
+                        )}
+                        {!isUpi && !isCrypto && !isApk && (
+                          <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-200">
+                            {qr.category || "QR Code"}
+                          </span>
+                        )}
+                        <span className="text-[10px] text-slate-500 font-mono">
+                          {qr.captures && qr.captures.length > 1
+                            ? `${qr.captures.length} frames captured`
+                            : qr.filename}
+                        </span>
+                      </div>
+
+                      {qr.is_decoded ? (
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center gap-1 shrink-0">
+                          <Check className="w-2.5 h-2.5" /> PyZbar Decoded
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                          Visual Only
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Image and Primary Information Flex */}
+                    <div className="flex items-start gap-3.5">
+                      {/* QR Thumbnail */}
+                      <div
+                        onClick={() => setPreviewQr(qr)}
+                        className="relative group w-28 h-28 shrink-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-1.5 flex items-center justify-center cursor-pointer shadow-2xs overflow-hidden"
+                        title="Click to zoom QR Code"
+                      >
+                        <img
+                          src={qr.image_url}
+                          alt="Captured QR Evidence"
+                          className="w-full h-full object-contain group-hover:scale-105 transition-transform"
+                        />
+                        <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-[10px] font-bold gap-1">
+                          <Eye className="w-3.5 h-3.5" /> Zoom
+                        </div>
+                      </div>
+
+                      {/* Decoded Entities */}
+                      <div className="space-y-2 flex-1 min-w-0">
+                        {/* Extracted UPI ID */}
+                        {qr.upi_id && (
+                          <div className="p-2.5 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/80 rounded-xl space-y-1">
+                            <span className="text-[10px] uppercase font-bold text-emerald-800 dark:text-emerald-400 tracking-wider block">
+                              Payee UPI ID (VPA)
+                            </span>
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className="font-mono font-bold text-xs text-emerald-950 dark:text-emerald-100 select-all truncate">
+                                {qr.upi_id}
+                              </span>
+                              <button
+                                onClick={() => copyToClipboard(qr.upi_id!, `vpa_qr_${idx}`)}
+                                className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                              >
+                                {copiedKey === `vpa_qr_${idx}` ? (
+                                  <>
+                                    <Check className="w-2.5 h-2.5" /> Copied
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-2.5 h-2.5" /> Copy
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                            {qr.merchant_name && (
+                              <div className="text-[11px] text-emerald-800 dark:text-emerald-300 font-medium pt-0.5">
+                                Payee: <strong>{qr.merchant_name}</strong>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Extracted Crypto Address */}
+                        {qr.crypto_address && (
+                          <div className="p-2.5 bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800/80 rounded-xl space-y-1">
+                            <span className="text-[10px] uppercase font-bold text-purple-800 dark:text-purple-400 tracking-wider block">
+                              Deposit Crypto Wallet ({qr.crypto_network || "TRC-20"})
+                            </span>
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className="font-mono font-bold text-[11px] text-purple-950 dark:text-purple-100 select-all truncate">
+                                {qr.crypto_address}
+                              </span>
+                              <button
+                                onClick={() => copyToClipboard(qr.crypto_address!, `crypto_qr_${idx}`)}
+                                className="px-2 py-0.5 rounded bg-purple-600 hover:bg-purple-700 text-white text-[10px] font-bold flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                              >
+                                {copiedKey === `crypto_qr_${idx}` ? (
+                                  <>
+                                    <Check className="w-2.5 h-2.5" /> Copied
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-2.5 h-2.5" /> Copy
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Amount or URL */}
+                        {qr.amount && (
+                          <div className="text-xs text-slate-700 dark:text-slate-300 font-medium">
+                            Preset Amount: <span className="font-bold text-slate-900 dark:text-white">₹{qr.amount}</span>
+                          </div>
+                        )}
+
+                        {qr.purpose && !qr.upi_id && !qr.crypto_address && (
+                          <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                            {qr.purpose}
+                          </div>
+                        )}
+
+                        {qr.timestamps && qr.timestamps.length > 0 && (
+                          <div className="text-[10px] text-slate-500 font-mono">
+                            Timeline Segment: {qr.timestamps.join(", ")}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Raw Decoded Matrix Payload */}
+                    {qr.raw_payload && (
+                      <div className="bg-slate-100 dark:bg-slate-900/80 rounded-xl p-2.5 border border-slate-200 dark:border-slate-700 text-[11px] font-mono space-y-1">
+                        <div className="flex items-center justify-between text-slate-400 text-[10px] font-semibold">
+                          <span>Raw Matrix Decoded Payload:</span>
+                          <button
+                            onClick={() => copyToClipboard(qr.raw_payload!, `raw_qr_${idx}`)}
+                            className="hover:text-slate-600 dark:hover:text-slate-200 flex items-center gap-1 cursor-pointer"
+                          >
+                            {copiedKey === `raw_qr_${idx}` ? (
+                              <span className="text-emerald-500 font-bold">Copied Payload</span>
+                            ) : (
+                              <>
+                                <Copy className="w-3 h-3" /> Copy String
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        <div className="break-all select-all text-slate-800 dark:text-slate-200 leading-tight">
+                          {qr.raw_payload}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Explanatory Brief for Law Enforcement */}
+                    {qr.brief && (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed italic">
+                        {qr.brief}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="p-8 text-center bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-dashed border-slate-200 dark:border-slate-700 space-y-2">
+            <QrCode className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+            <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+              {data.qr_detected
+                ? "Payment QR Code trigger detected in cashier stream (Visual matrix in frame recordings)."
+                : "No payment QR codes detected in this investigation session."}
+            </div>
+            <p className="text-[11px] text-slate-400 max-w-md mx-auto">
+              Dynamic UPI or crypto QR codes presented on checkout will automatically be decoded via PyZbar and rendered here with their payee handles and deposit addresses.
+            </p>
+          </div>
+        )}
+      </div>
+
       {/* Main Content Sections */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Left: Captured Payee VPAs & Aggregators */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-xs space-y-5">
-          <div className="flex items-center gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
-            <CreditCard className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-            <h3 className="font-bold text-slate-900 dark:text-white text-sm">
-              Captured UPI Virtual Payment Addresses (VPAs)
-            </h3>
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div className="flex items-center gap-2">
+              <CreditCard className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+              <h3 className="font-bold text-slate-900 dark:text-white text-sm">
+                Captured UPI Virtual Payment Addresses (VPAs) ({data.vpas.length})
+              </h3>
+            </div>
+            {data.vpas.length > 0 && (
+              <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+                Actionable Evidence
+              </span>
+            )}
           </div>
 
           {data.vpas.length > 0 ? (
             <div className="space-y-2">
-              {data.vpas.map((vpa, idx) => (
-                <div
-                  key={idx}
-                  className="flex items-center justify-between bg-emerald-50/50 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/40 px-3.5 py-2 rounded-xl text-xs font-mono"
-                >
-                  <span className="font-bold text-emerald-900 dark:text-emerald-200 select-all">{vpa}</span>
-                  <button
-                    onClick={() => copyToClipboard(vpa, `vpa_${idx}`)}
-                    className="text-slate-400 hover:text-slate-600 cursor-pointer ml-2"
+              {data.vpas.map((vpa, idx) => {
+                const isFromQr = qrVpaSet.has(vpa);
+                return (
+                  <div
+                    key={idx}
+                    className="flex items-center justify-between bg-emerald-50/50 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/40 px-3.5 py-2.5 rounded-xl text-xs font-mono"
                   >
-                    {copiedKey === `vpa_${idx}` ? (
-                      <span className="text-emerald-500 text-[10px] font-bold">Copied!</span>
-                    ) : (
-                      <Copy className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-                </div>
-              ))}
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-bold text-emerald-900 dark:text-emerald-200 select-all truncate">
+                        {vpa}
+                      </span>
+                      {isFromQr && (
+                        <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 text-[9px] font-bold font-sans flex items-center gap-0.5 shrink-0">
+                          <QrCode className="w-2.5 h-2.5" /> QR Decoded
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      onClick={() => copyToClipboard(vpa, `vpa_${idx}`)}
+                      className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer ml-2 shrink-0"
+                      title="Copy UPI VPA"
+                    >
+                      {copiedKey === `vpa_${idx}` ? (
+                        <span className="text-emerald-500 text-[10px] font-bold">Copied!</span>
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           ) : (
-            <div className="p-6 text-center text-slate-400 text-xs italic">
-              No plain-text UPI handles detected in static DOM. Review API telemetry or QR code frames for dynamically rendered handles.
+            <div className="p-6 text-center text-slate-400 text-xs italic space-y-1">
+              <div>No plain-text UPI handles detected in static DOM or QR codes.</div>
+              {data.crypto_wallets.length > 0 && (
+                <div className="text-[11px] text-purple-600 dark:text-purple-400 font-medium font-sans">
+                  Note: This merchant utilizes cryptocurrency deposit addresses (USDT TRC-20) instead of direct domestic UPI.
+                </div>
+              )}
             </div>
           )}
 
@@ -277,17 +559,44 @@ export function BankingIntelligenceTab({ taskId }: { taskId: string | null }) {
                 Cryptocurrency Wallets & Addresses:
               </span>
               <div className="space-y-2">
-                {data.crypto_wallets.map((cw, i) => (
-                  <div key={i} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 text-xs space-y-1">
-                    <div className="flex justify-between font-bold text-slate-800 dark:text-slate-200">
-                      <span>{cw.network || "USDT / TRC-20"}</span>
-                      <span className="text-amber-600 dark:text-amber-400">{cw.token || "USDT"}</span>
+                {data.crypto_wallets.map((cw, i) => {
+                  const addr = cw.address || cw.wallet_address;
+                  if (!addr) return null;
+                  return (
+                    <div
+                      key={i}
+                      className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 text-xs space-y-1.5"
+                    >
+                      <div className="flex justify-between font-bold text-slate-800 dark:text-slate-200">
+                        <span className="flex items-center gap-1.5">
+                          <Coins className="w-3.5 h-3.5 text-purple-500" />
+                          {cw.network || cw.currency || "USDT / TRC-20"}
+                        </span>
+                        {cw.source && (
+                          <span className="text-[10px] font-normal text-slate-400 font-mono">
+                            {cw.source}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="font-mono text-[11px] text-slate-600 dark:text-slate-300 break-all select-all">
+                          {addr}
+                        </div>
+                        <button
+                          onClick={() => copyToClipboard(addr, `crypto_${i}`)}
+                          className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer shrink-0"
+                          title="Copy Wallet Address"
+                        >
+                          {copiedKey === `crypto_${i}` ? (
+                            <span className="text-purple-500 text-[10px] font-bold">Copied!</span>
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
                     </div>
-                    <div className="font-mono text-[11px] text-slate-600 dark:text-slate-300 break-all select-all">
-                      {cw.address || cw.wallet_address}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           ) : (
@@ -339,6 +648,73 @@ export function BankingIntelligenceTab({ taskId }: { taskId: string | null }) {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* QR Code Zoom Preview Modal */}
+      {previewQr && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <QrCode className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+                <h4 className="font-bold text-sm text-slate-900 dark:text-white">
+                  Payment QR Code Forensic Preview
+                </h4>
+              </div>
+              <button
+                onClick={() => setPreviewQr(null)}
+                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="bg-slate-100 dark:bg-slate-950 p-4 rounded-2xl flex items-center justify-center">
+              <img
+                src={previewQr.image_url}
+                alt="Enlarged QR Code"
+                className="max-h-72 w-auto object-contain rounded-lg shadow-sm"
+              />
+            </div>
+
+            {previewQr.upi_id && (
+              <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl space-y-1">
+                <span className="text-[10px] font-bold text-emerald-800 dark:text-emerald-300 uppercase tracking-wider">
+                  Payee UPI Address (VPA)
+                </span>
+                <div className="font-mono font-bold text-sm text-emerald-950 dark:text-emerald-100 select-all">
+                  {previewQr.upi_id}
+                </div>
+              </div>
+            )}
+
+            {previewQr.crypto_address && (
+              <div className="p-3 bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 rounded-xl space-y-1">
+                <span className="text-[10px] font-bold text-purple-800 dark:text-purple-300 uppercase tracking-wider">
+                  Cryptocurrency Deposit Wallet ({previewQr.crypto_network || "USDT TRC-20"})
+                </span>
+                <div className="font-mono font-bold text-xs text-purple-950 dark:text-purple-100 select-all break-all">
+                  {previewQr.crypto_address}
+                </div>
+              </div>
+            )}
+
+            {previewQr.raw_payload && (
+              <div className="p-3 bg-slate-100 dark:bg-slate-800/80 rounded-xl text-xs font-mono break-all select-all text-slate-800 dark:text-slate-200">
+                <strong>Payload:</strong> {previewQr.raw_payload}
+              </div>
+            )}
+
+            <div className="flex justify-end pt-2">
+              <button
+                onClick={() => setPreviewQr(null)}
+                className="px-4 py-2 rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-900 font-bold text-xs cursor-pointer"
+              >
+                Close Preview
+              </button>
+            </div>
           </div>
         </div>
       )}

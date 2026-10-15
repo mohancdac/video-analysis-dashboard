@@ -11,6 +11,7 @@ Modular intelligence extractor for:
 import os
 import re
 import json
+import glob
 import logging
 from typing import Dict, Any, List, Optional
 from pathlib import Path
@@ -191,7 +192,7 @@ def get_task_banking_intel(task_id: int) -> Dict[str, Any]:
     cf = get_task_forensics_raw(task_id)
     task_dir = os.path.join(OUTPUTS_DIR, str(task_id))
 
-    # 1. Captured VPAs
+    # 1. Captured VPAs from DOM / crawler forensics
     vpas = []
     for v in cf.get("captured_vpas") or []:
         if isinstance(v, str) and "@" in v and not any(v.lower().startswith(x) for x in ["evolution@", "nr@", "platipus@"]):
@@ -218,8 +219,128 @@ def get_task_banking_intel(task_id: int) -> Dict[str, Any]:
     tx_file = os.path.join(task_dir, "betting_transaction_attribution.json")
     tx_data = _load_json_safe(tx_file) or []
 
-    # 6. QR Code Evidence
-    qr_detected = cf.get("qr_detected_post_submit", False)
+    # 6. Extract & Decode All Captured QR Code Images (pyzbar + OpenCV)
+    qr_codes = []
+    seen_payloads = set()
+    qr_image_paths = sorted(glob.glob(os.path.join(task_dir, "qr_code_evidence*.png")))
+
+    # Check segment timestamps for QR detections
+    seg_file = os.path.join(task_dir, "segment_verdicts.json")
+    seg_data = _load_json_safe(seg_file) or []
+    seg_qr_timestamps = []
+    for s in seg_data:
+        if s.get("qr_detected"):
+            st = s.get("start_time") or 0.0
+            et = s.get("end_time") or (st + 10.0)
+            seg_qr_timestamps.append(f"{st:.1f}s–{et:.1f}s")
+
+    try:
+        from pyzbar.pyzbar import decode as pyzbar_decode
+        from PIL import Image
+        has_pyzbar = True
+    except Exception:
+        has_pyzbar = False
+
+    try:
+        import cv2
+        has_cv2 = True
+    except Exception:
+        has_cv2 = False
+
+    try:
+        from engine.qr_scanner import classify_qr_code
+    except Exception:
+        classify_qr_code = None
+
+    for qpath in qr_image_paths:
+        fname = os.path.basename(qpath)
+        rel_url = f"/outputs/{task_id}/{fname}"
+        decoded_payload = None
+
+        if has_pyzbar:
+            try:
+                res = pyzbar_decode(Image.open(qpath))
+                if res:
+                    decoded_payload = res[0].data.decode("utf-8", errors="ignore").strip()
+            except Exception as e:
+                logger.debug(f"pyzbar decoding failed for {fname}: {e}")
+
+        if not decoded_payload and has_cv2:
+            try:
+                im = cv2.imread(qpath)
+                if im is not None:
+                    detector = cv2.QRCodeDetector()
+                    val, _, _ = detector.detectAndDecode(im)
+                    if val:
+                        decoded_payload = val.strip()
+            except Exception as e:
+                logger.debug(f"cv2 QRCodeDetector failed for {fname}: {e}")
+
+        clf = classify_qr_code(decoded_payload) if (classify_qr_code and decoded_payload) else {}
+        details = clf.get("details", {})
+        category = clf.get("category", "OTHER")
+        purpose = clf.get("purpose", "Payment QR Code Evidence")
+        brief = clf.get("brief", "")
+
+        upi_id = details.get("upi_id")
+        merchant_name = details.get("merchant_name")
+        amount = details.get("amount")
+        currency = details.get("currency", "INR")
+
+        crypto_address = None
+        crypto_network = None
+        if category == "CRYPTO_WALLET":
+            crypto_address = details.get("address") or decoded_payload
+            crypto_network = details.get("symbol") or ("TRON (TRC-20)" if decoded_payload and decoded_payload.startswith("T") else "Crypto")
+
+        # Automatically promote decoded UPI VPA into beneficiary list
+        if upi_id and upi_id != "Unspecified VPA" and upi_id != "N/A" and "@" in upi_id:
+            if upi_id not in vpas:
+                vpas.append(upi_id)
+
+        # Automatically associate decoded crypto address into crypto_wallets list
+        if crypto_address:
+            already_in_crypto = any(
+                (isinstance(cw, dict) and (cw.get("address") == crypto_address or cw.get("wallet") == crypto_address))
+                for cw in crypto_data
+            )
+            if not already_in_crypto:
+                crypto_data.append({
+                    "currency": crypto_network or "USDT",
+                    "network": crypto_network or "TRC-20",
+                    "address": crypto_address,
+                    "source": f"Payment QR Code ({fname})"
+                })
+
+        # Deduplicate identical payloads across consecutive frame crops
+        key = decoded_payload if decoded_payload else fname
+        if key in seen_payloads:
+            for prev in qr_codes:
+                if prev.get("raw_payload") == decoded_payload:
+                    if fname not in prev.get("captures", []):
+                        prev.setdefault("captures", []).append(fname)
+            continue
+        seen_payloads.add(key)
+
+        qr_codes.append({
+            "filename": fname,
+            "captures": [fname],
+            "image_url": rel_url,
+            "raw_payload": decoded_payload,
+            "is_decoded": bool(decoded_payload),
+            "category": category,
+            "purpose": purpose,
+            "brief": brief,
+            "upi_id": upi_id,
+            "merchant_name": merchant_name,
+            "amount": amount,
+            "currency": currency,
+            "crypto_address": crypto_address,
+            "crypto_network": crypto_network,
+            "timestamps": seg_qr_timestamps
+        })
+
+    is_qr_detected = bool(cf.get("qr_detected_post_submit") or qr_codes or len(qr_image_paths) > 0)
 
     return {
         "status": "ready",
@@ -227,7 +348,9 @@ def get_task_banking_intel(task_id: int) -> Dict[str, Any]:
         "domain": cf.get("domain", ""),
         "vpas": vpas,
         "bank_details_detected": bool(bank_detected),
-        "qr_detected": bool(qr_detected),
+        "qr_detected": is_qr_detected,
+        "total_qr_codes": len(qr_codes),
+        "qr_codes": qr_codes,
         "deposit_channels": deposit_channels,
         "crypto_wallets": crypto_data,
         "transaction_events": tx_data,

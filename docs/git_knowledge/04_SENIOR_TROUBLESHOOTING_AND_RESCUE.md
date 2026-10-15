@@ -85,6 +85,46 @@ git reset --hard HEAD~3
 git switch feat/new-api
 ```
 
+### Scenario 6: "GitLab rejected my push: `[rejected] main -> main (fetch first)`"
+You committed your code on `main`, but someone on your team pushed new commits to GitLab before you:
+```text
+To git-hyd.hyderabad.cdac.in:e-security/gaming-app-analysis.git
+ ! [rejected]        main -> main (fetch first)
+error: failed to push some refs...
+hint: Updates were rejected because the remote contains work that you do not have locally.
+```
+**The Fix (Never force push on team branches! Use rebase)**:
+```bash
+# 1. Inspect what colleagues pushed:
+git fetch origin
+git log HEAD..origin/main --oneline
+
+# 2. Rebase your commits on top of origin/main:
+git pull --rebase origin main
+
+# 3. Push cleanly to GitLab:
+git push origin main
+```
+*Why this works:* Git lifts your local commit, applies the remote commits first, and then replays your commit on top. It avoids messy merge bubble commits.
+
+### Scenario 7: "Port 8000 or 3000 In Use: `[Errno 98] Address already in use`"
+When starting `uvicorn api:app` or `npm run dev` and an old background process is still holding the port:
+```text
+ERROR:    [Errno 98] Address already in use
+```
+**The 1-Second Fix**:
+```bash
+# Instantly terminate whatever process is occupying port 8000:
+fuser -k 8000/tcp
+
+# For Next.js frontend port 3000:
+fuser -k 3000/tcp
+
+# Or find the exact PID and kill:
+lsof -i :8000
+kill -9 <PID>
+```
+
 ---
 
 ## 3. Resolving Merge Conflicts Like a Pro

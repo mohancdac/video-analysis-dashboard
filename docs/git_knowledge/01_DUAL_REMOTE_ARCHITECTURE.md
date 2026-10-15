@@ -86,7 +86,7 @@ cd /home/satyam/gaming-app-analysis
 ```
 
 ### Scenario B: In Office on CDAC Ethernet ➔ Push to CDAC GitLab
-When you arrive at the office and plug into the internal network:
+When you are on the office internal network:
 
 ```bash
 # 1. Verify you are on office ethernet and check git status
@@ -97,23 +97,41 @@ git log --oneline origin/main..main
 
 # 3. Push all committed changes to CDAC GitLab
 git push origin main
-
-# (Or if working on a feature branch):
-git push origin feat/crawler-auth-updates-25sept
 ```
 
-### Scenario C: Syncing Changes Pulling from CDAC GitLab
-When colleagues push updates to CDAC GitLab:
+#### 🚨 What If Push Is Rejected: `[rejected] main -> main (fetch first)`?
+If teammates (e.g. Vedant, Ajay) pushed commits to `origin/main` while you were coding, GitLab will protect history and reject your push:
+```text
+To git-hyd.hyderabad.cdac.in:e-security/gaming-app-analysis.git
+ ! [rejected]        main -> main (fetch first)
+error: failed to push some refs to 'git@git-hyd.hyderabad.cdac.in:e-security/gaming-app-analysis.git'
+hint: Updates were rejected because the remote contains work that you do not have locally.
+```
 
+**The Senior Developer Solution (Clean Rebase)**:
 ```bash
-# Fetch latest changes from CDAC GitLab without merging yet
+# 1. Fetch remote commits to see what colleagues pushed
 git fetch origin
 
-# Inspect incoming changes
-git log --oneline main..origin/main
+# 2. Inspect incoming commits
+git log HEAD..origin/main --oneline
 
-# Pull and merge cleanly
-git pull origin main
+# 3. Rebase your new local commits cleanly ON TOP of incoming commits
+git pull --rebase origin main
+
+# 4. Push directly to GitLab (now it is a fast-forward!)
+git push origin main
+```
+> **Why `pull --rebase` instead of `pull`?**  
+> Plain `git pull` creates an unnecessary, messy merge commit (e.g. *"Merge branch 'main' of git-hyd..."*).  
+> Running `git pull --rebase` keeps the project history **100% linear and clean** by lifting your commits and reapplying them directly at the top.
+
+### Scenario C: Syncing Changes Pulling from CDAC GitLab
+To pull colleagues' updates when you don't have uncommitted work:
+
+```bash
+# Fetch and rebase cleanly in one step
+git pull --rebase origin main
 ```
 
 ---

@@ -19,16 +19,21 @@ Welcome to the internal Git Knowledge Base. This directory contains deep-dive gu
 
 ## ⚡ 60-Second Quick Command Cheatsheet
 
-### 1. Pushing to Our Remotes
+### 1. Pushing to Our Remotes (GitLab & GitHub)
 ```bash
-# Push to Personal GitHub (from home or office)
+# Push to Personal GitHub (from home or office via automated subtree split):
 cd /home/satyam/gaming-app-analysis
-./push-github.sh "your commit message"
+./push-github.sh "feat(dashboard): description of your changes"
 
-# Push to CDAC GitLab (REQUIRES office ethernet connection)
+# Push to CDAC GitLab (REQUIRES office ethernet connection):
 git push origin main
-# Or push feature branch to GitLab:
-git push origin feat/your-feature-branch
+
+# 🔥 If GitLab rejects push: "[rejected] main -> main (fetch first)":
+# (Means teammates pushed commits to origin/main while you were working)
+git fetch origin
+git log HEAD..origin/main --oneline     # Review teammates' incoming commits
+git pull --rebase origin main            # Replays your commit on top of their work (0 merge bubble!)
+git push origin main                     # Pushes cleanly to GitLab
 ```
 
 ### 2. Inspecting State & Changes
@@ -36,37 +41,45 @@ git push origin feat/your-feature-branch
 # Clean status check
 git status
 
-# View unstaged code changes
+# Compact status check
+git status -s
+
+# View exact unstaged line changes
 git diff
 
-# View staged code changes (ready to commit)
+# View staged changes (ready to commit)
 git diff --cached
 
 # Compact, visual commit history
 git log --oneline --graph --decorate -n 15
 ```
 
-### 3. Everyday Work
+### 3. Everyday Staging & Commits
 ```bash
-# Stage specific files or entire folder
-git add video-analysis-dashboard/
+# Stage specific files (recommended over blind git add .)
+git add video-analysis-dashboard/api.py \
+        video-analysis-dashboard/frontend/src/components/DashboardView.tsx
 
-# Commit with a structured message
-git commit -m "feat(module): description of changes"
+# Commit with a structured Conventional Commit message:
+git commit -m "feat(api-capture): add network endpoints capture tab and stream validation"
 
-# Temporarily save uncommitted work to switch branches
-git stash
+# Temporarily save uncommitted work to switch branches or pull:
+git stash push -m "WIP: working on new feature"
 git stash pop
 ```
 
-### 4. Fixing Mistakes
+### 4. Fixing Mistakes & Port Conflicts
 ```bash
-# Change the last commit message or add forgotten files
-git commit --amend
+# Change the last commit message or add forgotten files into previous commit:
+git commit --amend -m "feat(new-module): updated message"
 
-# Undo last commit but KEEP all files modified in working directory
+# Undo last commit but KEEP all files modified in working directory:
 git reset --soft HEAD~1
 
-# View history of all Git actions (to recover lost commits/branches)
+# View history of all Git actions (to recover lost commits/branches):
 git reflog
+
+# 🛑 Kill process holding port 8000 or 3000 ([Errno 98] Address already in use):
+fuser -k 8000/tcp
+fuser -k 3000/tcp
 ```

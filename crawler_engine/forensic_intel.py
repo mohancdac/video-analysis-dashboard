@@ -1,0 +1,347 @@
+"""
+forensic_intel.py
+
+Modular intelligence extractor for:
+  1. OSINT, Legal & Social Footprint
+  2. APK & Mobile App Forensics
+  3. Mule Banking, UPI VPAs & Payment Gateways
+  4. Granular OCR Transcript & Full-Text Search Engine
+"""
+
+import os
+import re
+import json
+import logging
+from typing import Dict, Any, List, Optional
+from pathlib import Path
+
+logger = logging.getLogger("crawler_engine.forensic_intel")
+
+OUTPUTS_DIR = "outputs"
+
+
+def _load_json_safe(file_path: str) -> Optional[Any]:
+    if os.path.exists(file_path):
+        try:
+            with open(file_path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception as e:
+            logger.debug(f"Failed to read {file_path}: {e}")
+    return None
+
+
+def get_task_forensics_raw(task_id: int) -> Dict[str, Any]:
+    """Reads crawler_forensics.json or fallback from database."""
+    cf_path = os.path.join(OUTPUTS_DIR, str(task_id), "crawler_forensics.json")
+    data = _load_json_safe(cf_path)
+    if data:
+        return data
+
+    # Fallback to database AnalysisSummary.metadata_json
+    try:
+        from database import SessionLocal
+        from models import AnalysisSummary, VideoTask
+        db = SessionLocal()
+        summary = db.query(AnalysisSummary).filter(AnalysisSummary.task_id == task_id).first()
+        task = db.query(VideoTask).filter(VideoTask.id == task_id).first()
+        meta = summary.metadata_json if summary else {}
+        db.close()
+        cf = meta.get("crawler_forensics", {})
+        if cf:
+            return cf
+        return {
+            "task_id": task_id,
+            "url": getattr(task, "target_url", None) or "unknown",
+            "domain": getattr(task, "video_name", None) or "unknown"
+        }
+    except Exception as e:
+        logger.warning(f"Error reading DB fallback for task {task_id}: {e}")
+        return {"task_id": task_id}
+
+
+# ==============================================================================
+# 1. OSINT & Legal/Social Footprint
+# ==============================================================================
+def get_task_osint(task_id: int) -> Dict[str, Any]:
+    cf = get_task_forensics_raw(task_id)
+    url = cf.get("url", "")
+    domain = cf.get("domain", "")
+
+    legal = cf.get("legal_intelligence") or {}
+    social = cf.get("social_intelligence") or {}
+
+    # Extract clean list of links, emails, and channels
+    emails = list(set((legal.get("official_emails") or []) + (social.get("support_emails") or [])))
+    telegrams = list(set((legal.get("official_telegrams") or []) + (social.get("telegrams") or [])))
+    whatsapps = list(set((legal.get("official_whatsapps") or []) + (social.get("whatsapps") or [])))
+    youtubes = list(set(social.get("youtubes") or []))
+    facebooks = list(set(social.get("facebooks") or []))
+    instagrams = list(set(social.get("instagrams") or []))
+    twitters = list(set(social.get("twitters") or []))
+    live_chats = social.get("live_chat_widgets") or []
+    footer_links = legal.get("footer_links") or []
+
+    total_handles = (
+        len(emails) + len(telegrams) + len(whatsapps) +
+        len(youtubes) + len(facebooks) + len(instagrams) + len(twitters)
+    )
+
+    return {
+        "status": "ready" if (legal or social or url) else "no_data",
+        "task_id": task_id,
+        "url": url,
+        "domain": domain,
+        "legal": {
+            "company_name": legal.get("company_name"),
+            "registration_number": legal.get("registration_number"),
+            "registered_address": legal.get("registered_address"),
+            "license_number": legal.get("license_number"),
+            "jurisdiction": legal.get("jurisdiction"),
+            "disclaimer_text": legal.get("disclaimer_text", ""),
+            "footer_links_count": len(footer_links),
+            "footer_links": footer_links[:50]
+        },
+        "social": {
+            "total_channels": total_handles,
+            "emails": emails,
+            "telegrams": telegrams,
+            "whatsapps": whatsapps,
+            "youtubes": youtubes,
+            "facebooks": facebooks,
+            "instagrams": instagrams,
+            "twitters": twitters,
+            "live_chat_widgets": live_chats
+        }
+    }
+
+
+# ==============================================================================
+# 2. APK & Mobile Forensics
+# ==============================================================================
+def get_task_apks(task_id: int) -> Dict[str, Any]:
+    cf = get_task_forensics_raw(task_id)
+    url = cf.get("url", "")
+    domain = cf.get("domain", "")
+
+    raw_apks = cf.get("apks") or []
+    if isinstance(raw_apks, dict):
+        raw_apks = [raw_apks]
+    elif not isinstance(raw_apks, list):
+        raw_apks = []
+
+    apk_evidence = cf.get("apk_evidence") or []
+    if isinstance(apk_evidence, dict):
+        apk_evidence = [apk_evidence]
+    elif not isinstance(apk_evidence, list):
+        apk_evidence = []
+
+    active_downloads = cf.get("active_downloads") or []
+    if isinstance(active_downloads, dict):
+        active_downloads = [active_downloads]
+    elif not isinstance(active_downloads, list):
+        active_downloads = []
+
+    # Merge APK entries avoiding duplicate URLs / filenames
+    seen_keys = set()
+    unified_apks = []
+
+    for item in raw_apks + apk_evidence:
+        if not isinstance(item, dict):
+            continue
+        key = item.get("sha256") or item.get("url") or item.get("filename")
+        if not key or key in seen_keys:
+            continue
+        seen_keys.add(key)
+
+        # Normalize fields
+        filename = item.get("filename") or os.path.basename(item.get("url", "")) or "app.apk"
+        local_path = item.get("local_path")
+        file_exists = False
+        if local_path and os.path.exists(local_path):
+            file_exists = True
+
+        unified_apks.append({
+            "filename": filename,
+            "url": item.get("url"),
+            "source": item.get("source", "homepage"),
+            "sha256": item.get("sha256"),
+            "md5": item.get("md5"),
+            "size_mb": item.get("size_mb") or (round(item.get("size_bytes", 0) / (1024 * 1024), 2) if item.get("size_bytes") else None),
+            "size_bytes": item.get("size_bytes"),
+            "local_path": local_path,
+            "file_available": file_exists,
+            "download_route": f"/outputs/apks/{domain}/{filename}" if file_exists else None,
+            "timestamp": item.get("timestamp")
+        })
+
+    return {
+        "status": "ready",
+        "task_id": task_id,
+        "domain": domain,
+        "total_apks": len(unified_apks),
+        "apks": unified_apks,
+        "active_downloads": active_downloads
+    }
+
+
+# ==============================================================================
+# 3. Mule Banking, UPI VPAs & Payment Intelligence
+# ==============================================================================
+def get_task_banking_intel(task_id: int) -> Dict[str, Any]:
+    cf = get_task_forensics_raw(task_id)
+    task_dir = os.path.join(OUTPUTS_DIR, str(task_id))
+
+    # 1. Captured VPAs
+    vpas = []
+    for v in cf.get("captured_vpas") or []:
+        if isinstance(v, str) and "@" in v and not any(v.lower().startswith(x) for x in ["evolution@", "nr@", "platipus@"]):
+            if v.strip() not in vpas:
+                vpas.append(v.strip())
+
+    # 2. Intercepted Network Endpoints with Payment data
+    endpoints_file = os.path.join(task_dir, "crawler_captured_endpoints.json")
+    captured_endpoints = _load_json_safe(endpoints_file) or {}
+    payment_highlights = captured_endpoints.get("payment_highlights") or {}
+    for v in payment_highlights.get("payee_vpas") or []:
+        if v not in vpas:
+            vpas.append(v)
+
+    # 3. Intercepted Mule Accounts / Bank details
+    bank_detected = cf.get("bank_details_detected", False)
+    deposit_channels = cf.get("deposit_channels") or []
+
+    # 4. Crypto Attributions
+    crypto_file = os.path.join(task_dir, "crypto_betting_attribution.json")
+    crypto_data = _load_json_safe(crypto_file) or []
+
+    # 5. Betting Transaction Attributions
+    tx_file = os.path.join(task_dir, "betting_transaction_attribution.json")
+    tx_data = _load_json_safe(tx_file) or []
+
+    # 6. QR Code Evidence
+    qr_detected = cf.get("qr_detected_post_submit", False)
+
+    return {
+        "status": "ready",
+        "task_id": task_id,
+        "domain": cf.get("domain", ""),
+        "vpas": vpas,
+        "bank_details_detected": bool(bank_detected),
+        "qr_detected": bool(qr_detected),
+        "deposit_channels": deposit_channels,
+        "crypto_wallets": crypto_data,
+        "transaction_events": tx_data,
+        "recharge_slabs": payment_highlights.get("recharge_slabs") or [],
+        "payment_aggregators": payment_highlights.get("aggregator_hosts") or []
+    }
+
+
+# ==============================================================================
+# 4. Forensic OCR Transcript & Search Engine
+# ==============================================================================
+CATEGORIZED_KEYWORDS = {
+    "Financial": ["deposit", "withdraw", "withdrawal", "wallet", "cashier", "payment", "recharge", "upi", "bank", "account", "balance", "rupee", "inr"],
+    "Incentives": ["bonus", "referral", "rewards", "promo", "cashback", "vip", "reward"],
+    "Authentication": ["kyc", "profile", "login", "register", "signup", "signin", "otp", "password", "mobile", "phone", "email"],
+    "Gaming": ["bet", "casino", "spin", "play", "win", "jackpot", "odds", "dealer", "aviator", "slots", "cricket", "rummy", "poker", "teen patti", "roulette"],
+    "Crypto": ["usdt", "btc", "eth", "crypto", "bitcoin", "ethereum", "wallet address", "tron", "trc20", "binance"]
+}
+
+
+def get_task_ocr_transcript(task_id: int) -> Dict[str, Any]:
+    task_dir = os.path.join(OUTPUTS_DIR, str(task_id))
+    ocr_file = os.path.join(task_dir, "ocr_output.txt")
+    
+    frames_list = []
+    
+    if os.path.exists(ocr_file):
+        try:
+            with open(ocr_file, "r", encoding="utf-8") as f:
+                content = f.read()
+
+            # Split into frames by "FRAME <num>"
+            raw_blocks = re.split(r'\n(?=FRAME \d+)', content)
+            for block in raw_blocks:
+                block = block.strip()
+                if not block:
+                    continue
+
+                m_frame = re.search(r'FRAME\s+(\d+)', block)
+                m_time = re.search(r'TIME\s+([\d\.]+)\s+seconds', block)
+                if not m_frame:
+                    continue
+
+                frame_idx = int(m_frame.group(1))
+                time_sec = float(m_time.group(1)) if m_time else float(frame_idx)
+
+                # Extract text after "OCR TEXT" or the time line
+                text_part = ""
+                if "OCR TEXT" in block:
+                    text_part = block.split("OCR TEXT", 1)[1].strip()
+                else:
+                    lines = block.split("\n")
+                    text_part = "\n".join(lines[2:]).strip() if len(lines) > 2 else ""
+
+                # Identify category tags
+                lower_text = text_part.lower()
+                detected_cats = []
+                for cat, kw_list in CATEGORIZED_KEYWORDS.items():
+                    if any(kw in lower_text for kw in kw_list):
+                        detected_cats.append(cat)
+
+                frame_img = f"outputs/{task_id}/frames/frame{frame_idx}.jpg"
+                annotated_img = f"outputs/{task_id}/frames/frame{frame_idx}_annotated.jpg"
+                img_path = annotated_img if os.path.exists(annotated_img) else frame_img
+
+                frames_list.append({
+                    "frame_index": frame_idx,
+                    "timestamp": round(time_sec, 2),
+                    "text": text_part,
+                    "char_count": len(text_part),
+                    "word_count": len(text_part.split()) if text_part else 0,
+                    "categories": detected_cats,
+                    "frame_image": img_path if os.path.exists(img_path) else None
+                })
+        except Exception as e:
+            logger.warning(f"Error parsing ocr_output.txt for task {task_id}: {e}")
+
+    # Fallback from VideoSegment DB if ocr_output.txt had no text or was missing
+    if not frames_list:
+        try:
+            from database import SessionLocal
+            from models import VideoSegment
+            db = SessionLocal()
+            segments = db.query(VideoSegment).filter(VideoSegment.task_id == task_id).order_by(VideoSegment.segment_index.asc()).all()
+            for s in segments:
+                frames_list.append({
+                    "frame_index": s.segment_index,
+                    "timestamp": round(s.start_time, 2),
+                    "text": s.ai_summary or "",
+                    "char_count": len(s.ai_summary or ""),
+                    "word_count": len((s.ai_summary or "").split()),
+                    "categories": ["Financial"] if s.banking_context > 30 else [],
+                    "frame_image": s.proof_frame_path
+                })
+            db.close()
+        except Exception as db_err:
+            logger.debug(f"DB fallback error for OCR transcript: {db_err}")
+
+    # Calculate word frequency stats
+    all_words = []
+    for f in frames_list:
+        for w in f["text"].lower().split():
+            clean_w = re.sub(r'[^a-z0-9]', '', w)
+            if len(clean_w) > 3 and clean_w not in ["this", "that", "with", "from", "your", "have", "were", "been", "only"]:
+                all_words.append(clean_w)
+
+    from collections import Counter
+    word_freq = [{"word": w, "count": c} for w, c in Counter(all_words).most_common(20)]
+
+    return {
+        "status": "ready",
+        "task_id": task_id,
+        "total_frames": len(frames_list),
+        "total_words": len(all_words),
+        "top_keywords": word_freq,
+        "frames": frames_list
+    }

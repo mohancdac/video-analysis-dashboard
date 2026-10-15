@@ -1270,6 +1270,54 @@ def get_task_captured_endpoints(task_id: int):
         return JSONResponse(status_code=503, content={"status": "unavailable", "detail": str(e)})
 
 
+@app.get("/tasks/{task_id}/osint")
+@app.get("/api/tasks/{task_id}/osint")
+def get_task_osint_endpoint(task_id: int):
+    """Harvested legal intelligence, company registration, and social footprint."""
+    try:
+        from crawler_engine.forensic_intel import get_task_osint
+        return get_task_osint(task_id)
+    except Exception as e:
+        logger.warning(f"OSINT intelligence for task {task_id} unavailable: {e}")
+        return JSONResponse(status_code=503, content={"status": "unavailable", "detail": str(e)})
+
+
+@app.get("/tasks/{task_id}/apks")
+@app.get("/api/tasks/{task_id}/apks")
+def get_task_apks_endpoint(task_id: int):
+    """Captured APK downloads, hashes, file paths, and storage buckets."""
+    try:
+        from crawler_engine.forensic_intel import get_task_apks
+        return get_task_apks(task_id)
+    except Exception as e:
+        logger.warning(f"APK forensics for task {task_id} unavailable: {e}")
+        return JSONResponse(status_code=503, content={"status": "unavailable", "detail": str(e)})
+
+
+@app.get("/tasks/{task_id}/banking-intel")
+@app.get("/api/tasks/{task_id}/banking-intel")
+def get_task_banking_intel_endpoint(task_id: int):
+    """Captured mule bank accounts, UPI VPAs, crypto wallets, and deposit channels."""
+    try:
+        from crawler_engine.forensic_intel import get_task_banking_intel
+        return get_task_banking_intel(task_id)
+    except Exception as e:
+        logger.warning(f"Banking intelligence for task {task_id} unavailable: {e}")
+        return JSONResponse(status_code=503, content={"status": "unavailable", "detail": str(e)})
+
+
+@app.get("/tasks/{task_id}/ocr-transcript")
+@app.get("/api/tasks/{task_id}/ocr-transcript")
+def get_task_ocr_transcript_endpoint(task_id: int):
+    """Granular frame-by-frame OCR transcript and keyword search index."""
+    try:
+        from crawler_engine.forensic_intel import get_task_ocr_transcript
+        return get_task_ocr_transcript(task_id)
+    except Exception as e:
+        logger.warning(f"OCR transcript for task {task_id} unavailable: {e}")
+        return JSONResponse(status_code=503, content={"status": "unavailable", "detail": str(e)})
+
+
 class OTPRequest(BaseModel):
     otp: str
 

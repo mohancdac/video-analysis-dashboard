@@ -436,27 +436,81 @@ export function PastReportsArchiveView() {
                       </td>
 
                       <td className="p-3.5 text-center whitespace-nowrap">
-                        {task.status === "error" ? (
-                          <button
-                            disabled={retryingTaskId === task.id}
-                            onClick={() => handleRetryTask(task.id)}
-                            className="bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-bold text-xs px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
-                          >
-                            {retryingTaskId === task.id ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            ) : (
-                              <RotateCcw className="w-3.5 h-3.5" />
-                            )}
-                            Retry Case
-                          </button>
-                        ) : (
-                          <button
-                            onClick={() => router.push(`/?task=${task.id}&tab=reports`)}
-                            className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
-                          >
-                            <FileText className="w-3.5 h-3.5" /> Inspect Report <ArrowRight className="w-3 h-3" />
-                          </button>
-                        )}
+                        <div className="flex flex-col items-center gap-1.5">
+                          {task.status === "error" ? (
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                disabled={retryingTaskId === task.id}
+                                onClick={() => handleRetryTask(task.id)}
+                                className="bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-bold text-xs px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1 transition-colors shadow-2xs cursor-pointer"
+                              >
+                                {retryingTaskId === task.id ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                )}
+                                Retry Case
+                              </button>
+                              <button
+                                onClick={() => router.push(`/?task=${task.id}&tab=security`)}
+                                className="bg-slate-700 hover:bg-slate-800 text-white font-bold text-xs px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1 transition-colors shadow-2xs cursor-pointer"
+                                title="Inspect forensic OSINT & network logs gathered before failure"
+                              >
+                                Forensics <ArrowRight className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              onClick={() => router.push(`/?task=${task.id}&tab=reports`)}
+                              className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+                            >
+                              <FileText className="w-3.5 h-3.5" /> Inspect Report <ArrowRight className="w-3 h-3" />
+                            </button>
+                          )}
+
+                          {/* Quick Forensic Tabs Navigation */}
+                          <div className="flex items-center gap-1 text-[10px] text-slate-500 font-mono">
+                            <button
+                              onClick={() => router.push(`/?task=${task.id}&tab=osint`)}
+                              className="hover:text-blue-600 hover:underline px-1 py-0.5 cursor-pointer"
+                              title="Open OSINT & Social Tab"
+                            >
+                              OSINT
+                            </button>
+                            <span>•</span>
+                            <button
+                              onClick={() => router.push(`/?task=${task.id}&tab=apks`)}
+                              className="hover:text-emerald-600 hover:underline px-1 py-0.5 cursor-pointer"
+                              title="Open APK Forensics Tab"
+                            >
+                              APKs
+                            </button>
+                            <span>•</span>
+                            <button
+                              onClick={() => router.push(`/?task=${task.id}&tab=banking_intel`)}
+                              className="hover:text-indigo-600 hover:underline px-1 py-0.5 cursor-pointer"
+                              title="Open Banking & Mule Intel Tab"
+                            >
+                              Banking
+                            </button>
+                            <span>•</span>
+                            <button
+                              onClick={() => router.push(`/?task=${task.id}&tab=ocr_search`)}
+                              className="hover:text-amber-600 hover:underline px-1 py-0.5 cursor-pointer"
+                              title="Open OCR Transcript Search Tab"
+                            >
+                              OCR
+                            </button>
+                            <span>•</span>
+                            <button
+                              onClick={() => router.push(`/?task=${task.id}&tab=security`)}
+                              className="hover:text-purple-600 hover:underline px-1 py-0.5 cursor-pointer"
+                              title="Open Security Audit Tab"
+                            >
+                              Security
+                            </button>
+                          </div>
+                        </div>
                       </td>
 
                       <td className="p-3.5 text-center whitespace-nowrap">

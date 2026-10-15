@@ -6,7 +6,7 @@ import axios from "axios";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, Video, BarChart2, Clock, Target, CreditCard, Search, FileText, Sun, Moon, RotateCcw, UploadCloud, Square, Trash2, Zap } from "lucide-react";
+import { Loader2, Video, BarChart2, Clock, Target, CreditCard, Search, FileText, Sun, Moon, RotateCcw, UploadCloud, Square, Trash2, Zap, Globe, Smartphone, Landmark } from "lucide-react";
 import { toast } from "sonner";
 
 import { formatDurationMinSec } from "@/lib/utils";
@@ -20,6 +20,10 @@ import { ReportsTab } from "./tabs/ReportsTab";
 import { SimilarityTab } from "./tabs/SimilarityTab";
 import { SecurityTab } from "./tabs/SecurityTab";
 import { ApiCaptureTab } from "./tabs/ApiCaptureTab";
+import { OsintTab } from "./tabs/OsintTab";
+import { ApkTab } from "./tabs/ApkTab";
+import { BankingIntelligenceTab } from "./tabs/BankingIntelligenceTab";
+import { OcrSearchTab } from "./tabs/OcrSearchTab";
 
 import { WebInvestigatorView } from "./operations/WebInvestigatorView";
 import { ManualUploadView } from "./operations/ManualUploadView";
@@ -616,52 +620,99 @@ export default function DashboardView() {
         )}
       </div>
 
-      {!isProcessing && !isError && metrics && (
+      {!isProcessing && (metrics || taskData) && (
         <Tabs value={currentTab} onValueChange={handleTabChange} className="w-full">
-          <TabsList className="w-full flex justify-start bg-transparent border-b border-slate-200 p-0 h-10 mb-6 overflow-x-auto gap-4">
-            <TabsTrigger value="overview" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 data-[state=active]:text-slate-900 data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-2 font-medium text-slate-500 hover:text-slate-700">
+          <TabsList className="w-full flex justify-start bg-transparent border-b border-slate-200 dark:border-slate-800 p-0 h-10 mb-6 overflow-x-auto gap-4">
+            <TabsTrigger value="overview" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               Overview
             </TabsTrigger>
-            <TabsTrigger value="timeline" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 data-[state=active]:text-slate-900 data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-2 font-medium text-slate-500 hover:text-slate-700">
+            <TabsTrigger value="timeline" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               Timeline
             </TabsTrigger>
-            <TabsTrigger value="betting" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 data-[state=active]:text-slate-900 data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-2 font-medium text-slate-500 hover:text-slate-700">
+            <TabsTrigger value="betting" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               Betting Analysis
             </TabsTrigger>
-            <TabsTrigger value="transactions" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 data-[state=active]:text-slate-900 data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-2 font-medium text-slate-500 hover:text-slate-700">
+            <TabsTrigger value="transactions" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               Transactions
             </TabsTrigger>
-            <TabsTrigger value="explorer" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 data-[state=active]:text-slate-900 data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-2 font-medium text-slate-500 hover:text-slate-700">
+            <TabsTrigger value="explorer" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               Segment Explorer
             </TabsTrigger>
-            <TabsTrigger value="reports" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 data-[state=active]:text-slate-900 data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-2 font-medium text-slate-500 hover:text-slate-700">
+            <TabsTrigger value="reports" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               Reports
             </TabsTrigger>
-            <TabsTrigger value="similarity" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 data-[state=active]:text-slate-900 data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-2 font-medium text-slate-500 hover:text-slate-700">
+            <TabsTrigger value="similarity" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               Similar Sites
             </TabsTrigger>
-            <TabsTrigger value="security" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 data-[state=active]:text-slate-900 data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-2 font-medium text-slate-500 hover:text-slate-700">
+            <TabsTrigger value="security" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               Security Audit
             </TabsTrigger>
-            <TabsTrigger value="endpoints" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 data-[state=active]:text-slate-900 data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-2 font-medium text-slate-500 hover:text-slate-700">
+            <TabsTrigger value="endpoints" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               API Capture
+            </TabsTrigger>
+            <TabsTrigger value="osint" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
+              <Globe className="w-3.5 h-3.5 text-blue-500" />
+              OSINT & Social
+            </TabsTrigger>
+            <TabsTrigger value="apks" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
+              <Smartphone className="w-3.5 h-3.5 text-emerald-500" />
+              APK Forensics
+            </TabsTrigger>
+            <TabsTrigger value="banking_intel" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
+              <Landmark className="w-3.5 h-3.5 text-indigo-500" />
+              Mule Banking Intel
+            </TabsTrigger>
+            <TabsTrigger value="ocr_search" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
+              <Search className="w-3.5 h-3.5 text-amber-500" />
+              OCR Transcript Search
             </TabsTrigger>
           </TabsList>
 
           <TabsContent value="overview">
-            <OverviewTab metrics={metrics} summaryData={summaryData} />
+            {metrics ? (
+              <OverviewTab metrics={metrics} summaryData={summaryData} />
+            ) : (
+              <div className="p-8 text-center bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl max-w-3xl mx-auto my-6">
+                <p className="text-slate-700 dark:text-slate-300 font-bold mb-1">No Video Segments Available</p>
+                <p className="text-xs text-slate-500">Video analysis metrics are not present for this task. You can still inspect OSINT & Social, APK Forensics, Security Audit, API Capture, Banking Intel, and OCR transcript search using the forensic tabs above.</p>
+              </div>
+            )}
           </TabsContent>
           <TabsContent value="timeline">
-            <TimelineTab metrics={metrics} summaryData={summaryData} />
+            {metrics ? (
+              <TimelineTab metrics={metrics} summaryData={summaryData} />
+            ) : (
+              <div className="p-8 text-center bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl max-w-3xl mx-auto my-6">
+                <p className="text-slate-500 text-xs">No timeline data available for this task.</p>
+              </div>
+            )}
           </TabsContent>
           <TabsContent value="betting">
-            <BettingTab metrics={metrics} />
+            {metrics ? (
+              <BettingTab metrics={metrics} />
+            ) : (
+              <div className="p-8 text-center bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl max-w-3xl mx-auto my-6">
+                <p className="text-slate-500 text-xs">No betting analysis data available for this task.</p>
+              </div>
+            )}
           </TabsContent>
           <TabsContent value="transactions">
-            <TransactionsTab metrics={metrics} />
+            {metrics ? (
+              <TransactionsTab metrics={metrics} />
+            ) : (
+              <div className="p-8 text-center bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl max-w-3xl mx-auto my-6">
+                <p className="text-slate-500 text-xs">No transaction funnel data available for this task.</p>
+              </div>
+            )}
           </TabsContent>
           <TabsContent value="explorer">
-            <SegmentExplorerTab metrics={metrics} summaryData={summaryData} taskId={taskId} />
+            {metrics ? (
+              <SegmentExplorerTab metrics={metrics} summaryData={summaryData} taskId={taskId} />
+            ) : (
+              <div className="p-8 text-center bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl max-w-3xl mx-auto my-6">
+                <p className="text-slate-500 text-xs">No video segment explorer data available for this task.</p>
+              </div>
+            )}
           </TabsContent>
           <TabsContent value="reports">
             <ReportsTab summaryData={summaryData} taskId={taskId} />
@@ -675,12 +726,24 @@ export default function DashboardView() {
           <TabsContent value="endpoints">
             <ApiCaptureTab taskId={taskId} />
           </TabsContent>
+          <TabsContent value="osint">
+            <OsintTab taskId={taskId} />
+          </TabsContent>
+          <TabsContent value="apks">
+            <ApkTab taskId={taskId} />
+          </TabsContent>
+          <TabsContent value="banking_intel">
+            <BankingIntelligenceTab taskId={taskId} />
+          </TabsContent>
+          <TabsContent value="ocr_search">
+            <OcrSearchTab taskId={taskId} />
+          </TabsContent>
         </Tabs>
       )}
 
-      {!isProcessing && !isError && !metrics && !isLoading && (
+      {!isProcessing && !taskData && !isLoading && (
         <div className="p-8 text-center bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl max-w-3xl">
-          <p className="text-slate-500 text-sm font-medium">No analysis data or segments available for this task.</p>
+          <p className="text-slate-500 text-sm font-medium">No analysis data or task found.</p>
         </div>
       )}
     </div>

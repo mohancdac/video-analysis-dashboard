@@ -47,40 +47,117 @@ if str(BASE_DIR) not in sys.path:
 from engine.entity_extractor import extract_forensic_intelligence
 
 
-def _add_hyperlink(paragraph, url, text, color="0563C1", underline=True):
-    """Adds a clickable hyperlink to a python-docx paragraph."""
-    if not url or not text:
+def _add_hyperlink(paragraph, url, text=None, color="0563C1", underline=True, font_name="Cambria", font_size=Pt(9.5), bold=False, tooltip=None):
+    """Adds an interactive, clickable hyperlink to a python-docx paragraph with hover tooltip and proper font styling."""
+    if not url:
         return None
+    display_text = str(text if text is not None else url)
+    clean_url = url if ("://" in url or url.startswith("mailto:") or url.startswith("tel:") or url.startswith("ftp:")) else f"https://{url}"
+    hover_tip = tooltip or f"Click or Ctrl+Click to open {clean_url}"
+
     try:
         part = paragraph.part
-        r_id = part.relate_to(url, docx.opc.constants.RELATIONSHIP_TYPE.HYPERLINK, is_external=True)
+        r_id = part.relate_to(clean_url, docx.opc.constants.RELATIONSHIP_TYPE.HYPERLINK, is_external=True)
 
         hyperlink = docx.oxml.shared.OxmlElement('w:hyperlink')
         hyperlink.set(docx.oxml.shared.qn('r:id'), r_id)
+        hyperlink.set(docx.oxml.shared.qn('w:tooltip'), hover_tip)
+        hyperlink.set(docx.oxml.shared.qn('w:history'), '1')
 
         new_run = docx.oxml.shared.OxmlElement('w:r')
         rPr = docx.oxml.shared.OxmlElement('w:rPr')
+
+        if font_name:
+            rFonts = docx.oxml.shared.OxmlElement('w:rFonts')
+            rFonts.set(docx.oxml.shared.qn('w:ascii'), font_name)
+            rFonts.set(docx.oxml.shared.qn('w:hAnsi'), font_name)
+            rPr.append(rFonts)
+
+        if font_size:
+            sz = docx.oxml.shared.OxmlElement('w:sz')
+            half_pts = int(font_size.pt * 2) if hasattr(font_size, "pt") else 19
+            sz.set(docx.oxml.shared.qn('w:val'), str(half_pts))
+            rPr.append(sz)
+
+        if bold:
+            b_elem = docx.oxml.shared.OxmlElement('w:b')
+            rPr.append(b_elem)
 
         if color:
             c = docx.oxml.shared.OxmlElement('w:color')
             c.set(docx.oxml.shared.qn('w:val'), color)
             rPr.append(c)
+
         if underline:
             u = docx.oxml.shared.OxmlElement('w:u')
             u.set(docx.oxml.shared.qn('w:val'), 'single')
             rPr.append(u)
 
         new_run.append(rPr)
-        new_run.text = text
+        t = docx.oxml.shared.OxmlElement('w:t')
+        t.text = display_text
+        t.set(docx.oxml.shared.qn('xml:space'), 'preserve')
+        new_run.append(t)
+
         hyperlink.append(new_run)
         paragraph._p.append(hyperlink)
         return hyperlink
     except Exception:
-        # Fallback to plain run if relation creation fails
-        r = paragraph.add_run(text)
+        r = paragraph.add_run(display_text)
+        if font_name:
+            r.font.name = font_name
+        if font_size:
+            r.font.size = font_size
+        if bold:
+            r.bold = bold
         if underline:
             r.underline = True
+        if color:
+            try:
+                r.font.color.rgb = RGBColor(0x05, 0x63, 0xC1)
+            except Exception:
+                pass
         return r
+
+
+def render_text_with_hyperlinks(paragraph, text, font_name="Cambria", font_size=Pt(9.5), bold=False, color=None):
+    """Scans text for URLs and writes mixed runs so that every URL is rendered as an interactive clickable hyperlink with tooltip."""
+    if not text:
+        return
+
+    url_pattern = re.compile(r'(https?://[^\s,;()<>]+|www\.[^\s,;()<>]+|[a-zA-Z0-9-]+\.(?:com|org|net|in|co\.in|games|live|site|xyz|online|vip|top|club|bet|win)[^\s,;()<>*)])')
+
+    last_idx = 0
+    for match in url_pattern.finditer(text):
+        start, end = match.span()
+        if start > last_idx:
+            pre_text = text[last_idx:start]
+            r = paragraph.add_run(pre_text)
+            if font_name:
+                r.font.name = font_name
+            if font_size:
+                r.font.size = font_size
+            if bold:
+                r.bold = bold
+            if color:
+                r.font.color.rgb = color
+
+        matched_url = match.group(0).rstrip(".,;:)")
+        clean_url = matched_url if ("://" in matched_url or matched_url.startswith("mailto:") or matched_url.startswith("tel:")) else f"https://{matched_url}"
+        _add_hyperlink(paragraph, url=clean_url, text=matched_url, font_name=font_name, font_size=font_size, bold=bold)
+        last_idx = end
+
+    if last_idx < len(text):
+        trailing = text[last_idx:]
+        r = paragraph.add_run(trailing)
+        if font_name:
+            r.font.name = font_name
+        if font_size:
+            r.font.size = font_size
+        if bold:
+            r.bold = bold
+        if color:
+            r.font.color.rgb = color
 
 
 def _clean_user_facing_text(text: str) -> str:
@@ -976,7 +1053,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     row1[0].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
     row1[1].text = target_domain
     row1[2].text = ""
-    _add_hyperlink(row1[2].paragraphs[0], target_url, target_url)
+    _add_hyperlink(row1[2].paragraphs[0], target_url, target_url, font_name="Cambria", font_size=Pt(9.0))
     row1[3].text = "Active & Available"
     row1[3].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
     row1[4].text = timestamp_table_disp
@@ -984,7 +1061,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
 
     for idx, c in enumerate(row1):
         c.width = t1_widths[idx]
-        if len(c.paragraphs[0].runs) > 0:
+        if idx != 2 and len(c.paragraphs[0].runs) > 0:
             c.paragraphs[0].runs[0].font.name = "Cambria"
             c.paragraphs[0].runs[0].font.size = Pt(9.0)
         _set_cell_margins(c, top=25, bottom=25, left=40, right=40)
@@ -1029,7 +1106,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     row2[0].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
     row2[1].text = promoted_target_name
     row2[2].text = ""
-    _add_hyperlink(row2[2].paragraphs[0], promoted_target_url, promoted_target_url)
+    _add_hyperlink(row2[2].paragraphs[0], promoted_target_url, promoted_target_url, font_name="Cambria", font_size=Pt(9.0))
     row2[3].text = "Active & Available"
     row2[3].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
     row2[4].text = timestamp_table_disp
@@ -1037,7 +1114,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
 
     for idx, c in enumerate(row2):
         c.width = t2_widths[idx]
-        if len(c.paragraphs[0].runs) > 0:
+        if idx != 2 and len(c.paragraphs[0].runs) > 0:
             c.paragraphs[0].runs[0].font.name = "Cambria"
             c.paragraphs[0].runs[0].font.size = Pt(9.0)
         _set_cell_margins(c, top=25, bottom=25, left=40, right=40)
@@ -1115,11 +1192,10 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         _set_cell_background(c0, "F8FAFC")
         _set_cell_margins(c0, top=40, bottom=40, left=50, right=50)
 
-        c1.text = v
+        c1.text = ""
         p1 = c1.paragraphs[0]
-        for run in p1.runs:
-            run.font.name = "Courier New" if (k in ["SHA256 Certificate", "Merchant A/C details"] and v != "-NA-") else "Cambria"
-            run.font.size = Pt(9.5)
+        fn = "Courier New" if (k in ["SHA256 Certificate", "Merchant A/C details"] and v != "-NA-") else "Cambria"
+        render_text_with_hyperlinks(p1, v, font_name=fn, font_size=Pt(9.5))
         _set_cell_margins(c1, top=40, bottom=40, left=50, right=50)
 
     doc.add_paragraph().paragraph_format.space_after = Pt(10)
@@ -1518,11 +1594,8 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
             if c_idx in [0, 3, 6, 7, 8]:
                 p.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
-            if c_idx in [2, 5] and str(val).startswith("http"):
-                _add_hyperlink(p, val, val)
-                if len(p.runs) > 0:
-                    p.runs[0].font.name = "Times New Roman"
-                    p.runs[0].font.size = Pt(8.0)
+            if c_idx in [2, 5] and (str(val).startswith("http") or "." in str(val)):
+                _add_hyperlink(p, val, val, font_name="Times New Roman", font_size=Pt(8.0))
             else:
                 r = p.add_run(val)
                 r.font.name = "Times New Roman"
@@ -1656,11 +1729,8 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         p = cell.paragraphs[0]
         if c_i in [0, 4, 5, 6]:
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        if c_i in [7, 8] and str(val).startswith("http"):
-            _add_hyperlink(p, val, val)
-            if len(p.runs) > 0:
-                p.runs[0].font.name = "Times New Roman"
-                p.runs[0].font.size = Pt(7.5)
+        if c_i in [7, 8] and (str(val).startswith("http") or "." in str(val)):
+            _add_hyperlink(p, val, val, font_name="Times New Roman", font_size=Pt(7.5))
         else:
             r = p.add_run(val)
             r.font.name = "Times New Roman"

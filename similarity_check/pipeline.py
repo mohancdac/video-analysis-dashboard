@@ -251,11 +251,66 @@ def task_report(task_id: int, max_values: int = 50) -> dict:
             values = sorted(by_kind[kind], key=lambda v: v["value"])
             parameters.append({"kind": kind, "group": group, "layer": layer, "weight": weight,
                                "count": len(values), "values": values[:max_values]})
+
+        # Build neighborhood graph (target site + similar sites + cross links between them)
+        neighborhood_sites = {site.id: site}
+        for link, a, b in links(s, site, "weak"):
+            other = b if a.id == site.id else a
+            neighborhood_sites[other.id] = other
+
+        graph_nodes = []
+        for s_id, s_obj in neighborhood_sites.items():
+            is_target = (s_id == site.id)
+            node_tier = "target" if is_target else "weak"
+            node_op = 0.0
+            node_tmpl = 0.0
+            if not is_target:
+                for sim in similar:
+                    if sim["domain"] == s_obj.domain:
+                        node_tier = sim["tier"]
+                        node_op = sim["operator_score"]
+                        node_tmpl = sim["template_score"]
+                        break
+            graph_nodes.append({
+                "id": s_obj.domain,
+                "domain": s_obj.domain,
+                "title": s_obj.title or "",
+                "is_target": is_target,
+                "tier": node_tier,
+                "operator_score": node_op,
+                "template_score": node_tmpl,
+            })
+
+        graph_edges = []
+        if len(neighborhood_sites) > 1:
+            site_ids = list(neighborhood_sites.keys())
+            cross_links = s.query(SiteLink).filter(
+                SiteLink.site_a.in_(site_ids),
+                SiteLink.site_b.in_(site_ids),
+                SiteLink.tier.in_(TIER_ORDER[:TIER_ORDER.index("weak") + 1])
+            ).all()
+            for cl in cross_links:
+                sa = neighborhood_sites.get(cl.site_a)
+                sb = neighborhood_sites.get(cl.site_b)
+                if sa and sb:
+                    graph_edges.append({
+                        "source": sa.domain,
+                        "target": sb.domain,
+                        "tier": cl.tier,
+                        "operator_score": cl.operator_score,
+                        "template_score": cl.template_score,
+                        "evidence": cl.evidence[:15] if cl.evidence else []
+                    })
+
         return {"status": "ready",
                 "site": {"domain": site.domain, "title": site.title,
                          "aliases": [a.domain for a in s.query(Alias).filter_by(site_id=site.id)]},
                 "sites_in_db": s.query(Site).count(),
                 "similar": similar,
-                "parameters": parameters}
+                "parameters": parameters,
+                "graph": {
+                    "nodes": graph_nodes,
+                    "edges": graph_edges
+                }}
     finally:
         s.close()

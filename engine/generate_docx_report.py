@@ -1780,6 +1780,165 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     return out_path
 
 
+def generate_docx_html_preview(output_dir: str, task_id: str = "N/A", complaint_id: str = "N/A", complaint_date=None, force_rebuild: bool = False) -> str:
+    """
+    Converts the court-ready evidence_report.docx into a self-contained, paper-styled HTML
+    preview document with embedded base64 images, A4 print layout, and official formatting.
+    """
+    out_dir = Path(output_dir)
+    docx_file = out_dir / "evidence_report.docx"
+    preview_file = out_dir / "evidence_report_docx_preview.html"
+
+    if not docx_file.exists() or force_rebuild:
+        generate_docx_report(str(out_dir), task_id=str(task_id), complaint_id=complaint_id, complaint_date=complaint_date)
+
+    if not force_rebuild and preview_file.exists() and preview_file.stat().st_size > 1000:
+        if docx_file.exists() and preview_file.stat().st_mtime >= docx_file.stat().st_mtime:
+            with open(preview_file, "r", encoding="utf-8", errors="replace") as f:
+                return f.read()
+
+    import tempfile
+    import subprocess
+    import base64
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        cmd = ["libreoffice", "--headless", "--convert-to", "html", "--outdir", tmp_dir, str(docx_file.resolve())]
+        subprocess.run(cmd, capture_output=True, text=True, timeout=45, check=True)
+        raw_html_path = Path(tmp_dir) / (docx_file.stem + ".html")
+        if not raw_html_path.exists():
+            raise RuntimeError("LibreOffice failed to generate HTML from docx")
+
+        with open(raw_html_path, "r", encoding="utf-8", errors="replace") as f:
+            raw_html = f.read()
+
+        def embed_img(m):
+            img_rel = m.group(1)
+            full_img_p = Path(tmp_dir) / img_rel
+            if full_img_p.exists():
+                ext = full_img_p.suffix.lstrip(".").lower()
+                mime = "image/png" if ext == "png" else "image/jpeg"
+                with open(full_img_p, "rb") as im_f:
+                    b64 = base64.b64encode(im_f.read()).decode("utf-8")
+                return f'src="data:{mime};base64,{b64}"'
+            return m.group(0)
+
+        html_content = re.sub(r'src="([^"]+\.(?:png|jpg|jpeg|gif))"', embed_img, raw_html)
+
+        custom_css = """
+        <style type="text/css">
+            @import url('https://fonts.googleapis.com/css2?family=Merriweather:wght@300;400;700;900&family=Inter:wght@400;500;600;700&display=swap');
+            html, body {
+                background: #0b1120 !important;
+                margin: 0 !important;
+                padding: 24px 16px !important;
+                font-family: 'Cambria', 'Georgia', 'Merriweather', serif !important;
+                color: #1e293b !important;
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: center !important;
+                -webkit-font-smoothing: antialiased;
+            }
+            .document-paper-container {
+                background: #ffffff !important;
+                width: 100% !important;
+                max-width: 860px !important;
+                padding: 60px 72px !important;
+                box-shadow: 0 12px 35px -4px rgba(0, 0, 0, 0.4), 0 4px 12px -2px rgba(0, 0, 0, 0.2) !important;
+                border-radius: 6px !important;
+                box-sizing: border-box !important;
+                margin-bottom: 36px !important;
+                border: 1px solid #334155 !important;
+                position: relative !important;
+            }
+            .document-paper-container::after {
+                content: "" !important;
+                display: block !important;
+                height: 30px !important;
+            }
+            table {
+                border-collapse: collapse !important;
+                margin: 16px 0 !important;
+                width: 100% !important;
+                border: 1px solid #94a3b8 !important;
+            }
+            td, th {
+                border: 1px solid #cbd5e1 !important;
+                padding: 8px 12px !important;
+                font-size: 10pt !important;
+                line-height: 1.4 !important;
+            }
+            th, tr[valign="top"] > td[bgcolor="#1e293b"] {
+                background: #1e293b !important;
+                color: #ffffff !important;
+                font-weight: bold !important;
+            }
+            tr:nth-child(even):not([bgcolor="#1e293b"]) {
+                background: #f8fafc !important;
+            }
+            p {
+                margin-bottom: 0.12in !important;
+                line-height: 1.45 !important;
+            }
+            img {
+                max-width: 100% !important;
+                height: auto !important;
+                border-radius: 4px !important;
+            }
+            p[style*="page-break-before: always"] {
+                border-top: 2px dashed #94a3b8 !important;
+                margin-top: 50px !important;
+                padding-top: 40px !important;
+                position: relative !important;
+            }
+            p[style*="page-break-before: always"]::before {
+                content: "────── OFFICIAL DOCUMENT PAGE BREAK ──────" !important;
+                position: absolute !important;
+                top: -10px !important;
+                left: 50% !important;
+                transform: translateX(-50%) !important;
+                background: #ffffff !important;
+                padding: 0 14px !important;
+                font-family: 'Inter', sans-serif !important;
+                font-size: 10px !important;
+                color: #64748b !important;
+                letter-spacing: 1.5px !important;
+                font-weight: 700 !important;
+            }
+            @media print {
+                html, body {
+                    background: #ffffff !important;
+                    padding: 0 !important;
+                }
+                .document-paper-container {
+                    box-shadow: none !important;
+                    max-width: 100% !important;
+                    padding: 0 !important;
+                    border: none !important;
+                }
+                p[style*="page-break-before: always"] {
+                    border-top: none !important;
+                    page-break-before: always !important;
+                }
+                p[style*="page-break-before: always"]::before {
+                    display: none !important;
+                }
+            }
+        </style>
+        """
+
+        if "</head>" in html_content:
+            html_content = html_content.replace("</head>", f"{custom_css}</head>")
+        else:
+            html_content = custom_css + html_content
+
+        html_content = re.sub(r'<body([^>]*)>(.*)</body>', r'<body\1><div class="document-paper-container">\2</div></body>', html_content, flags=re.DOTALL)
+
+        with open(preview_file, "w", encoding="utf-8") as out_f:
+            out_f.write(html_content)
+
+        return html_content
+
+
 if __name__ == "__main__":
     td = sys.argv[1] if len(sys.argv) > 1 else "outputs/391"
     res = generate_docx_report(td, task_id="391", complaint_id="94", complaint_date="2026-06-29")

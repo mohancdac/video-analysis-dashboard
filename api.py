@@ -6,10 +6,10 @@ import json
 import time
 from pathlib import Path
 from fastapi import FastAPI, UploadFile, File, BackgroundTasks, Depends, Request
-from fastapi.responses import JSONResponse, FileResponse
+from fastapi.responses import JSONResponse, FileResponse, HTMLResponse
 import re
 from engine.generate_html_report import generate_html_report
-from engine.generate_docx_report import generate_docx_report, build_report_id
+from engine.generate_docx_report import generate_docx_report, build_report_id, generate_docx_html_preview
 from engine.generate_evidence_report import generate_evidence_report
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
@@ -1747,6 +1747,37 @@ def export_analysis_report(
 def get_analysis_report_alias(task_id: str, format: str = "html", db: Session = Depends(get_db)):
     """Convenience endpoint alias for downloading reports by format query parameter."""
     return export_analysis_report(task_id=task_id, export_format=format, db=db)
+
+
+@app.get("/tasks/{task_id}/report/docx-preview")
+@app.get("/api/tasks/{task_id}/report/docx-preview")
+def get_docx_report_preview(task_id: str, regenerate: bool = False, db: Session = Depends(get_db)):
+    """Renders the official MeitY/C-DAC DOCX evidence report as a self-contained, paper-styled HTML preview document."""
+    try:
+        task_id_int = int(task_id)
+    except ValueError:
+        return JSONResponse(status_code=400, content={"detail": "Invalid task ID format"})
+
+    task = db.query(VideoTask).filter(VideoTask.id == task_id_int).first()
+    if not task:
+        return JSONResponse(status_code=404, content={"detail": "Analysis task not found"})
+
+    output_dir = Path(f"outputs/{task_id}")
+    if not output_dir.exists():
+        return JSONResponse(status_code=404, content={"detail": f"Output directory outputs/{task_id} not found"})
+
+    try:
+        html_content = generate_docx_html_preview(
+            output_dir=str(output_dir),
+            task_id=str(task_id),
+            complaint_id=task.complaint_id or "N/A",
+            complaint_date=getattr(task, "complaint_date", None),
+            force_rebuild=regenerate
+        )
+        return HTMLResponse(content=html_content)
+    except Exception as e:
+        logger.error(f"Failed to generate docx preview for task {task_id}: {e}", exc_info=True)
+        return JSONResponse(status_code=500, content={"detail": f"Failed to generate DOCX preview: {str(e)}"})
 
 
 # =========================================================================

@@ -18,7 +18,8 @@ import {
   Lock,
   Layers,
   Activity,
-  CreditCard
+  CreditCard,
+  Eye
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -142,6 +143,13 @@ export function ReportsTab({ summaryData, taskId }: { summaryData: any; taskId?:
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={`/?task=${activeTaskId}&tab=court_report`}
+            className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs"
+            title="View complete court-ready Word DOCX report before downloading"
+          >
+            <Eye className="w-3.5 h-3.5" /> Preview DOCX Format
+          </a>
           <a
             href={`/api/analyses/${activeTaskId}/export/docx`}
             download={reportFileName("docx")}

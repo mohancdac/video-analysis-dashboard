@@ -17,6 +17,7 @@ import { BettingTab } from "./tabs/BettingTab";
 import { TransactionsTab } from "./tabs/TransactionsTab";
 import { SegmentExplorerTab } from "./tabs/SegmentExplorerTab";
 import { ReportsTab } from "./tabs/ReportsTab";
+import { DocxReportTab } from "./tabs/DocxReportTab";
 import { SimilarityTab } from "./tabs/SimilarityTab";
 import { SecurityTab } from "./tabs/SecurityTab";
 import { ApiCaptureTab } from "./tabs/ApiCaptureTab";
@@ -641,6 +642,10 @@ export default function DashboardView() {
             <TabsTrigger value="reports" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               Reports
             </TabsTrigger>
+            <TabsTrigger value="court_report" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-700 dark:data-[state=active]:text-blue-300 data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
+              <FileText className="w-3.5 h-3.5 text-blue-600" />
+              Court Report (DOCX)
+            </TabsTrigger>
             <TabsTrigger value="similarity" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               Similar Sites
             </TabsTrigger>
@@ -716,6 +721,9 @@ export default function DashboardView() {
           </TabsContent>
           <TabsContent value="reports">
             <ReportsTab summaryData={summaryData} taskId={taskId} />
+          </TabsContent>
+          <TabsContent value="court_report">
+            <DocxReportTab taskId={taskId} summaryData={summaryData} />
           </TabsContent>
           <TabsContent value="similarity">
             <SimilarityTab taskId={taskId} />

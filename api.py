@@ -9,7 +9,7 @@ from fastapi import FastAPI, UploadFile, File, BackgroundTasks, Depends, Request
 from fastapi.responses import JSONResponse, FileResponse, HTMLResponse
 import re
 from engine.generate_html_report import generate_html_report
-from engine.generate_docx_report import generate_docx_report, build_report_id, generate_docx_html_preview
+from engine.generate_docx_report import generate_docx_report, build_report_id, generate_docx_html_preview, ensure_court_pdf_and_pages
 from engine.generate_evidence_report import generate_evidence_report
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
@@ -1709,6 +1709,16 @@ def export_analysis_report(
     file_stem = (report_id or f"evidence_report_task_{task_id}").replace("/", "_")
 
     if fmt == "pdf":
+        court_pdf = output_dir / "court_evidence_report.pdf"
+        if not regenerate and court_pdf.exists() and court_pdf.stat().st_size > 1000:
+            return FileResponse(str(court_pdf), media_type="application/pdf", filename=f"{file_stem}.pdf")
+        try:
+            ensure_court_pdf_and_pages(str(output_dir), task_id=str(task_id), complaint_id=complaint_id, complaint_date=getattr(task, "complaint_date", None), force_rebuild=regenerate)
+            if court_pdf.exists() and court_pdf.stat().st_size > 1000:
+                return FileResponse(str(court_pdf), media_type="application/pdf", filename=f"{file_stem}.pdf")
+        except Exception as err:
+            logger.warning(f"Court PDF generation failed, falling back to legacy PDF: {err}")
+
         target_file = output_dir / "evidence_report.pdf"
         if not regenerate and target_file.exists() and target_file.stat().st_size > 1000:
             return FileResponse(str(target_file), media_type="application/pdf", filename=f"{file_stem}.pdf")
@@ -1747,6 +1757,105 @@ def export_analysis_report(
 def get_analysis_report_alias(task_id: str, format: str = "html", db: Session = Depends(get_db)):
     """Convenience endpoint alias for downloading reports by format query parameter."""
     return export_analysis_report(task_id=task_id, export_format=format, db=db)
+
+
+@app.get("/tasks/{task_id}/report/docx-manifest")
+@app.get("/api/tasks/{task_id}/report/docx-manifest")
+def get_docx_report_manifest(task_id: str, regenerate: bool = False, db: Session = Depends(get_db)):
+    """Returns the manifest of high-res paginated sheets for the official MeitY/C-DAC Court Report."""
+    try:
+        task_id_int = int(task_id)
+    except ValueError:
+        return JSONResponse(status_code=400, content={"detail": "Invalid task ID format"})
+
+    task = db.query(VideoTask).filter(VideoTask.id == task_id_int).first()
+    if not task:
+        return JSONResponse(status_code=404, content={"detail": "Analysis task not found"})
+
+    output_dir = Path(f"outputs/{task_id}")
+    if not output_dir.exists():
+        return JSONResponse(status_code=404, content={"detail": f"Output directory outputs/{task_id} not found"})
+
+    try:
+        manifest = ensure_court_pdf_and_pages(
+            output_dir=str(output_dir),
+            task_id=str(task_id),
+            complaint_id=task.complaint_id or "N/A",
+            complaint_date=getattr(task, "complaint_date", None),
+            force_rebuild=regenerate
+        )
+        manifest["report_id"] = resolve_task_report_id(task, output_dir)
+        return JSONResponse(content=manifest)
+    except Exception as e:
+        logger.error(f"Failed to generate docx manifest for task {task_id}: {e}", exc_info=True)
+        return JSONResponse(status_code=500, content={"detail": f"Failed to generate DOCX manifest: {str(e)}"})
+
+
+@app.get("/tasks/{task_id}/report/docx-page/{page_num}")
+@app.get("/api/tasks/{task_id}/report/docx-page/{page_num}")
+def get_docx_report_page_image(task_id: str, page_num: int, db: Session = Depends(get_db)):
+    """Streams the rendered high-DPI A4 PNG for a specific page of the court report."""
+    page_file = Path(f"outputs/{task_id}/docx_pages/page-{page_num:02d}.png")
+    if not page_file.exists():
+        task_id_int = None
+        try:
+            task_id_int = int(task_id)
+        except ValueError:
+            pass
+        task = db.query(VideoTask).filter(VideoTask.id == task_id_int).first() if task_id_int else None
+        output_dir = Path(f"outputs/{task_id}")
+        if output_dir.exists() and task:
+            try:
+                ensure_court_pdf_and_pages(
+                    str(output_dir),
+                    task_id=str(task_id),
+                    complaint_id=task.complaint_id or "N/A",
+                    complaint_date=getattr(task, "complaint_date", None),
+                    force_rebuild=False
+                )
+            except Exception:
+                pass
+
+    if not page_file.exists():
+        return JSONResponse(status_code=404, content={"detail": f"Page {page_num} not found"})
+
+    return FileResponse(str(page_file), media_type="image/png", headers={"Cache-Control": "public, max-age=3600"})
+
+
+@app.get("/tasks/{task_id}/report/docx-pdf")
+@app.get("/api/tasks/{task_id}/report/docx-pdf")
+def get_docx_court_pdf(task_id: str, download: bool = False, db: Session = Depends(get_db)):
+    """Serves or downloads the exact official MeitY/C-DAC Court Report PDF."""
+    try:
+        task_id_int = int(task_id)
+    except ValueError:
+        return JSONResponse(status_code=400, content={"detail": "Invalid task ID format"})
+
+    task = db.query(VideoTask).filter(VideoTask.id == task_id_int).first()
+    if not task:
+        return JSONResponse(status_code=404, content={"detail": "Analysis task not found"})
+
+    output_dir = Path(f"outputs/{task_id}")
+    if not output_dir.exists():
+        return JSONResponse(status_code=404, content={"detail": f"Output directory outputs/{task_id} not found"})
+
+    pdf_path = output_dir / "court_evidence_report.pdf"
+    if not pdf_path.exists() or pdf_path.stat().st_size < 1000:
+        ensure_court_pdf_and_pages(
+            str(output_dir),
+            task_id=str(task_id),
+            complaint_id=task.complaint_id or "N/A",
+            complaint_date=getattr(task, "complaint_date", None)
+        )
+
+    if not pdf_path.exists():
+        return JSONResponse(status_code=404, content={"detail": "Court report PDF could not be generated"})
+
+    report_id = resolve_task_report_id(task, output_dir)
+    file_stem = (report_id or f"court_evidence_report_task_{task_id}").replace("/", "_")
+    disposition = f'attachment; filename="{file_stem}.pdf"' if download else f'inline; filename="{file_stem}.pdf"'
+
+    return FileResponse(str(pdf_path), media_type="application/pdf", headers={"Content-Disposition": disposition})
 
 
 @app.get("/tasks/{task_id}/report/docx-preview")

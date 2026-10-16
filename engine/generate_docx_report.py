@@ -1780,163 +1780,279 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     return out_path
 
 
-def generate_docx_html_preview(output_dir: str, task_id: str = "N/A", complaint_id: str = "N/A", complaint_date=None, force_rebuild: bool = False) -> str:
+def ensure_court_pdf_and_pages(output_dir: str, task_id: str = "N/A", complaint_id: str = "N/A", complaint_date=None, force_rebuild: bool = False) -> dict:
     """
-    Converts the court-ready evidence_report.docx into a self-contained, paper-styled HTML
-    preview document with embedded base64 images, A4 print layout, and official formatting.
+    Ensures that:
+      1. outputs/{task_id}/evidence_report.docx exists (generated via generate_docx_report)
+      2. outputs/{task_id}/court_evidence_report.pdf exists (converted via LibreOffice headless)
+      3. outputs/{task_id}/docx_pages/ contains high-res page-01.png, page-02.png, ... (via pdftoppm)
+      4. outputs/{task_id}/docx_manifest.json is created and cached
+    Returns the manifest dictionary containing total pages, page URLs, and section page offsets.
     """
+    import subprocess
+    import tempfile
+    import shutil
+
     out_dir = Path(output_dir)
     docx_file = out_dir / "evidence_report.docx"
-    preview_file = out_dir / "evidence_report_docx_preview.html"
+    pdf_file = out_dir / "court_evidence_report.pdf"
+    manifest_file = out_dir / "docx_manifest.json"
+    pages_dir = out_dir / "docx_pages"
 
     if not docx_file.exists() or force_rebuild:
         generate_docx_report(str(out_dir), task_id=str(task_id), complaint_id=complaint_id, complaint_date=complaint_date)
 
-    if not force_rebuild and preview_file.exists() and preview_file.stat().st_size > 1000:
-        if docx_file.exists() and preview_file.stat().st_mtime >= docx_file.stat().st_mtime:
-            with open(preview_file, "r", encoding="utf-8", errors="replace") as f:
-                return f.read()
+    # 1. Generate or update PDF from DOCX
+    need_pdf = force_rebuild or not pdf_file.exists()
+    if not need_pdf and docx_file.exists():
+        need_pdf = pdf_file.stat().st_mtime < docx_file.stat().st_mtime or pdf_file.stat().st_size < 1000
 
-    import tempfile
-    import subprocess
-    import base64
+    if need_pdf:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            cmd = ["soffice", "--headless", "--convert-to", "pdf:writer_pdf_Export", "--outdir", tmp_dir, str(docx_file.resolve())]
+            subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            tmp_pdf = Path(tmp_dir) / (docx_file.stem + ".pdf")
+            if tmp_pdf.exists() and tmp_pdf.stat().st_size > 1000:
+                shutil.copy2(str(tmp_pdf), str(pdf_file))
+            else:
+                cmd2 = ["libreoffice", "--headless", "--convert-to", "pdf", "--outdir", str(out_dir), str(docx_file.resolve())]
+                subprocess.run(cmd2, capture_output=True, text=True, timeout=60)
+                gen_pdf = out_dir / (docx_file.stem + ".pdf")
+                if gen_pdf.exists() and gen_pdf != pdf_file:
+                    shutil.copy2(str(gen_pdf), str(pdf_file))
 
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        cmd = ["libreoffice", "--headless", "--convert-to", "html", "--outdir", tmp_dir, str(docx_file.resolve())]
-        subprocess.run(cmd, capture_output=True, text=True, timeout=45, check=True)
-        raw_html_path = Path(tmp_dir) / (docx_file.stem + ".html")
-        if not raw_html_path.exists():
-            raise RuntimeError("LibreOffice failed to generate HTML from docx")
+    # 2. Check if pages & manifest exist and are fresh
+    if not force_rebuild and manifest_file.exists() and pages_dir.exists():
+        existing_pages = sorted(pages_dir.glob("page-*.png"))
+        if existing_pages and manifest_file.stat().st_mtime >= pdf_file.stat().st_mtime:
+            try:
+                with open(manifest_file, "r", encoding="utf-8") as mf:
+                    return json.load(mf)
+            except Exception:
+                pass
 
-        with open(raw_html_path, "r", encoding="utf-8", errors="replace") as f:
-            raw_html = f.read()
+    # 3. Generate PNG pages using pdftoppm
+    pages_dir.mkdir(parents=True, exist_ok=True)
+    if force_rebuild:
+        for old_img in pages_dir.glob("page-*.png"):
+            try:
+                old_img.unlink()
+            except Exception:
+                pass
 
-        def embed_img(m):
-            img_rel = m.group(1)
-            full_img_p = Path(tmp_dir) / img_rel
-            if full_img_p.exists():
-                ext = full_img_p.suffix.lstrip(".").lower()
-                mime = "image/png" if ext == "png" else "image/jpeg"
-                with open(full_img_p, "rb") as im_f:
-                    b64 = base64.b64encode(im_f.read()).decode("utf-8")
-                return f'src="data:{mime};base64,{b64}"'
-            return m.group(0)
+    cmd_ppm = ["pdftoppm", "-png", "-r", "150", str(pdf_file.resolve()), str(pages_dir / "page")]
+    subprocess.run(cmd_ppm, capture_output=True, text=True, timeout=60, check=True)
 
-        html_content = re.sub(r'src="([^"]+\.(?:png|jpg|jpeg|gif))"', embed_img, raw_html)
+    page_files = sorted(pages_dir.glob("page-*.png"))
+    total_pages = len(page_files)
 
-        custom_css = """
-        <style type="text/css">
-            @import url('https://fonts.googleapis.com/css2?family=Merriweather:wght@300;400;700;900&family=Inter:wght@400;500;600;700&display=swap');
-            html, body {
-                background: #0b1120 !important;
-                margin: 0 !important;
-                padding: 24px 16px !important;
-                font-family: 'Cambria', 'Georgia', 'Merriweather', serif !important;
-                color: #1e293b !important;
-                display: flex !important;
-                flex-direction: column !important;
-                align-items: center !important;
-                -webkit-font-smoothing: antialiased;
+    # 4. Extract section bookmarks
+    sections = [
+        {"name": "Cover Page", "page": 1},
+        {"name": "Table of Contents", "page": 2}
+    ]
+    seen = set(["Cover Page", "Table of Contents"])
+    for p in range(3, total_pages + 1):
+        try:
+            res = subprocess.run(["pdftotext", "-f", str(p), "-l", str(p), str(pdf_file.resolve()), "-"], capture_output=True, text=True, timeout=10)
+            txt = res.stdout or ""
+            if "1. Executive Summary" not in seen and re.search(r'1\.\s*Executive\s+summary', txt, re.IGNORECASE):
+                sections.append({"name": "1. Executive Summary", "page": p})
+                seen.add("1. Executive Summary")
+            if "2. Brief Description" not in seen and (re.search(r'2\.\s*Brief\s+description', txt, re.IGNORECASE) or re.search(r'Network Endpoint Details', txt, re.IGNORECASE)):
+                sections.append({"name": "2. Brief Description", "page": p})
+                seen.add("2. Brief Description")
+            if "3. Observations" not in seen and (re.search(r'3\.\s*Observations', txt, re.IGNORECASE) or re.search(r'deposit interface provides', txt, re.IGNORECASE)):
+                sections.append({"name": "3. Observations", "page": p})
+                seen.add("3. Observations")
+            if "4. Screenshots & QR" not in seen and re.search(r'4\.\s*Screenshots', txt, re.IGNORECASE):
+                sections.append({"name": "4. Screenshots & QR", "page": p})
+                seen.add("4. Screenshots & QR")
+            if "Annexure - I" not in seen and re.search(r'Annexure\s*-\s*I\b', txt, re.IGNORECASE):
+                sections.append({"name": "Annexure I (Emergency Blocking)", "page": p})
+                seen.add("Annexure - I")
+            if "Annexure - II" not in seen and re.search(r'Annexure\s*-\s*II\b', txt, re.IGNORECASE):
+                sections.append({"name": "Annexure II (Review Meeting)", "page": p})
+                seen.add("Annexure - II")
+        except Exception:
+            pass
+
+    manifest = {
+        "task_id": str(task_id),
+        "total_pages": total_pages,
+        "pdf_filename": "court_evidence_report.pdf",
+        "docx_filename": "evidence_report.docx",
+        "pages": [
+            {
+                "page_number": idx + 1,
+                "filename": f.name,
+                "url": f"/api/tasks/{task_id}/report/docx-page/{idx + 1}",
+                "title": f"Page {idx + 1}"
             }
-            .document-paper-container {
+            for idx, f in enumerate(page_files)
+        ],
+        "sections": sections
+    }
+
+    try:
+        with open(manifest_file, "w", encoding="utf-8") as mf:
+            json.dump(manifest, mf, indent=2)
+    except Exception:
+        pass
+
+    return manifest
+
+
+def generate_docx_html_preview(output_dir: str, task_id: str = "N/A", complaint_id: str = "N/A", complaint_date=None, force_rebuild: bool = False) -> str:
+    """
+    Renders the exact court-ready evidence_report as a high-fidelity, paginated A4 preview document.
+    Every page is an authentic A4 physical sheet rendered from the official Word document with
+    exact MeitY and C-DAC headers, centered Confidentiality tags, dot-leader table of contents,
+    and running court footers.
+    """
+    out_dir = Path(output_dir)
+    preview_file = out_dir / "evidence_report_docx_preview.html"
+
+    manifest = ensure_court_pdf_and_pages(
+        output_dir=str(out_dir),
+        task_id=str(task_id),
+        complaint_id=complaint_id,
+        complaint_date=complaint_date,
+        force_rebuild=force_rebuild
+    )
+
+    pages = manifest.get("pages", [])
+    total_pages = manifest.get("total_pages", len(pages))
+    sections = manifest.get("sections", [])
+
+    section_nav_html = "".join([
+        f'<button onclick="jumpToPage({s["page"]})" class="nav-btn">{s["name"]}</button>'
+        for s in sections
+    ])
+
+    pages_html = "".join([
+        f'''
+        <div class="page-container" id="page-{p['page_number']}" data-page="{p['page_number']}">
+            <div class="page-header-info">
+                <span>OFFICIAL COURT DOSSIER</span>
+                <span>PAGE {p['page_number']} OF {total_pages}</span>
+            </div>
+            <div class="page-paper shadow-2xl">
+                <img src="/api/tasks/{task_id}/report/docx-page/{p['page_number']}" alt="Court Report Page {p['page_number']}" loading="lazy" />
+            </div>
+            <div class="page-footer-badge">Page {p['page_number']} of {total_pages}</div>
+        </div>
+        '''
+        for p in pages
+    ])
+
+    html_content = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Technical Assessment Report - Task #{task_id}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {{ box-sizing: border-box; }}
+        html, body {{
+            margin: 0;
+            padding: 0;
+            background: #090d16;
+            color: #f1f5f9;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }}
+        .document-stage {{
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 24px 16px 80px 16px;
+            gap: 28px;
+        }}
+        .page-container {{
+            width: 100%;
+            max-width: 860px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: relative;
+        }}
+        .page-header-info {{
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.8px;
+            color: #64748b;
+            padding: 0 4px 6px 4px;
+        }}
+        .page-paper {{
+            width: 100%;
+            background: #ffffff;
+            border-radius: 4px;
+            box-shadow: 0 20px 45px -10px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.08);
+            overflow: hidden;
+            transition: transform 0.2s ease;
+        }}
+        .page-paper img {{
+            width: 100%;
+            height: auto;
+            display: block;
+            border: none;
+        }}
+        .page-footer-badge {{
+            margin-top: 8px;
+            font-size: 11px;
+            font-family: monospace;
+            color: #64748b;
+        }}
+        @media print {{
+            body {{
                 background: #ffffff !important;
-                width: 100% !important;
-                max-width: 860px !important;
-                padding: 60px 72px !important;
-                box-shadow: 0 12px 35px -4px rgba(0, 0, 0, 0.4), 0 4px 12px -2px rgba(0, 0, 0, 0.2) !important;
-                border-radius: 6px !important;
-                box-sizing: border-box !important;
-                margin-bottom: 36px !important;
-                border: 1px solid #334155 !important;
-                position: relative !important;
-            }
-            .document-paper-container::after {
-                content: "" !important;
-                display: block !important;
-                height: 30px !important;
-            }
-            table {
-                border-collapse: collapse !important;
-                margin: 16px 0 !important;
-                width: 100% !important;
-                border: 1px solid #94a3b8 !important;
-            }
-            td, th {
-                border: 1px solid #cbd5e1 !important;
-                padding: 8px 12px !important;
-                font-size: 10pt !important;
-                line-height: 1.4 !important;
-            }
-            th, tr[valign="top"] > td[bgcolor="#1e293b"] {
-                background: #1e293b !important;
-                color: #ffffff !important;
-                font-weight: bold !important;
-            }
-            tr:nth-child(even):not([bgcolor="#1e293b"]) {
-                background: #f8fafc !important;
-            }
-            p {
-                margin-bottom: 0.12in !important;
-                line-height: 1.45 !important;
-            }
-            img {
+                padding: 0 !important;
+            }}
+            .document-stage {{
+                padding: 0 !important;
+                gap: 0 !important;
+            }}
+            .page-container {{
                 max-width: 100% !important;
-                height: auto !important;
-                border-radius: 4px !important;
-            }
-            p[style*="page-break-before: always"] {
-                border-top: 2px dashed #94a3b8 !important;
-                margin-top: 50px !important;
-                padding-top: 40px !important;
-                position: relative !important;
-            }
-            p[style*="page-break-before: always"]::before {
-                content: "────── OFFICIAL DOCUMENT PAGE BREAK ──────" !important;
-                position: absolute !important;
-                top: -10px !important;
-                left: 50% !important;
-                transform: translateX(-50%) !important;
-                background: #ffffff !important;
-                padding: 0 14px !important;
-                font-family: 'Inter', sans-serif !important;
-                font-size: 10px !important;
-                color: #64748b !important;
-                letter-spacing: 1.5px !important;
-                font-weight: 700 !important;
-            }
-            @media print {
-                html, body {
-                    background: #ffffff !important;
-                    padding: 0 !important;
-                }
-                .document-paper-container {
-                    box-shadow: none !important;
-                    max-width: 100% !important;
-                    padding: 0 !important;
-                    border: none !important;
-                }
-                p[style*="page-break-before: always"] {
-                    border-top: none !important;
-                    page-break-before: always !important;
-                }
-                p[style*="page-break-before: always"]::before {
-                    display: none !important;
-                }
-            }
-        </style>
-        """
+                page-break-after: always !important;
+                break-after: page !important;
+            }}
+            .page-header-info, .page-footer-badge {{
+                display: none !important;
+            }}
+            .page-paper {{
+                box-shadow: none !important;
+                border-radius: 0 !important;
+            }}
+        }}
+    </style>
+    <script>
+        function jumpToPage(num) {{
+            const el = document.getElementById('page-' + num);
+            if (el) {{
+                el.scrollIntoView({{ behavior: 'smooth', block: 'start' }});
+            }}
+        }}
+    </script>
+</head>
+<body>
+    <div class="document-stage">
+        {pages_html}
+    </div>
+</body>
+</html>
+"""
 
-        if "</head>" in html_content:
-            html_content = html_content.replace("</head>", f"{custom_css}</head>")
-        else:
-            html_content = custom_css + html_content
+    with open(preview_file, "w", encoding="utf-8") as out_f:
+        out_f.write(html_content)
 
-        html_content = re.sub(r'<body([^>]*)>(.*)</body>', r'<body\1><div class="document-paper-container">\2</div></body>', html_content, flags=re.DOTALL)
-
-        with open(preview_file, "w", encoding="utf-8") as out_f:
-            out_f.write(html_content)
-
-        return html_content
+    return html_content
 
 
 if __name__ == "__main__":

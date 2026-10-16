@@ -74,19 +74,25 @@ if os.path.exists(".env"):
     except Exception:
         pass
 
-LM_STUDIO_URL = os.environ.get("LM_STUDIO_URL", "http://10.244.1.54:1234/v1")
-FALLBACK_LM_STUDIO_URL = "http://127.0.0.1:1234/v1"
+LM_STUDIO_URL = os.environ.get("LM_STUDIO_URL", "http://127.0.0.1:1234/v1")
+FALLBACK_LM_STUDIO_URL = "http://10.244.1.54:1234/v1"
 
 
 def get_lm_studio_active_model(base_url: str = None) -> str:
-    """Fetches the currently loaded model ID from LM Studio."""
-    urls = [base_url] if base_url else [LM_STUDIO_URL, FALLBACK_LM_STUDIO_URL]
-    for url in urls:
-        if not url:
-            continue
+    """Fetches the currently loaded model ID from LM Studio with fast multi-URL failover."""
+    candidate_urls = []
+    if base_url:
+        candidate_urls.append(base_url.rstrip("/"))
+    
+    env_url = os.environ.get("LM_STUDIO_URL", "http://127.0.0.1:1234/v1").rstrip("/")
+    for u in [env_url, "http://127.0.0.1:1234/v1", "http://localhost:1234/v1", "http://10.244.1.54:1234/v1"]:
+        if u and u not in candidate_urls:
+            candidate_urls.append(u)
+
+    for url in candidate_urls:
         try:
             req = urllib.request.Request(f"{url}/models", headers={"User-Agent": "Python"})
-            with urllib.request.urlopen(req, timeout=2.0) as resp:
+            with urllib.request.urlopen(req, timeout=1.2) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 models = data.get("data", [])
                 for m in models:
@@ -102,22 +108,27 @@ def get_lm_studio_active_model(base_url: str = None) -> str:
 
 def call_lm_studio_vision(image_path: str, prompt_text: str, base_url: str = None) -> str:
     """Calls LM Studio Vision API (OpenAI compatible format) with automatic failover."""
-    target_urls = [base_url] if base_url else [LM_STUDIO_URL, FALLBACK_LM_STUDIO_URL]
+    candidate_urls = []
+    if base_url:
+        candidate_urls.append(base_url.rstrip("/"))
     
-    for url in target_urls:
-        if not url:
-            continue
+    env_url = os.environ.get("LM_STUDIO_URL", "http://127.0.0.1:1234/v1").rstrip("/")
+    for u in [env_url, "http://127.0.0.1:1234/v1", "http://localhost:1234/v1", "http://10.244.1.54:1234/v1"]:
+        if u and u not in candidate_urls:
+            candidate_urls.append(u)
+    
+    for url in candidate_urls:
         try:
             model_id = get_lm_studio_active_model(url)
             if not model_id:
                 continue
 
-            # Optimize image payload: Resize high-res screenshots to max 1024px to dramatically reduce vision-token decoding latency
+            # Optimize image payload: Resize high-res screenshots to max 800px to dramatically reduce vision-token decoding latency
             import io
             with Image.open(image_path) as im:
                 im_copy = im.copy()
-                if max(im_copy.size) > 1024:
-                    im_copy.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
+                if max(im_copy.size) > 800:
+                    im_copy.thumbnail((800, 800), Image.Resampling.LANCZOS)
                 buf = io.BytesIO()
                 im_copy.convert("RGB").save(buf, format="JPEG", quality=85)
                 base64_image = base64.b64encode(buf.getvalue()).decode("utf-8")
@@ -127,7 +138,7 @@ def call_lm_studio_vision(image_path: str, prompt_text: str, base_url: str = Non
                 "messages": [
                     {
                         "role": "system",
-                        "content": "You are a concise analyst writing evidence reports. Output ONLY the 2-3 sentence summary describing the screenshot directly. Do NOT output reasoning steps or constraint checks."
+                        "content": "You are a concise forensic analyst writing court evidence reports. Output ONLY the 2-3 sentence summary describing the screenshot directly. Do NOT output reasoning steps or constraint checks."
                     },
                     {
                         "role": "user",
@@ -140,8 +151,8 @@ def call_lm_studio_vision(image_path: str, prompt_text: str, base_url: str = Non
                         ]
                     }
                 ],
-                # 650 tokens allows reasoning models (Gemma-4) to complete internal thinking and output full content
-                "max_tokens": 650,
+                # 1000 tokens allows reasoning models (Gemma-4) to complete internal thinking and output full content
+                "max_tokens": 1000,
                 "temperature": 0.1
             }
 
@@ -187,6 +198,38 @@ def call_lm_studio_vision(image_path: str, prompt_text: str, base_url: str = Non
             logger.warning(f"LM Studio Vision request to {url} failed: {e}")
             continue
     return None
+
+
+def generate_gemma4b_screenshot_caption(image_path: str, ocr_text: str = "", target_name: str = "") -> str:
+    """
+    Generates a high-precision, bespoke 2-3 sentence legal narrative caption
+    specifically for official court dossier screenshots using LM Studio's google/gemma-4-e4b model.
+    """
+    if not image_path or not os.path.exists(image_path):
+        return ""
+
+    brand_context = f" Target platform brand/domain: '{target_name}'." if target_name else ""
+    ocr_context = f" Extracted OCR text context: '{ocr_text[:350]}'." if ocr_text else ""
+
+    prompt = (
+        "You are a senior forensic investigator writing an official court evidence report for MeitY and judicial authorities. "
+        "Examine this screenshot from the target application."
+        f"{brand_context}{ocr_context} "
+        "Write a precise 2-3 sentence legal narrative caption for this screenshot. "
+        "Describe the interface (e.g. login/authentication workflow, deposit cashier gateway, live betting market/sportsbook, casino lobby, or error screen), "
+        "identify visible brand names, currencies (e.g. INR / ₹ / USDT), payment rails (e.g. UPI, NetBanking), or external channels (e.g. WhatsApp, APK download), "
+        "and articulate the specific illegal gambling or financial transaction evidence shown. "
+        "Output ONLY the 2-3 sentences directly. Do NOT output labels, headings, quotes, or markdown formatting."
+    )
+
+    raw = call_lm_studio_vision(image_path, prompt)
+    if not raw:
+        return ""
+
+    clean = re.sub(r'<think>.*?</think>', '', raw, flags=re.DOTALL).strip()
+    clean = clean.replace("**", "").replace('"', '').strip()
+    clean = " ".join([l.strip() for l in clean.splitlines() if l.strip()])
+    return clean
 
 
 def generate_segment_summary(
@@ -259,15 +302,13 @@ def generate_segment_summary(
             f"[BETTING SIGNALS]: {bet_str}\n"
             f"[TRANSACTION SIGNALS]: {tx_str}\n"
             f"[QR CODE DETECTED]: {'Yes' if qr_detected else 'No'}\n\n"
-            f"[INSTRUCTION]: You are a senior investigator building a legal evidence report on an illegal online betting and financial crime case. "
-            f"Write exactly 3-4 sentences. "
-            f"You MUST start your response with: '{screen_type}' "
-            f"Then identify the platform name if visible, describe the specific financial or betting activity shown, "
-            f"and state why this screenshot constitutes clear evidence of illegal activity. "
-            f"Focus ONLY on: account numbers, UPI IDs, bank names, UTR numbers, QR codes, deposit/withdrawal amounts, betting markets, and brand names. "
-            f"Do NOT describe colors, layouts, or button designs. Do NOT use generic phrases like 'easy navigation'."
+            f"[INSTRUCTION]: You are a senior forensic investigator building an official evidence report for MeitY and the court on an illegal online betting enterprise. "
+            f"Write a precise 2-3 sentence legal narrative caption describing this screenshot. "
+            f"Start with: '{screen_type}' "
+            f"Describe the interface, identify visible brand names, currencies (e.g. INR / ₹ / USDT), or payment methods (e.g. UPI, NetBanking), "
+            f"and state the specific illegal gambling or financial transaction evidence shown. Output ONLY the 2-3 sentences directly."
         )
-        lm_raw_text = call_lm_studio_vision(image_path, local_prompt, LM_STUDIO_URL)
+        lm_raw_text = call_lm_studio_vision(image_path, local_prompt)
         if lm_raw_text:
             # ── Hallucination Validator ──
             # Reject if the LLM went completely off-topic or fabricated details without OCR backing

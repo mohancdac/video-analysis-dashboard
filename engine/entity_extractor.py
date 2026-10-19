@@ -494,9 +494,34 @@ def extract_forensic_intelligence(output_dir, video_path=None, task_id=None, com
             except Exception:
                 pass
 
-    apk_list = crawler_forensics.get("apks", [])
-    legal_intel = crawler_forensics.get("legal_intelligence", {})
-    social_intel = crawler_forensics.get("social_intelligence", {})
+    apk_list = list(crawler_forensics.get("apks", []))
+    active_downloads = crawler_forensics.get("active_downloads", [])
+    for ad in active_downloads:
+        ad_url = ad.get("url") if isinstance(ad, dict) else str(ad)
+        if ad_url and (".apk" in ad_url.lower() or "/apk" in ad_url.lower()):
+            if not any((a.get("url") if isinstance(a, dict) else a) == ad_url for a in apk_list):
+                apk_list.append({"url": ad_url, "source": ad.get("source", "crawler_active_download") if isinstance(ad, dict) else "active_download"})
+
+    legal_intel = dict(crawler_forensics.get("legal_intelligence", {}))
+    social_intel = dict(crawler_forensics.get("social_intelligence", {}))
+
+    # Parse footer_links and raw_support_links for WhatsApp, Telegram, or agent onboarding links
+    footer_links = legal_intel.get("footer_links", [])
+    for fl in footer_links:
+        fl_href = fl.get("href", "")
+        fl_text = fl.get("text", "")
+        if fl_href and (fl_href.startswith("http") or fl_href.startswith("//")):
+            clean_href = fl_href if fl_href.startswith("http") else f"https:{fl_href}"
+            fl_text_lower = fl_text.lower()
+            if any(k in clean_href.lower() for k in ["wa.me", "whatsapp", "bit.ly"]) or any(k in fl_text_lower for k in ["whatsapp", "contact", "agent", "support", "account"]):
+                legal_intel.setdefault("official_whatsapps", [])
+                if clean_href not in legal_intel["official_whatsapps"]:
+                    legal_intel["official_whatsapps"].append(clean_href)
+            elif "t.me" in clean_href.lower() or "telegram" in fl_text_lower:
+                legal_intel.setdefault("official_telegrams", [])
+                if clean_href not in legal_intel["official_telegrams"]:
+                    legal_intel["official_telegrams"].append(clean_href)
+
     payment_wire_apis = crawler_forensics.get("payment_apis", [])
     promo_qrs = crawler_forensics.get("promo_qr_codes", [])
     youtube_intel = crawler_forensics.get("youtube_intelligence")

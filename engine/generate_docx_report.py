@@ -532,6 +532,17 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     social_intel = intel.get("social_intelligence", {})
     yt_intel = intel.get("youtube_intelligence")
 
+    # Fetch Syndicate & Cross-Platform Similarity Intelligence
+    similar_sites = []
+    if task_id and str(task_id).isdigit():
+        try:
+            from similarity_check.pipeline import task_report
+            sim_rep = task_report(int(task_id))
+            if sim_rep and sim_rep.get("status") == "ready":
+                similar_sites = sim_rep.get("similar", [])
+        except Exception as e:
+            logging.debug(f"Similarity check lookup failed: {e}")
+
     if not complaint_id:
         complaint_id = case_meta.get("complaint_id")
     if not complaint_date:
@@ -570,6 +581,32 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         segments = []
     else:
         segments = [s for s in segments if isinstance(s, dict)]
+
+    # Load OCR text for dynamic evidence checking
+    ocr_text = ""
+    ocr_file = os.path.join(output_dir, "ocr_output.txt")
+    if os.path.exists(ocr_file):
+        try:
+            with open(ocr_file, "r", encoding="utf-8", errors="ignore") as f:
+                ocr_text = f.read()
+        except Exception:
+            pass
+    ocr_lower = ocr_text.lower()
+
+    detected_sports = []
+    for sp in ["cricket", "football", "tennis", "kabaddi", "esports", "basketball"]:
+        if sp in ocr_lower:
+            detected_sports.append(sp.capitalize())
+
+    detected_casinos = []
+    for cas in ["roulette", "blackjack", "baccarat", "aviator", "andar bahar", "teen patti", "dragon tiger", "live casino"]:
+        if cas in ocr_lower:
+            detected_casinos.append(cas.title())
+    if "evolution" in ocr_lower and "Evolution Live Dealer" not in detected_casinos:
+        detected_casinos.append("Evolution Live Dealer")
+
+    has_sports = bool(detected_sports or "sportsbook" in ocr_lower or "bet" in ocr_lower)
+    has_casino = bool(detected_casinos or "casino" in ocr_lower)
 
     # Load betting scores
     betting_scores = []
@@ -907,16 +944,34 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         except Exception:
             pass
 
+    has_cashier_intel = bool(
+        mule.get("beneficiary_upi_ids") or
+        mule.get("crypto_wallets") or
+        qr_data.get("qr_detected") or
+        mule.get("payment_modes_supported") or
+        intel.get("betting_platform", {}).get("official_whatsapps")
+    )
+
     toc_items = [
         ("1. Executive summary", "3"),
         ("2. Brief description", "4"),
         ("3. Observations", "4"),
-        ("4. Screenshots", "5"),
-        ("Annexure - I", "6"),
-        ("Annexure - II (Meeting with the Authority)", "7"),
     ]
+    curr_page = 5
+    if similar_sites:
+        toc_items.append(("   3.1 Syndicate Infrastructure & Similarity Analysis", str(curr_page)))
+        curr_page += 1
+    if has_cashier_intel:
+        toc_items.append(("   3.2 Cashier Flow & Mule Account Intelligence", str(curr_page)))
+        curr_page += 1
+    toc_items.append(("4. Screenshots", str(curr_page)))
+    curr_page += 1
+    toc_items.append(("Annexure - I", str(curr_page)))
+    curr_page += 1
+    toc_items.append(("Annexure - II (Meeting with the Authority)", str(curr_page)))
     if has_deep_gateway_telemetry:
-        toc_items.append(("Annexure - III (Payment Gateway & Network Telemetry Dossiers)", "8"))
+        curr_page += 1
+        toc_items.append(("Annexure - III (Payment Gateway & Network Telemetry Dossiers)", str(curr_page)))
 
     for item_text, page_num in toc_items:
         p_item = doc.add_paragraph()
@@ -1006,17 +1061,59 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
 
     modes = mule.get("payment_modes_supported", [])
     crypto_list = mule.get("crypto_wallets", [])
-    fiat_modes_str = ", ".join([m for m in modes if "crypto" not in m.lower() and "usdt" not in m.lower()]) or "UPI, NetBanking, Wallets"
-    crypto_modes_str = "USDT (TRC-20)" if crypto_list else "Cryptocurrency"
+    upis = mule.get("beneficiary_upi_ids", [])
+    has_utr = mule.get("mandatory_utr_verification", False)
+    was = intel.get("betting_platform", {}).get("official_whatsapps", [])
+    apk_data = intel.get("apk_evidence", {})
 
-    app_bullets = [
-        f"{promoted_game_name} web application provides dedicated sections for sports betting, live casino, slot games, and player account activities.",
-        "The platform displays multiple live and upcoming sporting events with active betting markets and selectable wagering odds.",
-        f"Deposit functionality supports both fiat ({fiat_modes_str}) and cryptocurrency ({crypto_modes_str}) payment options.",
-        "Multiple payment methods are presented for transactions, including Indian Rupee (INR) via UPI / NetBanking and digital assets.",
-        "The platform provides an integrated cashier / external payment page for completing selected deposit transactions.",
-        "A VIP loyalty programme and promotional recharge incentives are provided with progressive membership levels and user rewards."
-    ]
+    app_bullets = []
+    # 1. Offering catalog
+    offerings = []
+    if has_sports and detected_sports:
+        offerings.append(f"sports wagering ({', '.join(detected_sports[:3])})")
+    elif has_sports:
+        offerings.append("sports wagering and betting exchanges")
+    if has_casino and detected_casinos:
+        offerings.append(f"live interactive casino games ({', '.join(detected_casinos[:3])})")
+    elif has_casino:
+        offerings.append("live casino and table games")
+    if not offerings:
+        offerings = ["online gambling and casino wagering"]
+    app_bullets.append(f"{promoted_game_name} web application provides dedicated facilities for {' and '.join(offerings)} alongside player account management.")
+
+    # 2. Sports fixtures or casino tables
+    if has_sports:
+        app_bullets.append("The platform displays active real-time sporting fixtures with live betting markets, back/lay options, and selectable wagering odds.")
+    elif has_casino:
+        app_bullets.append("The platform provides real-time live dealer streams and betting tables with active staking options.")
+
+    # 3. Deposit functionality (Strictly evidence-grounded)
+    if upis or "UPI" in modes or "IMPS" in modes:
+        pay_str = f"Indian Rupee (INR) via UPI (identified VPA: {upis[0]})" if upis else "Indian Rupee (INR) via UPI / IMPS"
+        if crypto_list:
+            app_bullets.append(f"Deposit functionality facilitates both fiat transactions ({pay_str}) and cryptocurrency assets ({', '.join(crypto_list[:2])}).")
+        else:
+            app_bullets.append(f"Deposit functionality operates through fiat currency channels ({pay_str}), routing player funds to unverified intermediary beneficiary accounts.")
+    elif crypto_list:
+        app_bullets.append(f"Deposit functionality operates via digital assets and cryptocurrency wallets ({', '.join(crypto_list[:2])}).")
+    else:
+        app_bullets.append("The platform provides an integrated cashier interface with dynamic recharge channels for player balance top-ups.")
+
+    # 4. UTR reconciliation or WhatsApp desk
+    if has_utr:
+        app_bullets.append("Recharge confirmation requires players to manually submit 12-digit Bank Unique Transaction Reference (UTR) numbers, evidencing peer-to-peer money mule settlement.")
+    elif was:
+        app_bullets.append(f"Payment routing and customer onboarding are coordinated via external unmonitored WhatsApp cashier channels ({was[0]}).")
+
+    # 5. Mobile APK distribution or Syndicate Redirect
+    if apk_data.get("apk_discovered"):
+        apk_fn = apk_data["apks"][0]["url"].split("/")[-1]
+        app_bullets.append(f"Direct Android application package (APK) distribution was captured on the portal ({apk_fn}), enabling bypass of official app store controls.")
+    elif red_dom:
+        app_bullets.append(f"Authentication workflows systematically redirect users to syndicated exchange domain '{red_dom}', establishing backend multi-domain syndication.")
+    else:
+        app_bullets.append("The platform maintains persistent session tracking and promotional recharge incentives to encourage ongoing gambling participation.")
+
     for b in app_bullets:
         p_b = doc.add_paragraph(style='List Bullet')
         p_b.paragraph_format.space_before = Pt(0)
@@ -1275,12 +1372,38 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     r_d2_title = p_d2.add_run(f"{promoted_game_name} : ")
     r_d2_title.bold = True
     r_d2_title.font.name = "Cambria"
-    p_d2.add_run(
-        f"web application provides access to casino and sports-betting services. The home interface displays live and upcoming sporting events. "
-        f"Users can access different betting markets and associated odds. The deposit section supports both fiat and cryptocurrency transactions. "
-        f"Multiple payment providers and currency options are available for deposits. Cryptocurrency deposits provide a wallet address and QR-based "
-        f"payment mechanism. A VIP loyalty programme offers progressive membership levels and associated benefits."
-    )
+
+    d2_parts = [
+        "web application provides access to online gambling and interactive betting services. "
+    ]
+    if has_sports and detected_sports:
+        d2_parts.append(f"The platform features active sports betting markets for {', '.join(detected_sports[:4])}, featuring real-time odds and event wagering. ")
+    elif has_sports:
+        d2_parts.append("The interface displays live and upcoming sporting events with selectable betting markets and associated odds. ")
+
+    if has_casino and detected_casinos:
+        d2_parts.append(f"Live casino games including {', '.join(detected_casinos[:3])} are hosted with interactive betting controls. ")
+
+    if upis and crypto_list:
+        d2_parts.append(f"Deposit workflows support Indian Rupee (INR) via UPI VPA ({upis[0]}) as well as cryptocurrency deposits. ")
+    elif upis:
+        d2_parts.append(f"The deposit section provides peer-to-peer fiat payment mechanisms routing funds to mule account handles (such as UPI ID: {upis[0]}). ")
+    elif crypto_list:
+        d2_parts.append(f"Cryptocurrency deposit functionality is supported via dedicated wallet addresses ({crypto_list[0]}). ")
+    else:
+        d2_parts.append("The deposit section provides an integrated cashier for balance top-up transactions. ")
+
+    if has_utr:
+        d2_parts.append("Recharge verification enforces mandatory submission of the 12-digit banking UTR reference code to confirm fund transfers. ")
+
+    if apk_data.get("apk_discovered"):
+        d2_parts.append("The application also offers direct Android APK downloads to facilitate mobile access outside official app stores.")
+    elif was:
+        d2_parts.append("Customer onboarding and cashier communications are facilitated via dedicated direct WhatsApp messaging channels.")
+    else:
+        d2_parts.append("A VIP loyalty programme and promotional recharge incentives are provided with progressive membership levels.")
+
+    p_d2.add_run("".join(d2_parts))
 
     # -------------------------------------------------------------
     # SECTION 3: OBSERVATIONS
@@ -1327,28 +1450,31 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     r_o2_l.font.size = Pt(11)
 
     obs_web_points = [
-        "The web application contains a home page with navigation options for different services.",
-        "A VIP Club section is prominently displayed on the platform.",
-        "Sports betting events are displayed with teams, match information and betting odds.",
-        "Live and upcoming sporting events are separately presented.",
-        "Individual betting markets provide multiple selectable outcomes and associated odds.",
-        "The betting interface provides an option to place a bet after selecting the desired market and outcome.",
-        "The deposit interface provides separate Fiat and Crypto payment categories.",
-        "Multiple fiat currencies are available for selection within the deposit interface.",
-        "Several third-party payment providers are displayed for fiat deposits.",
-        "Cryptocurrency deposit functionality includes USDT and the TRON TRC-20 network.",
-        "A cryptocurrency deposit address and QR code are generated for completing the payment.",
-        "The platform provides a VIP Loyalty Programme with multiple membership levels.",
-        "The loyalty programme describes progressive benefits associated with achieving higher VIP levels."
+        "The web application contains a structured navigation layout providing direct access to betting and gaming catalogs.",
     ]
+    if has_sports:
+        obs_web_points.append("Sports betting fixtures are categorized by discipline with active event timings, team identifiers, and back/lay wagering odds.")
+        obs_web_points.append("Individual sporting events offer multiple betting markets allowing users to stake funds on varied match propositions.")
+    if has_casino:
+        obs_web_points.append("Live casino streams and virtual table games are integrated with real-time digital staking controls.")
+
+    if upis:
+        obs_web_points.append(f"The cashier interface presents fiat deposit options routing funds to beneficiary UPI address '{upis[0]}'.")
+    if has_utr:
+        obs_web_points.append("The recharge procedure mandates submission of a 12-digit Bank Unique Transaction Reference (UTR) slip for manual transaction reconciliation.")
+    if crypto_list:
+        obs_web_points.append(f"Cryptocurrency deposit functionality provides dedicated wallet addresses ({', '.join(crypto_list[:2])}) for digital asset transfers.")
+
+    if was:
+        obs_web_points.append(f"Direct customer support and cashier assistance are linked to external WhatsApp contact channels ({was[0]}).")
+
     if red_dom:
         obs_web_points.append(
             f"Cross-domain infrastructure transition: Post-authentication user traffic was routed to live exchange domain '{red_dom}', evidencing backend syndication."
         )
-    apk_data = intel.get("apk_evidence", {})
     if apk_data.get("apk_discovered"):
         obs_web_points.append(
-            "Direct Android application package (APK) distribution links were captured on the platform."
+            f"Direct Android application package (APK) distribution link was captured ({apk_data['apks'][0]['url']}), facilitating side-loading on user devices."
         )
 
     for pt in obs_web_points:
@@ -1359,57 +1485,293 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         r.font.name = "Cambria"
         r.font.size = Pt(10.5)
 
-    # Decoded QR code card in observations if available
-    qr_list = intel.get("qr_evidence_list", [])
-    if not qr_list and qr_data.get("qr_detected") and qr_data.get("qr_crop_path"):
-        qr_list = [qr_data]
+    # -------------------------------------------------------------
+    # SECTION 3.1: SYNDICATE INFRASTRUCTURE & SIMILARITY ANALYSIS
+    # -------------------------------------------------------------
+    if similar_sites:
+        p_sim_sep = doc.add_paragraph()
+        p_sim_sep.paragraph_format.space_before = Pt(10)
+        p_sim_sep.paragraph_format.space_after = Pt(4)
 
-    if qr_list:
-        p_qr_hdr = doc.add_paragraph()
-        p_qr_hdr.paragraph_format.space_before = Pt(8)
-        p_qr_hdr.paragraph_format.space_after = Pt(4)
-        r_qh = p_qr_hdr.add_run("Decoded Payment QR Code Evidence:")
-        r_qh.bold = True
-        r_qh.font.name = "Cambria"
-        r_qh.font.size = Pt(11)
+        h3_1 = doc.add_paragraph()
+        h3_1.paragraph_format.space_before = Pt(6)
+        h3_1.paragraph_format.space_after = Pt(6)
+        r_h3_1 = h3_1.add_run("3.1 Syndicate Infrastructure & Cross-Domain Similarity Analysis")
+        r_h3_1.bold = True
+        r_h3_1.font.size = Pt(12)
+        r_h3_1.font.name = "Cambria"
+        r_h3_1.font.color.rgb = RGBColor(54, 96, 145)
 
-        for q_idx, q_item in enumerate(qr_list, start=1):
-            q_crop = q_item.get("qr_crop_path")
-            q_cat = q_item.get("category", "UPI Gateway")
-            q_payload = q_item.get("raw_payload", "N/A")
+        p_sim_desc = doc.add_paragraph()
+        p_sim_desc.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        p_sim_desc.paragraph_format.space_after = Pt(8)
+        r_sim_lead = p_sim_desc.add_run(
+            f"Automated passive network crawling and cryptographic infrastructure fingerprinting identified affiliated gaming domains "
+            f"operating within the same syndicate cluster as {target_domain}. Cross-platform similarity scoring analyzes shared "
+            f"Google Tag Manager (GTM) identifiers, Facebook Tracking Pixels, CDN endpoints, and identical JavaScript software bundles. "
+            f"This evidence establishes shared administrative control and backend syndication under Section 69A of the Information Technology Act."
+        )
+        r_sim_lead.font.name = "Cambria"
+        r_sim_lead.font.size = Pt(10)
 
-            qr_tbl = doc.add_table(rows=1, cols=2)
-            qr_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
-            _prevent_row_split(qr_tbl)
-            _set_table_grid_borders(qr_tbl, "000000", sz="4")
+        t_sim_widths = [Inches(0.45), Inches(1.8), Inches(1.4), Inches(0.95), Inches(0.95), Inches(1.95)]
+        t_sim = doc.add_table(rows=len(similar_sites) + 1, cols=6)
+        t_sim.alignment = WD_TABLE_ALIGNMENT.CENTER
+        _prevent_row_split(t_sim)
+        _set_table_grid_borders(t_sim, "000000", sz="4")
 
-            row_c = qr_tbl.rows[0].cells
-            row_c[0].width = Inches(1.8)
-            row_c[1].width = Inches(4.8)
+        sim_headers = [
+            "S.No.",
+            "Affiliated Domain",
+            "Syndicate Relationship",
+            "Operator Match",
+            "Template Match",
+            "Shared Technical Evidence"
+        ]
+        for s_idx, s_name in enumerate(sim_headers):
+            cell = t_sim.rows[0].cells[s_idx]
+            cell.width = t_sim_widths[s_idx]
+            p = cell.paragraphs[0]
+            if s_idx in [0, 2, 3, 4]:
+                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            r = p.add_run(s_name)
+            r.bold = True
+            r.font.name = "Cambria"
+            r.font.size = Pt(8.5)
+            _set_cell_background(cell, "F1F5F9")
+            _set_cell_margins(cell, top=30, bottom=30, left=35, right=35)
 
-            p_qimg = row_c[0].paragraphs[0]
-            p_qimg.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            if q_crop and os.path.exists(q_crop):
-                try:
-                    p_qimg.add_run().add_picture(q_crop, width=Inches(1.4))
-                except Exception:
-                    p_qimg.add_run("[QR Image Captured]")
+        for s_row_idx, sim in enumerate(similar_sites, start=1):
+            row = t_sim.rows[s_row_idx]
+            sim_domain = sim.get("domain", "")
+            sim_tier_raw = sim.get("tier", "weak")
+            sim_tier_disp = {
+                "likely_same_operator": "Likely Same Operator",
+                "same_template": "Same Syndicate Engine",
+                "shared_cluster": "Shared Network Cluster",
+                "weak": "Related Infrastructure"
+            }.get(sim_tier_raw, sim_tier_raw.replace("_", " ").title())
+            op_score_disp = f"{sim.get('operator_score', 0.0) * 100:.1f}%"
+            tmpl_score_disp = f"{sim.get('template_score', 0.0) * 100:.1f}%"
+
+            ev_list = sim.get("evidence", [])
+            ev_parts = []
+            if isinstance(ev_list, list):
+                for ev in ev_list:
+                    kind = ev.get("kind", "")
+                    detail = ev.get("detail", "")
+                    if kind == "gtm":
+                        ev_parts.append(f"GTM: {', '.join(detail) if isinstance(detail, list) else detail}")
+                    elif kind == "fbpixel":
+                        ev_parts.append(f"FB Pixel: {', '.join(detail) if isinstance(detail, list) else detail}")
+                    elif kind == "bundle":
+                        ev_parts.append(f"Code: {detail}")
+                    elif kind == "host":
+                        ev_parts.append(f"CDN: {detail}")
+                    elif kind == "auth_host":
+                        ev_parts.append(f"Auth: {', '.join(detail) if isinstance(detail, list) else detail}")
+            ev_str = " | ".join(ev_parts[:3]) if ev_parts else "Shared template & network signatures"
+
+            row.cells[0].paragraphs[0].text = str(s_row_idx)
+            row.cells[0].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+            p_dom = row.cells[1].paragraphs[0]
+            _add_hyperlink(p_dom, f"https://{sim_domain}", sim_domain, font_name="Cambria", font_size=Pt(8.5), bold=True)
+
+            row.cells[2].paragraphs[0].text = sim_tier_disp
+            row.cells[2].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+            row.cells[3].paragraphs[0].text = op_score_disp
+            row.cells[3].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+            row.cells[4].paragraphs[0].text = tmpl_score_disp
+            row.cells[4].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+            row.cells[5].paragraphs[0].text = ev_str
+
+            for c_i, c in enumerate(row.cells):
+                c.width = t_sim_widths[c_i]
+                if len(c.paragraphs[0].runs) > 0 and c_i != 1:
+                    c.paragraphs[0].runs[0].font.name = "Cambria"
+                    c.paragraphs[0].runs[0].font.size = Pt(8.5)
+                _set_cell_background(c, "FFFFFF")
+                _set_cell_margins(c, top=30, bottom=30, left=35, right=35)
+
+        p_post_sim = doc.add_paragraph()
+        p_post_sim.paragraph_format.space_after = Pt(8)
+
+    # -------------------------------------------------------------
+    # SECTION 3.2: CASHIER FLOW & MULE FINANCIAL INTELLIGENCE
+    # -------------------------------------------------------------
+    if has_cashier_intel:
+        p_mule_sep = doc.add_paragraph()
+        p_mule_sep.paragraph_format.space_before = Pt(10)
+        p_mule_sep.paragraph_format.space_after = Pt(4)
+
+        h3_2 = doc.add_paragraph()
+        h3_2.paragraph_format.space_before = Pt(6)
+        h3_2.paragraph_format.space_after = Pt(6)
+        r_h3_2 = h3_2.add_run("3.2 Cashier Flow & Mule Financial Intelligence")
+        r_h3_2.bold = True
+        r_h3_2.font.size = Pt(12)
+        r_h3_2.font.name = "Cambria"
+        r_h3_2.font.color.rgb = RGBColor(54, 96, 145)
+
+        p_mule_desc = doc.add_paragraph()
+        p_mule_desc.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        p_mule_desc.paragraph_format.space_after = Pt(8)
+        r_mule_lead = p_mule_desc.add_run(
+            f"Forensic network inspection and cashier session telemetry identified structured peer-to-peer (P2P) banking intermediaries "
+            f"deployed by the operators of {target_domain}. Clandestine betting operations systematically circumvent regulated payment "
+            f"gateways and Merchant Category Codes (MCC 7995) by utilizing rotating mule accounts and unverified UPI virtual payment addresses. "
+            f"Players are instructed to deposit funds to third-party individual accounts and upload the 12-digit Unique Transaction Reference (UTR) "
+            f"number for manual transaction reconciliation, evidencing unauthorized money laundering and financial evasion."
+        )
+        r_mule_lead.font.name = "Cambria"
+        r_mule_lead.font.size = Pt(10)
+
+        # 2-Column Table of Forensic Financial Parameters
+        mule_params = []
+        if upis:
+            mule_params.append(("Primary Payment Mechanism", "Unified Payments Interface (UPI) / Peer-to-Peer IMPS"))
+            mule_params.append(("Identified Beneficiary VPA(s)", ", ".join(upis)))
+        elif crypto_list:
+            mule_params.append(("Primary Payment Mechanism", "Cryptocurrency Asset Transfer"))
+            mule_params.append(("Destination Crypto Wallet(s)", ", ".join(crypto_list)))
+        else:
+            mule_params.append(("Primary Payment Mechanism", ", ".join(modes) if modes else "Integrated Web Cashier"))
+
+        if mule.get("account_holder_name") and mule["account_holder_name"] != "N/A":
+            mule_params.append(("Account Holder / Payee Name", mule["account_holder_name"]))
+
+        vpa_handles = [u.split("@")[-1].lower() for u in upis if "@" in u]
+        bank_derived = "N/A"
+        if "oky" in vpa_handles:
+            bank_derived = "Yes Bank / Axis Bank (Google Pay PSP handle '@oky')"
+        elif "okaxis" in vpa_handles or "axis" in vpa_handles:
+            bank_derived = "Axis Bank"
+        elif "ybl" in vpa_handles or "ibl" in vpa_handles:
+            bank_derived = "Yes Bank (PhonePe PSP)"
+        elif "paytm" in vpa_handles:
+            bank_derived = "Paytm Payments Bank"
+        elif mule.get("bank_name") and mule["bank_name"] != "N/A":
+            bank_derived = mule["bank_name"]
+
+        if bank_derived != "N/A":
+            mule_params.append(("Associated Banking Partner / PSP", bank_derived))
+
+        slabs = mule.get("deposit_slabs", [])
+        min_dep = mule.get("min_deposit", "N/A")
+        if slabs:
+            mule_params.append(("Captured Deposit Limits / Slabs", f"Minimum Entry: {min_dep} | Detected Slabs: {', '.join(slabs)}"))
+        elif min_dep != "N/A":
+            mule_params.append(("Minimum Deposit Amount", min_dep))
+
+        if has_utr:
+            mule_params.append(("Transaction Reconciliation Protocol", "Mandatory submission of 12-digit Bank UTR / Payment Screenshot"))
+
+        if was:
+            mule_params.append(("Direct WhatsApp Support / Cashier Desk", was[0]))
+
+        if apk_data.get("apk_discovered"):
+            mule_params.append(("Mobile Client Distribution (APK)", apk_data["apks"][0]["url"]))
+
+        t_mule = doc.add_table(rows=len(mule_params) + 1, cols=2)
+        t_mule.alignment = WD_TABLE_ALIGNMENT.CENTER
+        _prevent_row_split(t_mule)
+        _set_table_grid_borders(t_mule, "000000", sz="4")
+
+        mule_headers = ["Forensic Financial Parameter", "Captured Evidence & Operational Intelligence"]
+        t_m_widths = [Inches(2.5), Inches(4.2)]
+        for m_i, m_h in enumerate(mule_headers):
+            cell = t_mule.rows[0].cells[m_i]
+            cell.width = t_m_widths[m_i]
+            p = cell.paragraphs[0]
+            r = p.add_run(m_h)
+            r.bold = True
+            r.font.name = "Cambria"
+            r.font.size = Pt(9.5)
+            _set_cell_background(cell, "F1F5F9")
+            _set_cell_margins(cell, top=35, bottom=35, left=45, right=45)
+
+        for r_i, (param_k, param_v) in enumerate(mule_params, start=1):
+            row = t_mule.rows[r_i]
+            row.cells[0].width = t_m_widths[0]
+            row.cells[1].width = t_m_widths[1]
+
+            p0 = row.cells[0].paragraphs[0]
+            r0 = p0.add_run(param_k)
+            r0.bold = True
+            r0.font.name = "Cambria"
+            r0.font.size = Pt(9)
+
+            p1 = row.cells[1].paragraphs[0]
+            if param_v.startswith("http"):
+                _add_hyperlink(p1, param_v, param_v, font_name="Cambria", font_size=Pt(9))
             else:
-                p_qimg.add_run("[QR Image Captured]")
+                r1 = p1.add_run(param_v)
+                r1.font.name = "Cambria"
+                r1.font.size = Pt(9)
 
-            p_qinfo = row_c[1].paragraphs[0]
-            r_qt = p_qinfo.add_run(f"QR Code #{q_idx}: Scannable Dynamic Payment QR\n")
-            r_qt.bold = True
-            r_qt.font.name = "Cambria"
-            r_qt.font.size = Pt(10)
+            _set_cell_background(row.cells[0], "FFFFFF")
+            _set_cell_background(row.cells[1], "FFFFFF")
+            _set_cell_margins(row.cells[0], top=35, bottom=35, left=45, right=45)
+            _set_cell_margins(row.cells[1], top=35, bottom=35, left=45, right=45)
 
-            r_qd = p_qinfo.add_run(f"Classification: {q_cat}\nDecoded Payload: {q_payload}")
-            r_qd.font.name = "Courier New"
-            r_qd.font.size = Pt(8.5)
+        p_post_mule = doc.add_paragraph()
+        p_post_mule.paragraph_format.space_after = Pt(6)
 
-            _set_cell_margins(row_c[0], top=40, bottom=40, left=40, right=40)
-            _set_cell_margins(row_c[1], top=40, bottom=40, left=40, right=40)
-            doc.add_paragraph().paragraph_format.space_after = Pt(4)
+        # Decoded QR code card in Section 3.2
+        qr_list = intel.get("qr_evidence_list", [])
+        if not qr_list and qr_data.get("qr_detected") and qr_data.get("qr_crop_path"):
+            qr_list = [qr_data]
+
+        if qr_list:
+            p_qr_hdr = doc.add_paragraph()
+            p_qr_hdr.paragraph_format.space_before = Pt(6)
+            p_qr_hdr.paragraph_format.space_after = Pt(4)
+            r_qh = p_qr_hdr.add_run("Decoded Cashier Payment QR Evidence:")
+            r_qh.bold = True
+            r_qh.font.name = "Cambria"
+            r_qh.font.size = Pt(11)
+
+            for q_idx, q_item in enumerate(qr_list, start=1):
+                q_crop = q_item.get("qr_crop_path")
+                q_cat = q_item.get("category", "UPI Gateway")
+                q_payload = q_item.get("raw_payload", "N/A")
+
+                qr_tbl = doc.add_table(rows=1, cols=2)
+                qr_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+                _prevent_row_split(qr_tbl)
+                _set_table_grid_borders(qr_tbl, "000000", sz="4")
+
+                row_c = qr_tbl.rows[0].cells
+                row_c[0].width = Inches(1.8)
+                row_c[1].width = Inches(4.8)
+
+                p_qimg = row_c[0].paragraphs[0]
+                p_qimg.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                if q_crop and os.path.exists(q_crop):
+                    try:
+                        p_qimg.add_run().add_picture(q_crop, width=Inches(1.4))
+                    except Exception:
+                        p_qimg.add_run("[QR Image Captured]")
+                else:
+                    p_qimg.add_run("[QR Image Captured]")
+
+                p_qinfo = row_c[1].paragraphs[0]
+                r_qt = p_qinfo.add_run(f"QR Code #{q_idx}: Scannable Dynamic Payment QR\n")
+                r_qt.bold = True
+                r_qt.font.name = "Cambria"
+                r_qt.font.size = Pt(10)
+
+                r_qd = p_qinfo.add_run(f"Classification: {q_cat}\nDecoded Payload: {q_payload}")
+                r_qd.font.name = "Courier New"
+                r_qd.font.size = Pt(8.5)
+
+                _set_cell_margins(row_c[0], top=40, bottom=40, left=40, right=40)
+                _set_cell_margins(row_c[1], top=40, bottom=40, left=40, right=40)
+                doc.add_paragraph().paragraph_format.space_after = Pt(4)
 
     # -------------------------------------------------------------
     # SECTION 4: SCREENSHOTS
@@ -1583,12 +1945,29 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     for yt in social_intel.get("youtubes", []):
         discovered_socials.append(("YouTube", yt))
     for apk in intel.get("apk_evidence", {}).get("apks", []):
-        apk_url = apk.get("url") or target_url
-        discovered_socials.append(("Android APK", apk_url))
+        apk_url = apk.get("url") if isinstance(apk, dict) else str(apk)
+        if apk_url:
+            discovered_socials.append(("Android APK", apk_url))
+    for sim in similar_sites:
+        if sim.get("tier") in ["likely_same_operator", "same_template"] and sim.get("operator_score", 0) >= 0.8:
+            s_dom = sim.get("domain")
+            if s_dom and s_dom != target_domain:
+                discovered_socials.append((f"Syndicate Mirror ({sim.get('tier', '').replace('_', ' ').title()})", f"https://{s_dom}"))
+
+    # Deduplicate platforms while preserving order
+    seen_platforms = {target_url.lower().rstrip("/")}
+    if red_dom:
+        seen_platforms.add(f"https://{red_dom}".lower().rstrip("/"))
+    unique_discovered_socials = []
+    for plat_type, plat_url in discovered_socials:
+        norm_u = plat_url.lower().rstrip("/")
+        if norm_u not in seen_platforms:
+            seen_platforms.add(norm_u)
+            unique_discovered_socials.append((plat_type, plat_url))
 
     # Add each social channel as a dedicated row in Annexure I
     p_counter = 2
-    for plat_type, plat_url in discovered_socials:
+    for plat_type, plat_url in unique_discovered_socials:
         annexure1_rows.append({
             "sno": "1",
             "game_name": promoted_game_name,
@@ -1760,13 +2139,16 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
             pass
 
     # Row 2: Pre-populated investigation case row
-    platforms_list_str = "Website"
+    p_types = ["Website"]
     if is_telegram_origin:
-        platforms_list_str = "Telegram, Website"
-    elif red_dom:
-        platforms_list_str = "Website, Exchange"
-    if discovered_socials:
-        platforms_list_str += f", {discovered_socials[0][0]}"
+        p_types.insert(0, "Telegram")
+    if red_dom:
+        p_types.append("Exchange")
+    for s_name, _ in unique_discovered_socials:
+        clean_s = s_name.split("(")[0].strip() if "Syndicate" in s_name else s_name
+        if clean_s not in p_types and len(p_types) < 4:
+            p_types.append(clean_s)
+    platforms_list_str = ", ".join(p_types)
 
     row_data_vals = [
         "1",
@@ -1993,6 +2375,12 @@ def ensure_court_pdf_and_pages(output_dir: str, task_id: str = "N/A", complaint_
             if "3. Observations" not in seen and (re.search(r'3\.\s*Observations', txt, re.IGNORECASE) or re.search(r'deposit interface provides', txt, re.IGNORECASE)):
                 sections.append({"name": "3. Observations", "page": p})
                 seen.add("3. Observations")
+            if "3.1 Syndicate Analysis" not in seen and (re.search(r'3\.1\s*Syndicate', txt, re.IGNORECASE) or re.search(r'Similarity Analysis', txt, re.IGNORECASE)):
+                sections.append({"name": "3.1 Syndicate & Similarity", "page": p})
+                seen.add("3.1 Syndicate Analysis")
+            if "3.2 Cashier Intelligence" not in seen and (re.search(r'3\.2\s*Cashier', txt, re.IGNORECASE) or re.search(r'Mule Financial Intelligence', txt, re.IGNORECASE)):
+                sections.append({"name": "3.2 Cashier & Mule Intel", "page": p})
+                seen.add("3.2 Cashier Intelligence")
             if "4. Screenshots & QR" not in seen and re.search(r'4\.\s*Screenshots', txt, re.IGNORECASE):
                 sections.append({"name": "4. Screenshots & QR", "page": p})
                 seen.add("4. Screenshots & QR")

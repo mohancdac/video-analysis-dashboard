@@ -90,6 +90,7 @@ For incoming engineers, managers, and external evaluators, start with these key 
 | [**Knowledge Transfer & Handover Guide**](docs/KNOWLEDGE_TRANSFER_AND_HANDOVER_GUIDE.md) | Comprehensive engineering handover: system overview, data flows, operational playbooks, and troubleshooting procedures. |
 | [**Team Setup & Troubleshooting Guide**](docs/TEAM_SETUP_AND_TROUBLESHOOTING_GUIDE.md) | Zero-to-running local development environment guide, system dependencies, and port conflict recovery. |
 | [**System Architecture Reference**](ARCHITECTURE.md) | Microservice architecture, component interactions, and forensic pipeline design. |
+| [**Product Requirements & Design Specs**](docs/specifications/) | PRD, system design specifications, operational rules, memory logs, and roadmap task breakdown. |
 | [**Architecture Diagrams**](docs/architecture/diagrams/) | System diagrams, data flow schemas, and visual architecture blueprints (`.png`, `.svg`, `.drawio`). |
 | [**Reports & Executive Dossiers**](docs/reports_and_dossiers/) | Compiled academic research papers, cyber forensic scoring methodology, annotated case studies, and managerial dossiers. |
 
@@ -120,14 +121,18 @@ video-analysis-dashboard/
 ├── integration.py                # External system sync & callbacks
 │
 ├── crawler_engine/               # Stealth crawler automation & APK hunter
+├── domain/                       # Core domain entities & interfaces (DDD)
 ├── engine/                       # Core scoring, vision LLM, and report builders
 ├── frontend/                     # Next.js React enterprise frontend
+├── infrastructure/               # Concrete repository & service implementations
 ├── similarity_check/             # Cross-platform syndicate similarity pipeline
+├── use_cases/                    # Business use cases & workflows
 ├── rules/                        # Detection patterns, seed accounts & sync configs
 │
 ├── docs/                         # Documentation & Handover Center
 │   ├── KNOWLEDGE_TRANSFER_AND_HANDOVER_GUIDE.md
 │   ├── TEAM_SETUP_AND_TROUBLESHOOTING_GUIDE.md
+│   ├── specifications/           # PRD, design, memory, rules, and task specs
 │   ├── architecture/diagrams/    # Visual architecture assets (.png, .svg, .drawio)
 │   ├── reports_and_dossiers/     # Manager dossiers, research papers, and case studies
 │   └── crawler_architecture/     # Crawler lifecycle documentation

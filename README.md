@@ -88,6 +88,7 @@ For incoming engineers, managers, and external evaluators, start with these key 
 | Guide | Description |
 | :--- | :--- |
 | [**Knowledge Transfer & Handover Guide**](docs/KNOWLEDGE_TRANSFER_AND_HANDOVER_GUIDE.md) | Comprehensive engineering handover: system overview, data flows, operational playbooks, and troubleshooting procedures. |
+| [**Directory & File Architecture Encyclopedia**](docs/KNOWLEDGE_SHARING_STRUCTURE_GUIDE.md) | Exhaustive, file-by-file and folder-by-folder knowledge-sharing guide detailing every component's role and use case. |
 | [**Team Setup & Troubleshooting Guide**](docs/TEAM_SETUP_AND_TROUBLESHOOTING_GUIDE.md) | Zero-to-running local development environment guide, system dependencies, and port conflict recovery. |
 | [**System Architecture Reference**](ARCHITECTURE.md) | Microservice architecture, component interactions, and forensic pipeline design. |
 | [**Product Requirements & Design Specs**](docs/specifications/) | PRD, system design specifications, operational rules, memory logs, and roadmap task breakdown. |

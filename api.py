@@ -1183,8 +1183,9 @@ async def start_batch_crawl(
 
 
 @app.get("/status/{task_id}")
+@app.get("/api/status/{task_id}")
 def get_status(task_id: str, db: Session = Depends(get_db)):
-    """Returns the current progress and status of a task from the database."""
+    """Returns the current progress, status, and live forensic telemetry for a task."""
     try:
         task_id_int = int(task_id)
     except ValueError:
@@ -1198,23 +1199,162 @@ def get_status(task_id: str, db: Session = Depends(get_db)):
         
     live_progress = crawler_state.get("progress")
     if live_progress is None:
-        live_progress = task.progress
+        live_progress = task.progress or 0.0
         
     # Fetch recent logs specifically captured for this task; if none yet, provide latest global logs
     task_log_list = list(TASK_LOGS.get(task_id_int, []))
     if not task_log_list and task.status == "processing":
-        # Fall back to latest global execution logs if task-specific buffer is sparse
         task_log_list = list(GLOBAL_LOGS)
-    recent_logs = task_log_list[-35:]
+    recent_logs = task_log_list[-50:]
+
+    # Calculate elapsed and ETA
+    now_ts = datetime.now(timezone.utc).timestamp()
+    start_ts = task.created_at.timestamp() if task.created_at else now_ts
+    elapsed_seconds = max(0, int(now_ts - start_ts))
+
+    prog = float(live_progress or 0.0)
+    if task.status in ["complete", "completed"]:
+        eta_seconds = 0
+    elif prog >= 0.98:
+        eta_seconds = 5
+    elif prog > 0.05 and elapsed_seconds > 10:
+        est_total = elapsed_seconds / prog
+        eta_seconds = max(5, int(est_total - elapsed_seconds))
+    else:
+        eta_seconds = max(30, int((1.0 - prog) * 600))
+
+    # Check outputs directory for live frames & artifacts
+    output_dir = Path(f"outputs/{task_id}")
+    frames_dir = output_dir / "frames"
+    frames_count = 0
+    latest_frame_url = None
+    if frames_dir.exists():
+        try:
+            flist = [f for f in sorted(os.listdir(frames_dir)) if f.endswith(".jpg") or f.endswith(".png")]
+            frames_count = len(flist)
+            if flist:
+                latest_frame_url = f"/outputs/{task_id}/frames/{flist[-1]}"
+        except Exception:
+            pass
+
+    # Extract live discovered evidence
+    discovered_evidence = {
+        "upis": [],
+        "qr_codes": [],
+        "endpoints": [],
+        "whatsapps": [],
+        "telegrams": [],
+        "apks": [],
+        "target_domain": task.target_url or task.original_filename or f"Case #{task_id}",
+        "server_ip": None,
+        "hosting_isp": None,
+        "ssl_sha256": None
+    }
+
+    cf_data = crawler_state.get("crawler_forensics")
+    cf_path = output_dir / "crawler_forensics.json"
+    if not cf_data and cf_path.exists():
+        try:
+            with open(cf_path, "r", encoding="utf-8") as _cff:
+                cf_data = json.load(_cff)
+        except Exception:
+            cf_data = None
+
+    if cf_data and isinstance(cf_data, dict):
+        discovered_evidence["server_ip"] = cf_data.get("server_ip") or cf_data.get("network_info", {}).get("ip")
+        discovered_evidence["hosting_isp"] = cf_data.get("hosting_isp") or cf_data.get("network_info", {}).get("isp")
+        discovered_evidence["ssl_sha256"] = cf_data.get("ssl_sha256") or cf_data.get("ssl_intelligence", {}).get("sha256")
+        
+        # Endpoints
+        wire_apis = cf_data.get("payment_apis") or cf_data.get("gateway_audit_records") or []
+        for w in wire_apis:
+            u = w.get("url") if isinstance(w, dict) else str(w)
+            if u and u not in discovered_evidence["endpoints"]:
+                discovered_evidence["endpoints"].append(u)
+                
+        # UPIs & QR
+        cashier_info = cf_data.get("cashier") or {}
+        for u in (cashier_info.get("upi_ids", []) + cf_data.get("upi_handles", [])):
+            if u and u not in discovered_evidence["upis"]:
+                discovered_evidence["upis"].append(u)
+        for w in cf_data.get("whatsapps", []):
+            if w and w not in discovered_evidence["whatsapps"]:
+                discovered_evidence["whatsapps"].append(w)
+        for t in cf_data.get("telegrams", []):
+            if t and t not in discovered_evidence["telegrams"]:
+                discovered_evidence["telegrams"].append(t)
+
+    # Check for cropped QR images on disk
+    legacy_qr = output_dir / "qr_code_evidence.png"
+    if legacy_qr.exists():
+        discovered_evidence["qr_codes"].append({
+            "url": f"/outputs/{task_id}/qr_code_evidence.png",
+            "detected": True
+        })
+    elif (output_dir / "qr_code_evidence_1.png").exists():
+        discovered_evidence["qr_codes"].append({
+            "url": f"/outputs/{task_id}/qr_code_evidence_1.png",
+            "detected": True
+        })
+
+    # Segment verdicts check if ready
+    seg_file = output_dir / "segment_verdicts.json"
+    if seg_file.exists():
+        try:
+            with open(seg_file, "r", encoding="utf-8") as _sf:
+                segs = json.load(_sf)
+                for s in segs:
+                    for qt in s.get("qrTexts", []):
+                        if qt and not any(q.get("payload") == qt for q in discovered_evidence["qr_codes"]):
+                            discovered_evidence["qr_codes"].append({
+                                "payload": qt,
+                                "url": f"/outputs/{task_id}/qr_code_evidence.png" if legacy_qr.exists() else None,
+                                "detected": True
+                            })
+        except Exception:
+            pass
+
+    # Derive current milestone index (0 to 5)
+    cur_phase = crawler_state.get("current_phase", "init")
+    if task.status in ["complete", "completed"]:
+        current_stage = 5
+        stage_name = "Court Dossier Completed"
+    elif prog < 0.15:
+        current_stage = 0
+        stage_name = "Target Reconnaissance & Network Fingerprinting"
+    elif prog < 0.35:
+        current_stage = 1
+        stage_name = "Stealth Browser Crawl & Anti-Bot Bypass"
+    elif prog < 0.55:
+        current_stage = 2
+        stage_name = "Cashier Traversal & Gateway Interception"
+    elif prog < 0.70:
+        current_stage = 3
+        stage_name = "Video Recording Closure & Cryptographic Hashing"
+    elif prog < 0.88:
+        current_stage = 4
+        stage_name = "Neural Frame Extraction & OCR Pattern Analysis"
+    else:
+        current_stage = 5
+        stage_name = "MeitY / C-DAC Court Report Compilation"
 
     return {
         "status": task.status,
         "crawler_state": crawler_state.get("crawler_state") or crawler_state.get("status"),
-        "current_phase": crawler_state.get("current_phase", "init"),
-        "progress": live_progress,
+        "current_phase": cur_phase,
+        "current_stage": current_stage,
+        "stage_name": stage_name,
+        "progress": prog,
         "original_filename": task.original_filename,
+        "target_url": task.target_url,
+        "complaint_id": task.complaint_id,
         "error_message": task.error_message,
-        "processing_time_seconds": task.processing_time_seconds,
+        "processing_time_seconds": task.processing_time_seconds or elapsed_seconds,
+        "elapsed_seconds": elapsed_seconds,
+        "eta_seconds": eta_seconds,
+        "frames_count": frames_count,
+        "latest_frame_url": latest_frame_url,
+        "discovered_evidence": discovered_evidence,
         "recent_logs": recent_logs
     }
 

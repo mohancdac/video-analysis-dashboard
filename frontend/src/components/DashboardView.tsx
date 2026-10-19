@@ -31,6 +31,7 @@ import { ManualUploadView } from "./operations/ManualUploadView";
 import { OgPratsMonitorView } from "./operations/OgPratsMonitorView";
 import { PastReportsArchiveView } from "./operations/PastReportsArchiveView";
 import { BenchmarkView } from "./operations/BenchmarkView";
+import { ActiveInvestigationHUD } from "./investigation/ActiveInvestigationHUD";
 
 export default function DashboardView() {
   const router = useRouter();
@@ -419,96 +420,13 @@ export default function DashboardView() {
         )}
 
         {isProcessing && (
-          <div className="mt-4 space-y-4 max-w-3xl">
-            {/* Progress Bar */}
-            <div className="space-y-1">
-              <div className="flex justify-between items-center text-xs font-bold text-slate-500 uppercase">
-                <span>Pipeline Progress: {taskData?.current_phase || "Processing"}</span>
-                <div className="flex items-center gap-2">
-                  <span>{Math.round((taskData.progress || 0) * 100)}%</span>
-                  <button
-                    disabled={isStopping}
-                    onClick={handleStopTask}
-                    className="text-amber-600 dark:text-amber-400 hover:text-amber-700 flex items-center gap-1 text-[11px] font-semibold lowercase px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 cursor-pointer"
-                    title="Stop active investigation"
-                  >
-                    {isStopping ? <Loader2 className="w-2.5 h-2.5 animate-spin" /> : <Square className="w-2.5 h-2.5 fill-current" />}
-                    <span>stop</span>
-                  </button>
-                </div>
-              </div>
-              <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
-                <div 
-                  className="h-full bg-blue-500 rounded-full transition-all duration-500 ease-out" 
-                  style={{ width: `${Math.round((taskData.progress || 0) * 100)}%` }}
-                />
-              </div>
-            </div>
-
-            {/* Human-in-the-Loop OTP Intervention Modal */}
-            {taskData?.crawler_state === "waiting_for_otp" && (
-              <div className="bg-amber-50 border-2 border-amber-300 p-4 rounded-xl space-y-3">
-                <div className="flex items-center gap-2 text-amber-900 font-bold text-sm">
-                  <span className="text-lg">🚨</span> 2FA / SMS OTP Required to Access Financial Gateway
-                </div>
-                <p className="text-xs text-amber-800">
-                  The automated crawler injected seed credentials on target domain. Please enter the 6-digit OTP sent to the registered mobile/email to resume processing.
-                </p>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    id="react-otp-input"
-                    placeholder="Enter 6-Digit OTP"
-                    className="border border-amber-300 rounded-lg px-3 py-1.5 text-xs font-mono w-48 focus:outline-none focus:ring-2 focus:ring-amber-500 bg-white"
-                  />
-                  <button
-                    onClick={async () => {
-                      const input = (document.getElementById("react-otp-input") as HTMLInputElement)?.value;
-                      if (input) {
-                        try {
-                          await axios.post(`/api/submit_otp/${taskId}`, { otp: input });
-                          alert("✔ OTP Submitted! Resuming crawler...");
-                        } catch (e: any) {
-                          alert("Error submitting OTP: " + e.message);
-                        }
-                      }
-                    }}
-                    className="bg-amber-700 hover:bg-amber-800 text-white font-bold text-xs px-4 py-1.5 rounded-lg transition-colors"
-                  >
-                    Submit OTP & Resume Pipeline
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Live Real-Time Telemetry Terminal Console */}
-            <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 font-['JetBrains_Mono'] text-xs shadow-inner">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-800 mb-3 text-slate-400">
-                <span className="font-bold flex items-center gap-2 text-slate-200">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-                  Live Real-Time Execution Console — Task #{taskId}
-                </span>
-                <span className="text-[10px] text-slate-500">Auto-streaming step-by-step logs</span>
-              </div>
-              <div className="space-y-1.5 max-h-60 overflow-y-auto pr-2">
-                {taskData?.recent_logs && taskData.recent_logs.length > 0 ? (
-                  taskData.recent_logs.map((log: any, idx: number) => {
-                    const isErr = log.level === "ERROR";
-                    const isWarn = log.level === "WARNING" || log.level === "WARN";
-                    const colorClass = isErr ? "text-red-400 font-bold" : isWarn ? "text-amber-400" : "text-sky-300";
-                    return (
-                      <div key={idx} className="flex items-start gap-2 leading-relaxed">
-                        <span className="text-slate-500 shrink-0 text-[10px]">{log.time}</span>
-                        <span className={`shrink-0 text-[10px] font-bold ${colorClass}`}>[{log.level}]</span>
-                        <span className="text-slate-200 break-all">{log.message}</span>
-                      </div>
-                    );
-                  })
-                ) : (
-                  <div className="text-slate-500 italic py-2 text-center">Initializing telemetry stream...</div>
-                )}
-              </div>
-            </div>
+          <div className="mt-4 w-full">
+            <ActiveInvestigationHUD
+              taskId={taskId}
+              taskData={taskData}
+              onStop={handleStopTask}
+              isStopping={isStopping}
+            />
           </div>
         )}
 

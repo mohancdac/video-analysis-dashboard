@@ -24,6 +24,12 @@ import {
   FileCheck2,
   ChevronDown,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
+  Play,
+  Pause,
+  RotateCcw,
+  History,
   Square,
   Sparkles,
   Smartphone
@@ -41,9 +47,9 @@ interface ActiveInvestigationHUDProps {
 const MILESTONE_STAGES = [
   {
     id: 0,
-    shortName: "Target Recon",
-    title: "Recon & Network Fingerprint",
-    desc: "Resolves DNS IP, ASN location, and live SSL/TLS X.509 SHA-256 certificate.",
+    shortName: "Network Recon",
+    title: "01. Target & Network Reconnaissance",
+    desc: "Resolves target domain IP, ASN infrastructure, reverse DNS, and live SSL/TLS certificate SHA-256 fingerprint.",
     subtasks: [
       "Target URL canonicalization & domain parsing",
       "Live socket SSL/TLS handshake & SHA-256 fingerprinting",
@@ -52,20 +58,20 @@ const MILESTONE_STAGES = [
   },
   {
     id: 1,
-    shortName: "Stealth Navigation",
-    title: "Stealth Browser & Anti-Bot",
-    desc: "Bypasses Cloudflare / antibot challenges and clears initial popups in stealth mode.",
+    shortName: "Stealth Crawl",
+    title: "02. Stealth Crawl & Anti-Bot Access",
+    desc: "Deploys undetectable Playwright fingerprint, bypasses Cloudflare/Turnstile challenges, and manages authentication.",
     subtasks: [
-      "Playwright chromium stealth profile injection",
+      "Playwright chromium stealth profile injection & canvas spoofing",
       "Automated cookie consent & age-gate modal dismissal",
       "Seed credential authentication & 2FA/OTP handling"
     ]
   },
   {
     id: 2,
-    shortName: "Gateway Interception",
-    title: "Cashier Traversal & Gateway Hunt",
-    desc: "Navigates to deposit cashier, submits test transaction, and intercepts payment gateway wire APIs.",
+    shortName: "Mule Interception",
+    title: "03. Payment Gateway & Mule Interception",
+    desc: "Navigates cashier recharge paths, intercepts payment gateway REST APIs, and captures live UPI mule accounts.",
     subtasks: [
       "Deposit / Recharge button discovery & DOM triggering",
       "Payment gateway REST API wire interception",
@@ -74,34 +80,23 @@ const MILESTONE_STAGES = [
   },
   {
     id: 3,
-    shortName: "Video Hashing",
-    title: "Evidence Video & SHA-256 Hashing",
-    desc: "Closes viewport video stream and generates cryptographic SHA-256 and MD5 chain of custody.",
+    shortName: "Video & Neural OCR",
+    title: "04. Forensic Video Hashing & Neural OCR",
+    desc: "Flushes cryptographic WebM recording with SHA-256 checksum, extracts 1 FPS keyframes, and runs multi-threaded OCR betting analysis.",
     subtasks: [
-      "High-resolution WebM / MP4 video stream buffer flush",
-      "Cryptographic SHA-256 and MD5 hash generation",
-      "Frame index validation and integrity verification"
+      "High-resolution WebM / MP4 video stream buffer flush with SHA-256 checksum",
+      "Frame-by-frame extraction (1 FPS) and multi-threaded OCR analysis",
+      "Betting odds & casino game catalog classification"
     ]
   },
   {
     id: 4,
-    shortName: "Neural OCR",
-    title: "Neural Frame Extraction & OCR",
-    desc: "Extracts keyframes at 1 FPS, executes multi-threaded OCR, and flags illegal betting signals.",
-    subtasks: [
-      "Frame-by-frame text extraction & financial parsing",
-      "Betting odds & casino game catalog classification",
-      "NPCI UPI QR code pyzbar decoding & crop generation"
-    ]
-  },
-  {
-    id: 5,
     shortName: "Court Dossier",
-    title: "Official MeitY / C-DAC Dossier",
-    desc: "Compiles standardized 21-page court evidence document and headless 300-DPI PDF.",
+    title: "05. Official Court Evidence Dossier",
+    desc: "Synthesizes legally admissible MeitY & C-DAC certified Word DOCX and 300-DPI court PDF dossiers with Section 65B certificates.",
     subtasks: [
       "Automated AI executive summary and segment narrative generation",
-      "Table 1 & 12-row financial intelligence compilation",
+      "Section 65B Indian Evidence Act chain of custody certificate synthesis",
       "Official C-DAC Word DOCX & high-DPI court PDF synthesis"
     ]
   }
@@ -114,7 +109,7 @@ export function ActiveInvestigationHUD({
   isStopping
 }: ActiveInvestigationHUDProps) {
   const [selectedMilestone, setSelectedMilestone] = useState<number | null>(null);
-  const [activeLogTab, setActiveLogTab] = useState<"all" | "payment" | "wire" | "stealth" | "errors">("all");
+  const [activeLogTab, setActiveLogTab] = useState<"milestones" | "all" | "start" | "payment" | "wire" | "stealth" | "errors">("milestones");
   const [logSearchQuery, setLogSearchQuery] = useState("");
   const [autoScrollLogs, setAutoScrollLogs] = useState(true);
   const [soundNotification, setSoundNotification] = useState(true);
@@ -123,6 +118,14 @@ export function ActiveInvestigationHUD({
   const [qrModalData, setQrModalData] = useState<{ url: string; payload?: string } | null>(null);
   const [otpValue, setOtpValue] = useState("");
   const [isSubmittingOtp, setIsSubmittingOtp] = useState(false);
+
+  // Full log history state
+  const [fullLogs, setFullLogs] = useState<any[] | null>(null);
+  const [isLoadingFullLogs, setIsLoadingFullLogs] = useState(false);
+
+  // Frame Scrubber & Carousel
+  const [selectedFrameIndex, setSelectedFrameIndex] = useState<number | null>(null);
+  const [isAutoCycling, setIsAutoCycling] = useState<boolean>(true);
 
   const logsEndRef = useRef<HTMLDivElement>(null);
 
@@ -172,11 +175,66 @@ export function ActiveInvestigationHUD({
   const framesCount = taskData?.frames_count || 0;
   const latestFrameUrl = taskData?.latest_frame_url;
 
-  // Filter logs
+  const recentFrames: string[] = useMemo(() => {
+    if (taskData?.recent_frame_urls && taskData.recent_frame_urls.length > 0) {
+      return taskData.recent_frame_urls;
+    }
+    return latestFrameUrl ? [latestFrameUrl] : [];
+  }, [taskData?.recent_frame_urls, latestFrameUrl]);
+
+  const activeFrameIndex = selectedFrameIndex !== null 
+    ? Math.min(selectedFrameIndex, Math.max(0, recentFrames.length - 1))
+    : Math.max(0, recentFrames.length - 1);
+  const activeFrameUrl = recentFrames[activeFrameIndex] || latestFrameUrl;
+
+  const activeFrameName = useMemo(() => {
+    if (!activeFrameUrl) return "";
+    const parts = activeFrameUrl.split("/");
+    return parts[parts.length - 1] || "";
+  }, [activeFrameUrl]);
+
+  // Gentle keyframe playback if auto-cycling is enabled
+  useEffect(() => {
+    if (!isAutoCycling || recentFrames.length <= 1) return;
+    const timer = setInterval(() => {
+      setSelectedFrameIndex((prev) => {
+        if (prev === null) return 0;
+        return (prev + 1) % recentFrames.length;
+      });
+    }, 2800);
+    return () => clearInterval(timer);
+  }, [isAutoCycling, recentFrames.length]);
+
+  const handleLoadFullLogs = async () => {
+    setIsLoadingFullLogs(true);
+    try {
+      const res = await axios.get(`/api/tasks/${taskId}/logs`);
+      if (res.data?.logs) {
+        setFullLogs(res.data.logs);
+        toast.success(`Loaded full history (${res.data.logs.length} entries) from investigation start!`);
+      }
+    } catch (err: any) {
+      toast.error(err.response?.data?.detail || err.message || "Failed to load complete task logs");
+    } finally {
+      setIsLoadingFullLogs(false);
+    }
+  };
+
+  const sourceLogs = useMemo(() => {
+    if (activeLogTab === "start") {
+      if (fullLogs && fullLogs.length > 0) return fullLogs.slice(0, 50);
+      if (taskData?.initial_logs && taskData.initial_logs.length > 0) return taskData.initial_logs;
+      return (taskData?.recent_logs || []).slice(0, 50);
+    }
+    if (fullLogs && fullLogs.length > 0) return fullLogs;
+    return taskData?.recent_logs || [];
+  }, [activeLogTab, fullLogs, taskData?.initial_logs, taskData?.recent_logs]);
+
+  // Filter logs with smart milestone deduplication
   const filteredLogs = useMemo(() => {
-    const rawLogs = taskData?.recent_logs || [];
-    return rawLogs.filter((l: any) => {
-      const msg = (l.message || "").toLowerCase();
+    return sourceLogs.filter((l: any) => {
+      const rawMsg = l.message || "";
+      const msg = rawMsg.toLowerCase();
       const lvl = (l.level || "").toUpperCase();
 
       if (logSearchQuery.trim()) {
@@ -186,8 +244,51 @@ export function ActiveInvestigationHUD({
         }
       }
 
+      if (activeLogTab === "milestones") {
+        if (
+          msg.includes("lm studio vision request to") ||
+          msg.includes("failed: timed out") ||
+          msg.includes("failed: <urllib") ||
+          msg.includes("request to http://10.") ||
+          msg.includes("generated summary for outputs")
+        ) {
+          return false;
+        }
+        const isMilestone =
+          msg.includes("launching") ||
+          msg.includes("stealth") ||
+          msg.includes("navigating") ||
+          msg.includes("seed") ||
+          msg.includes("login") ||
+          msg.includes("submitting") ||
+          msg.includes("intercepted") ||
+          msg.includes("payment") ||
+          msg.includes("upi") ||
+          msg.includes("qr") ||
+          msg.includes("cashier") ||
+          msg.includes("deposit") ||
+          msg.includes("recharge") ||
+          msg.includes("recording") ||
+          msg.includes("hashing") ||
+          msg.includes("sha-256") ||
+          msg.includes("dossier") ||
+          msg.includes("report") ||
+          msg.includes("cloudflare") ||
+          msg.includes("turnstile") ||
+          msg.includes("checkbox") ||
+          msg.includes("candidate") ||
+          msg.includes("succeeded") ||
+          msg.includes("completed") ||
+          msg.includes("starting") ||
+          lvl.includes("ERR");
+        return isMilestone;
+      }
+
+      if (activeLogTab === "start") {
+        return true;
+      }
       if (activeLogTab === "payment") {
-        return msg.includes("upi") || msg.includes("qr") || msg.includes("cashier") || msg.includes("deposit") || msg.includes("mule") || msg.includes("payment");
+        return msg.includes("upi") || msg.includes("qr") || msg.includes("cashier") || msg.includes("deposit") || msg.includes("mule") || msg.includes("payment") || msg.includes("recharge");
       }
       if (activeLogTab === "wire") {
         return msg.includes("http") || msg.includes("post") || msg.includes("api") || msg.includes("gateway") || msg.includes("endpoint") || msg.includes("websocket");
@@ -200,7 +301,7 @@ export function ActiveInvestigationHUD({
       }
       return true;
     });
-  }, [taskData?.recent_logs, activeLogTab, logSearchQuery]);
+  }, [sourceLogs, activeLogTab, logSearchQuery]);
 
   const handleCopyStatusReport = () => {
     const stage = MILESTONE_STAGES[currentStageIndex]?.title || "Active Processing";
@@ -319,7 +420,7 @@ export function ActiveInvestigationHUD({
               Pipeline Completion
             </span>
             <span className="text-xs font-bold font-mono px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300">
-              Stage {currentStageIndex + 1} of 6
+              Stage {Math.min(5, currentStageIndex + 1)} of 5
             </span>
           </div>
 
@@ -509,26 +610,36 @@ export function ActiveInvestigationHUD({
                   Live Viewport Snapshot
                 </span>
               </div>
-              <span className="text-[11px] font-bold font-mono px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                {framesCount > 0 ? `${framesCount} Frames` : "Connecting..."}
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-bold font-mono px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                  {framesCount > 0 ? `${framesCount} Frames` : "Connecting..."}
+                </span>
+              </div>
             </div>
 
             {/* Viewport Frame */}
             <div 
-              onClick={() => latestFrameUrl && setInspectModalImage(latestFrameUrl)}
+              onClick={() => activeFrameUrl && setInspectModalImage(activeFrameUrl)}
               className="relative aspect-video w-full rounded-xl bg-slate-950 border border-slate-800 overflow-hidden cursor-pointer group flex items-center justify-center shadow-inner"
             >
-              {latestFrameUrl ? (
+              {activeFrameUrl ? (
                 <>
                   <img
-                    src={latestFrameUrl}
-                    alt="Active Crawler Viewport"
+                    src={activeFrameUrl}
+                    alt={`Crawler Viewport ${activeFrameName}`}
                     className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-80" />
+                  <div className="absolute top-2 left-2 flex items-center gap-1.5 text-[10px] text-white/90">
+                    <span className="font-mono bg-black/70 px-2 py-0.5 rounded-md border border-white/10 flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
+                      {activeFrameName || "CCTV Frame"}
+                    </span>
+                  </div>
                   <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between text-[10px] text-white/90">
-                    <span className="font-mono bg-black/60 px-2 py-0.5 rounded">CCTV Capture Frame</span>
+                    <span className="font-mono bg-black/60 px-2 py-0.5 rounded">
+                      {selectedFrameIndex === null ? "● Live Feed" : `Frame ${activeFrameIndex + 1} of ${recentFrames.length}`}
+                    </span>
                     <span className="flex items-center gap-1 font-bold text-blue-300 group-hover:text-white">
                       <Maximize2 className="w-3 h-3" /> Zoom
                     </span>
@@ -545,6 +656,77 @@ export function ActiveInvestigationHUD({
                 </div>
               )}
             </div>
+
+            {/* Interactive Timeline Frame Scrubber Controls */}
+            {recentFrames.length > 1 && (
+              <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-1.5">
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsAutoCycling(false);
+                      setSelectedFrameIndex(Math.max(0, activeFrameIndex - 1));
+                    }}
+                    disabled={activeFrameIndex <= 0}
+                    className="p-1 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 text-slate-700 dark:text-slate-300 cursor-pointer transition-colors"
+                    title="Previous captured frame"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsAutoCycling(false);
+                      setSelectedFrameIndex(Math.min(recentFrames.length - 1, activeFrameIndex + 1));
+                    }}
+                    disabled={activeFrameIndex >= recentFrames.length - 1}
+                    className="p-1 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 text-slate-700 dark:text-slate-300 cursor-pointer transition-colors"
+                    title="Next captured frame"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400">
+                  <span className="text-slate-800 dark:text-slate-200">{activeFrameIndex + 1}</span>
+                  <span className="text-slate-400">/{recentFrames.length}</span>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsAutoCycling(!isAutoCycling);
+                    }}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold font-mono transition-colors cursor-pointer flex items-center gap-1 ${
+                      isAutoCycling
+                        ? "bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800"
+                        : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
+                    }`}
+                    title="Toggle automatic frame playback"
+                  >
+                    {isAutoCycling ? <Pause className="w-2.5 h-2.5" /> : <Play className="w-2.5 h-2.5" />}
+                    <span>{isAutoCycling ? "Cycle" : "Paused"}</span>
+                  </button>
+
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsAutoCycling(false);
+                      setSelectedFrameIndex(null);
+                    }}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold font-mono transition-colors cursor-pointer ${
+                      selectedFrameIndex === null
+                        ? "bg-rose-500 text-white"
+                        : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+                    }`}
+                    title="Jump directly to latest captured frame"
+                  >
+                    Live
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="pt-3 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between">
@@ -555,7 +737,7 @@ export function ActiveInvestigationHUD({
 
       </div>
 
-      {/* 3. 6-STAGE FORENSIC PIPELINE ROADMAP */}
+      {/* 3. 5-STAGE FORENSIC PIPELINE ROADMAP */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 mb-4">
           <div className="flex items-center gap-2">
@@ -571,8 +753,8 @@ export function ActiveInvestigationHUD({
           </span>
         </div>
 
-        {/* Horizontal 6 Milestone Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+        {/* Horizontal 5 Milestone Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           {MILESTONE_STAGES.map((stage) => {
             const isCompleted = stage.id < currentStageIndex;
             const isActive = stage.id === currentStageIndex;
@@ -695,12 +877,34 @@ export function ActiveInvestigationHUD({
           {/* Filter Tabs */}
           <div className="flex flex-wrap items-center gap-1.5">
             <button
+              onClick={() => setActiveLogTab("milestones")}
+              className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                activeLogTab === "milestones"
+                  ? "bg-blue-600 text-white shadow-xs"
+                  : "text-slate-400 hover:text-slate-200 bg-slate-900"
+              }`}
+              title="Filter out routine OCR timeouts and show essential forensic milestones"
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>Forensic Milestones</span>
+            </button>
+            <button
               onClick={() => setActiveLogTab("all")}
               className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                activeLogTab === "all" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-slate-200 bg-slate-900"
+                activeLogTab === "all" ? "bg-slate-700 text-white" : "text-slate-400 hover:text-slate-200 bg-slate-900"
               }`}
             >
-              All Events ({taskData?.recent_logs?.length || 0})
+              Live Stream ({sourceLogs.length})
+            </button>
+            <button
+              onClick={() => setActiveLogTab("start")}
+              className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                activeLogTab === "start" ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-slate-200 bg-slate-900"
+              }`}
+              title="View kickoff setup logs from minute 0"
+            >
+              <History className="w-3 h-3" />
+              <span>From Start (Kickoff)</span>
             </button>
             <button
               onClick={() => setActiveLogTab("payment")}
@@ -719,14 +923,6 @@ export function ActiveInvestigationHUD({
               Network Wire
             </button>
             <button
-              onClick={() => setActiveLogTab("stealth")}
-              className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                activeLogTab === "stealth" ? "bg-emerald-600 text-white" : "text-slate-400 hover:text-slate-200 bg-slate-900"
-              }`}
-            >
-              Stealth Crawler
-            </button>
-            <button
               onClick={() => setActiveLogTab("errors")}
               className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 activeLogTab === "errors" ? "bg-amber-600 text-white" : "text-slate-400 hover:text-slate-200 bg-slate-900"
@@ -736,8 +932,20 @@ export function ActiveInvestigationHUD({
             </button>
           </div>
 
-          {/* Search bar & Auto-scroll toggle */}
-          <div className="flex items-center gap-2">
+          {/* Action buttons, Search bar & Auto-scroll toggle */}
+          <div className="flex flex-wrap items-center gap-2">
+            {!fullLogs && (taskData?.total_log_count || 0) > sourceLogs.length && (
+              <button
+                onClick={handleLoadFullLogs}
+                disabled={isLoadingFullLogs}
+                className="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-blue-500/40 bg-blue-950/70 text-blue-300 hover:bg-blue-900 transition-colors cursor-pointer flex items-center gap-1"
+                title="Fetch full un-truncated task logs from beginning of investigation"
+              >
+                {isLoadingFullLogs ? <Loader2 className="w-3 h-3 animate-spin" /> : <RotateCcw className="w-3 h-3" />}
+                <span>Load All ({taskData?.total_log_count})</span>
+              </button>
+            )}
+
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5" />
               <input
@@ -745,7 +953,7 @@ export function ActiveInvestigationHUD({
                 value={logSearchQuery}
                 onChange={(e) => setLogSearchQuery(e.target.value)}
                 placeholder="Filter logs (e.g. upi, qr)..."
-                className="pl-8 pr-3 py-1 bg-slate-900 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500 w-44 sm:w-56"
+                className="pl-8 pr-3 py-1 bg-slate-900 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500 w-36 sm:w-44"
               />
             </div>
             <button
@@ -770,23 +978,28 @@ export function ActiveInvestigationHUD({
             </div>
           ) : (
             filteredLogs.map((log: any, idx: number) => {
+              const rawMsg = log.message || "";
+              const cleanMsg = rawMsg.replace(/^(?:\d{4}-\d{2}-\d{2}\s+)?\d{2}:\d{2}:\d{2}(?:,\d+)?\s+\[[A-Z]+\]\s*/, "");
               const isErr = log.level === "ERROR";
               const isWarn = log.level === "WARNING" || log.level === "WARN";
-              const isPay = (log.message || "").toLowerCase().includes("upi") || (log.message || "").toLowerCase().includes("qr");
+              const isPay = cleanMsg.toLowerCase().includes("upi") || cleanMsg.toLowerCase().includes("qr");
+              const isSuccess = cleanMsg.includes("✔") || cleanMsg.includes("succeeded");
               
               const levelColor = isErr
                 ? "text-rose-400 font-bold"
                 : isWarn
                 ? "text-amber-400 font-bold"
-                : isPay
+                : isSuccess
                 ? "text-emerald-400 font-bold"
+                : isPay
+                ? "text-rose-300 font-bold"
                 : "text-cyan-400";
 
               return (
-                <div key={idx} className="flex items-start gap-2 hover:bg-slate-900/60 px-1.5 py-0.5 rounded transition-colors">
-                  <span className="text-slate-600 shrink-0 text-[11px]">{log.time || "00:00:00"}</span>
+                <div key={idx} className="flex items-start gap-2 hover:bg-slate-900/60 px-1.5 py-0.5 rounded transition-colors font-mono">
+                  <span className="text-slate-500 shrink-0 text-[11px]">{log.time || "00:00:00"}</span>
                   <span className={`shrink-0 text-[11px] ${levelColor}`}>[{log.level || "INFO"}]</span>
-                  <span className="text-slate-300 break-all">{log.message}</span>
+                  <span className="text-slate-300 break-all">{cleanMsg}</span>
                 </div>
               );
             })

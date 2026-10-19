@@ -81,17 +81,35 @@ graph TD
 
 ---
 
+## 📚 Handover & Onboarding Documentation
+
+For incoming engineers, managers, and external evaluators, start with these key resources:
+
+| Guide | Description |
+| :--- | :--- |
+| [**Knowledge Transfer & Handover Guide**](docs/KNOWLEDGE_TRANSFER_AND_HANDOVER_GUIDE.md) | Comprehensive engineering handover: system overview, data flows, operational playbooks, and troubleshooting procedures. |
+| [**Team Setup & Troubleshooting Guide**](docs/TEAM_SETUP_AND_TROUBLESHOOTING_GUIDE.md) | Zero-to-running local development environment guide, system dependencies, and port conflict recovery. |
+| [**System Architecture Reference**](ARCHITECTURE.md) | Microservice architecture, component interactions, and forensic pipeline design. |
+| [**Architecture Diagrams**](docs/architecture/diagrams/) | System diagrams, data flow schemas, and visual architecture blueprints (`.png`, `.svg`, `.drawio`). |
+| [**Reports & Executive Dossiers**](docs/reports_and_dossiers/) | Compiled academic research papers, cyber forensic scoring methodology, annotated case studies, and managerial dossiers. |
+
+---
+
 ## 📁 Repository Structure
 
 ```text
 video-analysis-dashboard/
 ├── .dockerignore                 # Docker context exclusion rules
 ├── .gitignore                    # Git rules (excludes videos, DBs, and credentials)
-├── docker-compose.yml            # PostgreSQL container definition
+├── docker-compose.yml            # PostgreSQL & services container definition
 ├── Dockerfile                    # Container definition for backend
 ├── requirements.txt              # Python dependencies
+├── package.json                  # Root npm configuration
+├── dev.sh                        # Service & port management script (start/stop/clean-ports)
 ├── README.md                     # Main project guide
 ├── ARCHITECTURE.md               # Technical architectural reference
+├── PROJECT_TIMELINE.md           # Project roadmap and sprint milestones
+├── SETUP_GUIDE.md                # Quick link to setup documentation
 │
 ├── api.py                        # FastAPI REST API endpoints
 ├── dashboard.py                  # Streamlit forensic analytics dashboard
@@ -99,46 +117,26 @@ video-analysis-dashboard/
 ├── models.py                     # Database tables & schemas
 ├── crawler.py                    # Playwright crawler with stealth & OTP support
 ├── extractframes.py              # Frame extraction & OCR engine
-├── integration.py                # External system sync
+├── integration.py                # External system sync & callbacks
 │
-├── engine/                       # Core scoring & reporting modules
-│   ├── betting_classifier.py     # Betting signal scoring
-│   ├── crypto_support.py         # Crypto network detection
-│   ├── scoring.py                # Multi-domain heuristic scoring
-│   ├── transaction_attribution.py# Fiat & payment gateway attribution
-│   ├── llm_summary.py            # Gemini Vision LLM integration
-│   ├── final_verdict.py          # Summary compilation
-│   ├── generate_evidence_report.py # PDF report builder
-│   ├── generate_docx_report.py   # Word document generator
-│   └── generate_html_report.py   # HTML evidence generator
-│
-├── rules/                        # Detection patterns & credentials
-│   ├── bettingSignals.json       # Betting keywords & weighted scoring
-│   ├── transactionSignals.json   # Banking & crypto detection rules
-│   ├── seed_accounts.example.csv # Sanitized credential template
-│   └── seed_accounts.csv         # (Local only, ignored by Git)
-│
-├── docs/                         # User guides & documentation
-│   ├── PROJECT_USER_GUIDE.md     # Comprehensive user & technical manual
-│   ├── PROJECT_USER_GUIDE.docx   # Word version
-│   ├── PROJECT_USER_GUIDE.pdf    # PDF version
-│   └── PROGRESS_REPORT.md        # Sprint & progress log
-│
-├── scripts/                      # Setup & migration scripts
-│   ├── init_db.py                # Schema initialization
-│   ├── create_user_guide_docs.py # Compiles Markdown docs to PDF/DOCX
-│   ├── generate_keywords_md.py   # Signal documentation generator
-│   └── generate_python_lists.py  # Export signals to Python lists
-│
-├── tests/                        # Automated tests
-│   ├── test_crawler.py           # Crawler unit & mock tests
-│   └── test_otp_flow.py          # OTP integration tests
-│
+├── crawler_engine/               # Stealth crawler automation & APK hunter
+├── engine/                       # Core scoring, vision LLM, and report builders
 ├── frontend/                     # Next.js React enterprise frontend
+├── similarity_check/             # Cross-platform syndicate similarity pipeline
+├── rules/                        # Detection patterns, seed accounts & sync configs
 │
-└── uploads/                      # Local video uploads (Git ignored)
-└── temp_videos/                  # Local crawler captures (Git ignored)
-└── outputs/                      # Local extracted frames & proofs (Git ignored)
+├── docs/                         # Documentation & Handover Center
+│   ├── KNOWLEDGE_TRANSFER_AND_HANDOVER_GUIDE.md
+│   ├── TEAM_SETUP_AND_TROUBLESHOOTING_GUIDE.md
+│   ├── architecture/diagrams/    # Visual architecture assets (.png, .svg, .drawio)
+│   ├── reports_and_dossiers/     # Manager dossiers, research papers, and case studies
+│   └── crawler_architecture/     # Crawler lifecycle documentation
+│
+├── scripts/                      # Setup & maintenance scripts
+│   ├── generators/               # Offline document compilers & diagram renderers
+│   └── maintenance/              # Seed account benchmarking & sync utilities
+│
+└── tests/                        # Automated unit and integration tests
 ```
 
 ---

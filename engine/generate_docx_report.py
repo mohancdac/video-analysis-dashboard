@@ -430,8 +430,8 @@ def generate_segment_caption(seg, target_name, proof_cache=None):
             if len(clean) > 25:
                 extracted_narrative = clean
 
-    # 2. If no authentic Gemma-4B narrative exists yet, invoke LM Studio google/gemma-4-e4b on-demand!
-    if not extracted_narrative and proof_path and os.path.exists(proof_path):
+    # 2. If no authentic Gemma-4B narrative exists yet, invoke LM Studio google/gemma-4-e4b on-demand (only if not already fallback heuristic)
+    if not extracted_narrative and not is_heuristic and proof_path and os.path.exists(proof_path):
         try:
             from engine.llm_summary import generate_gemma4b_screenshot_caption
             gemma_caption = generate_gemma4b_screenshot_caption(
@@ -2350,13 +2350,14 @@ def ensure_court_pdf_and_pages(output_dir: str, task_id: str = "N/A", complaint_
 
     if need_pdf:
         with tempfile.TemporaryDirectory() as tmp_dir:
-            cmd = ["soffice", "--headless", "--convert-to", "pdf:writer_pdf_Export", "--outdir", tmp_dir, str(docx_file.resolve())]
+            profile_flag = f"-env:UserInstallation=file://{tmp_dir}/lo_profile"
+            cmd = ["soffice", "--headless", profile_flag, "--convert-to", "pdf:writer_pdf_Export", "--outdir", tmp_dir, str(docx_file.resolve())]
             subprocess.run(cmd, capture_output=True, text=True, timeout=60)
             tmp_pdf = Path(tmp_dir) / (docx_file.stem + ".pdf")
             if tmp_pdf.exists() and tmp_pdf.stat().st_size > 1000:
                 shutil.copy2(str(tmp_pdf), str(pdf_file))
             else:
-                cmd2 = ["libreoffice", "--headless", "--convert-to", "pdf", "--outdir", str(out_dir), str(docx_file.resolve())]
+                cmd2 = ["libreoffice", "--headless", profile_flag, "--convert-to", "pdf", "--outdir", str(out_dir), str(docx_file.resolve())]
                 subprocess.run(cmd2, capture_output=True, text=True, timeout=60)
                 gen_pdf = out_dir / (docx_file.stem + ".pdf")
                 if gen_pdf.exists() and gen_pdf != pdf_file:

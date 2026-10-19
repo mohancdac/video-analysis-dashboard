@@ -173,6 +173,15 @@ def extract_forensic_intelligence(output_dir, video_path=None, task_id=None, com
         except Exception:
             pass
     out_dir = Path(output_dir)
+    cache_path = out_dir / "forensic_intelligence.json"
+    if cache_path.exists():
+        try:
+            with open(cache_path, "r", encoding="utf-8") as _cf:
+                cached = json.load(_cf)
+                if cached and isinstance(cached, dict) and "case_metadata" in cached:
+                    return cached
+        except Exception:
+            pass
     ocr_text = ""
     ocr_file = out_dir / "ocr_output.txt"
     if ocr_file.exists():
@@ -672,4 +681,12 @@ def extract_forensic_intelligence(output_dir, video_path=None, task_id=None, com
         },
         "youtube_intelligence": youtube_intel
     }
+
+    try:
+        with open(cache_path, "w", encoding="utf-8") as _cf:
+            json.dump(intel_result, _cf, indent=2, default=str)
+    except Exception:
+        pass
+
+    return intel_result
 

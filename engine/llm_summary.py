@@ -80,14 +80,10 @@ FALLBACK_LM_STUDIO_URL = "http://10.244.1.54:1234/v1"
 
 def get_lm_studio_active_model(base_url: str = None) -> str:
     """Fetches the currently loaded model ID from LM Studio with fast multi-URL failover."""
-    candidate_urls = []
-    if base_url:
-        candidate_urls.append(base_url.rstrip("/"))
-    
     env_url = os.environ.get("LM_STUDIO_URL", "http://127.0.0.1:1234/v1").rstrip("/")
-    for u in [env_url, "http://127.0.0.1:1234/v1", "http://localhost:1234/v1", "http://10.244.1.54:1234/v1"]:
-        if u and u not in candidate_urls:
-            candidate_urls.append(u)
+    candidate_urls = [base_url.rstrip("/")] if base_url else [env_url]
+    if env_url not in candidate_urls:
+        candidate_urls.append(env_url)
 
     for url in candidate_urls:
         try:
@@ -106,16 +102,12 @@ def get_lm_studio_active_model(base_url: str = None) -> str:
     return None
 
 
-def call_lm_studio_vision(image_path: str, prompt_text: str, base_url: str = None) -> str:
-    """Calls LM Studio Vision API (OpenAI compatible format) with automatic failover."""
-    candidate_urls = []
-    if base_url:
-        candidate_urls.append(base_url.rstrip("/"))
-    
+def call_lm_studio_vision(image_path: str, prompt_text: str, base_url: str = None, timeout: float = 12.0) -> str:
+    """Calls LM Studio Vision API (OpenAI compatible format) with fast failover."""
     env_url = os.environ.get("LM_STUDIO_URL", "http://127.0.0.1:1234/v1").rstrip("/")
-    for u in [env_url, "http://127.0.0.1:1234/v1", "http://localhost:1234/v1", "http://10.244.1.54:1234/v1"]:
-        if u and u not in candidate_urls:
-            candidate_urls.append(u)
+    candidate_urls = [base_url.rstrip("/")] if base_url else [env_url]
+    if env_url not in candidate_urls:
+        candidate_urls.append(env_url)
     
     for url in candidate_urls:
         try:
@@ -162,8 +154,7 @@ def call_lm_studio_vision(image_path: str, prompt_text: str, base_url: str = Non
                 headers={"Content-Type": "application/json"}
             )
 
-            # 90.0s socket timeout gives sufficient safety margin under multi-segment queuing
-            with urllib.request.urlopen(req, timeout=90.0) as resp:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
                 res_data = json.loads(resp.read().decode("utf-8"))
                 if "choices" in res_data and len(res_data["choices"]) > 0:
                     choice = res_data["choices"][0]
@@ -297,6 +288,16 @@ def generate_segment_summary(
         else:
             screen_type = "This gambling platform screen shows"
 
+        # Fast bypass: If segment has zero text, zero scores, and no QR code, skip LLM call
+        if not ocr_text.strip() and not qr_detected and banking_score == 0 and crypto_score == 0 and betting_score == 0:
+            return (
+                "**Extracted Keywords**\n\n"
+                "* **Betting Signals:** None detected\n"
+                "* **Transaction Signals:** None detected\n\n"
+                "**Screenshot Summary**\n"
+                "*(Automated heuristic detection)* General navigation and UI interaction frame."
+            )
+
         local_prompt = (
             f"[OCR CONTEXT]: {ocr_text[:400]}\n"
             f"[BETTING SIGNALS]: {bet_str}\n"
@@ -308,7 +309,7 @@ def generate_segment_summary(
             f"Describe the interface, identify visible brand names, currencies (e.g. INR / ₹ / USDT), or payment methods (e.g. UPI, NetBanking), "
             f"and state the specific illegal gambling or financial transaction evidence shown. Output ONLY the 2-3 sentences directly."
         )
-        lm_raw_text = call_lm_studio_vision(image_path, local_prompt)
+        lm_raw_text = call_lm_studio_vision(image_path, local_prompt, timeout=timeout_seconds)
         if lm_raw_text:
             # ── Hallucination Validator ──
             # Reject if the LLM went completely off-topic or fabricated details without OCR backing

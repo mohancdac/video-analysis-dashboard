@@ -1683,6 +1683,7 @@ def get_analysis_summary(task_id: str, db: Session = Depends(get_db)):
 
 
 @app.get("/analyses/{task_id}/export/{export_format}")
+@app.get("/api/analyses/{task_id}/export/{export_format}")
 def export_analysis_report(
     task_id: str, 
     export_format: str, 
@@ -1754,6 +1755,7 @@ def export_analysis_report(
 
 
 @app.get("/analyses/{task_id}/report")
+@app.get("/api/analyses/{task_id}/report")
 def get_analysis_report_alias(task_id: str, format: str = "html", db: Session = Depends(get_db)):
     """Convenience endpoint alias for downloading reports by format query parameter."""
     return export_analysis_report(task_id=task_id, export_format=format, db=db)

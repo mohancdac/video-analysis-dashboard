@@ -1661,20 +1661,21 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
             mule_params.append(("Associated Banking Partner / PSP", bank_derived))
 
         slabs = mule.get("deposit_slabs", [])
-        min_dep = mule.get("min_deposit", "N/A")
+        min_dep = mule.get("min_deposit")
         if slabs:
-            mule_params.append(("Captured Deposit Limits / Slabs", f"Minimum Entry: {min_dep} | Detected Slabs: {', '.join(slabs)}"))
-        elif min_dep != "N/A":
-            mule_params.append(("Minimum Deposit Amount", min_dep))
+            min_dep_disp = str(min_dep) if min_dep and str(min_dep).strip() not in ("N/A", "None", "") else "N/A"
+            mule_params.append(("Captured Deposit Limits / Slabs", f"Minimum Entry: {min_dep_disp} | Detected Slabs: {', '.join(slabs)}"))
+        elif min_dep and str(min_dep).strip() not in ("N/A", "None", ""):
+            mule_params.append(("Minimum Deposit Amount", str(min_dep)))
 
         if has_utr:
             mule_params.append(("Transaction Reconciliation Protocol", "Mandatory submission of 12-digit Bank UTR / Payment Screenshot"))
 
-        if was:
-            mule_params.append(("Direct WhatsApp Support / Cashier Desk", was[0]))
+        if was and was[0]:
+            mule_params.append(("Direct WhatsApp Support / Cashier Desk", str(was[0])))
 
-        if apk_data.get("apk_discovered"):
-            mule_params.append(("Mobile Client Distribution (APK)", apk_data["apks"][0]["url"]))
+        if apk_data.get("apk_discovered") and apk_data.get("apks") and apk_data["apks"][0].get("url"):
+            mule_params.append(("Mobile Client Distribution (APK)", str(apk_data["apks"][0]["url"])))
 
         t_mule = doc.add_table(rows=len(mule_params) + 1, cols=2)
         t_mule.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -1706,10 +1707,11 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
             r0.font.size = Pt(9)
 
             p1 = row.cells[1].paragraphs[0]
-            if param_v.startswith("http"):
-                _add_hyperlink(p1, param_v, param_v, font_name="Cambria", font_size=Pt(9))
+            val_str = str(param_v) if param_v is not None else "N/A"
+            if val_str.startswith("http"):
+                _add_hyperlink(p1, val_str, val_str, font_name="Cambria", font_size=Pt(9))
             else:
-                r1 = p1.add_run(param_v)
+                r1 = p1.add_run(val_str)
                 r1.font.name = "Cambria"
                 r1.font.size = Pt(9)
 
@@ -1723,8 +1725,12 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
 
         # Decoded QR code card in Section 3.2
         qr_list = intel.get("qr_evidence_list", [])
-        if not qr_list and qr_data.get("qr_detected") and qr_data.get("qr_crop_path"):
-            qr_list = [qr_data]
+        if not qr_list and qr_data.get("qr_detected"):
+            legacy_crop = os.path.join(output_dir, "qr_code_evidence.png")
+            if not qr_data.get("qr_crop_path") and os.path.exists(legacy_crop):
+                qr_data["qr_crop_path"] = legacy_crop
+            if qr_data.get("qr_crop_path") or qr_data.get("qr_payload"):
+                qr_list = [qr_data]
 
         if qr_list:
             p_qr_hdr = doc.add_paragraph()
@@ -1737,6 +1743,18 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
 
             for q_idx, q_item in enumerate(qr_list, start=1):
                 q_crop = q_item.get("qr_crop_path")
+                if q_crop:
+                    if not os.path.isabs(q_crop) and not os.path.exists(q_crop):
+                        cand_crop = os.path.join(output_dir, os.path.basename(q_crop))
+                        if os.path.exists(cand_crop):
+                            q_crop = cand_crop
+                if not q_crop or not os.path.exists(q_crop):
+                    for cand_name in [f"qr_code_evidence_{q_idx}.png", "qr_code_evidence.png"]:
+                        cand_path = os.path.join(output_dir, cand_name)
+                        if os.path.exists(cand_path):
+                            q_crop = cand_path
+                            break
+
                 q_cat = q_item.get("category", "UPI Gateway")
                 q_payload = q_item.get("raw_payload", "N/A")
 
@@ -1768,6 +1786,19 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
                 r_qd = p_qinfo.add_run(f"Classification: {q_cat}\nDecoded Payload: {q_payload}")
                 r_qd.font.name = "Courier New"
                 r_qd.font.size = Pt(8.5)
+
+                extra_info = []
+                if q_item.get("merchant_name") and q_item["merchant_name"] != "N/A":
+                    extra_info.append(f"Beneficiary / Merchant: {q_item['merchant_name']}")
+                if q_item.get("upi_id") and q_item["upi_id"] != "N/A":
+                    extra_info.append(f"Beneficiary UPI ID: {q_item['upi_id']}")
+                if q_item.get("amount") and q_item["amount"] != "N/A":
+                    extra_info.append(f"Preset Deposit Amount: Rs. {q_item['amount']}")
+                if extra_info:
+                    r_extra = p_qinfo.add_run("\n" + "\n".join(extra_info))
+                    r_extra.font.name = "Cambria"
+                    r_extra.font.size = Pt(8.5)
+                    r_extra.bold = True
 
                 _set_cell_margins(row_c[0], top=40, bottom=40, left=40, right=40)
                 _set_cell_margins(row_c[1], top=40, bottom=40, left=40, right=40)

@@ -161,18 +161,70 @@ def get_task_apks(task_id: int) -> Dict[str, Any]:
         if local_path and os.path.exists(local_path):
             file_exists = True
 
+        analysis = None
+        if file_exists and local_path:
+            try:
+                from crawler_engine.apk_analyzer import analyze_apk_binary
+                analysis = analyze_apk_binary(local_path)
+            except Exception as e:
+                logger.warning(f"Failed running forensic APK analysis for {local_path}: {e}")
+
+        # Resolve the website page where the APK download is presented to users
+        webpage_url = item.get("webpage_url") or item.get("page_url")
+        if not webpage_url or not str(webpage_url).startswith("http"):
+            src = str(item.get("source", ""))
+            if src.startswith("apk_subpage:"):
+                webpage_url = src[len("apk_subpage:"):].strip()
+
+        # Check active_downloads for subpage
+        if not webpage_url or not str(webpage_url).startswith("http"):
+            for ad in active_downloads:
+                ad_src = str(ad.get("source", ""))
+                if ad_src.startswith("apk_subpage:"):
+                    webpage_url = ad_src[len("apk_subpage:"):].strip()
+                    break
+
+        # Fallback to target website URL or domain homepage
+        if not webpage_url or not str(webpage_url).startswith("http") or webpage_url.lower().endswith(".apk"):
+            if url and str(url).startswith("http"):
+                webpage_url = url
+            elif domain:
+                webpage_url = f"https://www.{domain}/"
+
+        # Determine trigger guidance
+        src_lower = str(item.get("source", "")).lower()
+        if "modal" in src_lower or "dialog" in src_lower or "popup" in src_lower:
+            trigger_type = "popup_modal"
+            trigger_instruction = "Delivered via Mobile / Popup Modal. On desktop browsers, open DevTools (Ctrl+Shift+M) to Mobile/Android view or click 'LOGIN' in the top-right header to reveal the APK download button."
+        elif "subpage" in src_lower or "/download" in str(webpage_url).lower() or "/app" in str(webpage_url).lower():
+            trigger_type = "download_subpage"
+            trigger_instruction = "Dedicated App Download Page. The download button and QR code are directly visible on this webpage."
+        elif "navbar" in src_lower:
+            trigger_type = "navbar"
+            trigger_instruction = "Top Navigation Bar. Look for the 'Download App' or 'APK' button in the site header."
+        elif "widget" in src_lower:
+            trigger_type = "widget"
+            trigger_instruction = "Floating Download Widget or Banner on the website."
+        else:
+            trigger_type = "homepage"
+            trigger_instruction = "Website Landing Page."
+
         unified_apks.append({
             "filename": filename,
             "url": item.get("url"),
+            "webpage_url": webpage_url,
             "source": item.get("source", "homepage"),
-            "sha256": item.get("sha256"),
-            "md5": item.get("md5"),
-            "size_mb": item.get("size_mb") or (round(item.get("size_bytes", 0) / (1024 * 1024), 2) if item.get("size_bytes") else None),
-            "size_bytes": item.get("size_bytes"),
+            "trigger_type": trigger_type,
+            "trigger_instruction": trigger_instruction,
+            "sha256": item.get("sha256") or (analysis.get("sha256") if analysis else None),
+            "md5": item.get("md5") or (analysis.get("md5") if analysis else None),
+            "size_mb": item.get("size_mb") or (analysis.get("file_size_mb") if analysis else (round(item.get("size_bytes", 0) / (1024 * 1024), 2) if item.get("size_bytes") else None)),
+            "size_bytes": item.get("size_bytes") or (analysis.get("file_size_bytes") if analysis else None),
             "local_path": local_path,
             "file_available": file_exists,
             "download_route": f"/outputs/apks/{domain}/{filename}" if file_exists else None,
-            "timestamp": item.get("timestamp")
+            "timestamp": item.get("timestamp"),
+            "analysis": analysis
         })
 
     return {

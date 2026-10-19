@@ -86,6 +86,7 @@ async def download_apk_in_background(apk_url: str, base_url: str, domain: str, s
                 "discovered": True,
                 "source": source,
                 "url": full_url,
+                "webpage_url": base_url,
                 "local_path": target_path,
                 "filename": os.path.basename(target_path),
                 "sha256": result["sha256"],

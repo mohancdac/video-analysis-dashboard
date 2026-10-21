@@ -190,6 +190,192 @@ async def solve_slider_puzzle(page: Page, search_scope=None, max_wait_sec: float
     return False
 
 
+async def dismiss_cookie_and_consent_banners(page: Page) -> bool:
+    """
+    Multi-Layered Cookie & Consent Management Platform (CMP) Solver.
+    Dismisses Cookiebot, OneTrust, Didomi, Quantcast, Klaro, Complianz, Usercentrics,
+    and generic 'Allow all' / 'Accept all' cookie and age-verification dialogs.
+
+    Layer 1: Deterministic Multi-Vendor Selectors (Playwright DOM).
+    Layer 2: Multi-Frame & Shadow DOM Traversal across all page frames.
+    Layer 3: Visual & Coordinate Click Fallback (Playwright Mouse).
+    Layer 4: Nuclear DOM Purge & Body Scroll Unlock Fallback.
+    """
+    dismissed = False
+
+    # --- LAYER 1: Deterministic Multi-Vendor Selectors (Top Frame) ---
+    cmp_selectors = [
+        # Cookiebot / Usercentrics (Playtech, etc.)
+        "#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll",
+        "#CybotCookiebotDialogBodyLevelButtonAccept",
+        "#CybotCookiebotDialogBodyButtonAccept",
+        "#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowallSelection",
+        "a#CybotCookiebotDialogClose",
+        "[data-cybot='accept-all']",
+
+        # OneTrust / Optanon
+        "#onetrust-accept-btn-handler",
+        "#onetrust-reject-all-handler",
+        ".onetrust-close-btn-handler",
+        "button#accept-recommended-btn-handler",
+
+        # Didomi / Quantcast / Klaro / Complianz / TrustArc / Iubenda
+        "#didomi-notice-agree-button",
+        "button[id*='didomi-notice-agree']",
+        ".qc-cmp2-summary-buttons button[mode='primary']",
+        "button[mode='primary']:has-text('AGREE')",
+        ".cm-btn-success",
+        ".cm-btn-accept-all",
+        ".cmplz-accept",
+        ".cmplz-btn.cmplz-accept",
+        ".trustarc-agree-btn",
+        ".iubenda-cs-accept-btn",
+
+        # Universal Semantic Consent Buttons (Exact + Substring Match)
+        "button:has-text('Allow all')",
+        "button:has-text('Allow All')",
+        "a:has-text('Allow all')",
+        "button:has-text('Accept all')",
+        "button:has-text('Accept All')",
+        "a:has-text('Accept all')",
+        "button:has-text('Accept all cookies')",
+        "button:has-text('Allow all cookies')",
+        "button:has-text('Accept Cookies')",
+        "button:has-text('Allow Cookies')",
+        "button:has-text('I Agree')",
+        "button:has-text('I agree')",
+        "button:has-text('I Accept')",
+        "button:has-text('I accept')",
+        "button:has-text('Agree & Continue')",
+        "button:has-text('Accept & Continue')",
+        "button:has-text('Accept all selection')",
+        "[aria-label*='Allow all' i]",
+        "[aria-label*='Accept all' i]",
+        "[aria-label*='Accept cookies' i]",
+
+        # Age Gate / Legal Gambling Age Confirmation
+        "button:has-text('I am over 18')",
+        "button:has-text('Over 18')",
+        "button:has-text('18+')",
+        "button:has-text('Yes, I am')",
+        "a:has-text('Enter site')",
+        "button:has-text('Enter site')"
+    ]
+
+    # Try top-level page selectors first
+    for sel in cmp_selectors:
+        try:
+            loc = page.locator(sel).first
+            if await loc.count() > 0 and await loc.is_visible():
+                logging.info(f"✔ Found Cookie/Consent banner button ({sel}). Clicking...")
+                await loc.click(force=True, timeout=2000)
+                await page.wait_for_timeout(600)
+                dismissed = True
+                break
+        except Exception as e:
+            logging.debug(f"CMP top-frame click error ({sel}): {e}")
+
+    # --- LAYER 2: Multi-Frame & Shadow DOM Traversal ---
+    if not dismissed:
+        try:
+            for frame in page.frames:
+                if frame == page.main_frame:
+                    continue
+                for sel in cmp_selectors[:15]:  # Key vendor selectors for iframes
+                    try:
+                        loc = frame.locator(sel).first
+                        if await loc.count() > 0 and await loc.is_visible():
+                            logging.info(f"✔ Found Cookie/Consent banner inside iframe ({frame.url[:40]}... -> {sel}). Clicking...")
+                            await loc.click(force=True, timeout=2000)
+                            await page.wait_for_timeout(600)
+                            dismissed = True
+                            break
+                    except Exception:
+                        continue
+                if dismissed:
+                    break
+        except Exception as e:
+            logging.debug(f"CMP iframe search error: {e}")
+
+    # --- LAYER 3: Visual / Coordinate Click Fallback ---
+    if not dismissed:
+        try:
+            btn_box = await page.evaluate('''() => {
+                const cookiebot = document.querySelector('#CybotCookiebotDialog, #onetrust-banner-sdk, [class*="cookie" i]');
+                if (!cookiebot) return null;
+                const buttons = Array.from(cookiebot.querySelectorAll('button, a, [role="button"]'));
+                for (const b of buttons) {
+                    const txt = (b.innerText || b.textContent || '').trim().toLowerCase();
+                    if (txt.includes('allow all') || txt.includes('accept all') || txt.includes('accept') || txt.includes('allow') || txt.includes('agree')) {
+                        const r = b.getBoundingClientRect();
+                        if (r.width > 10 && r.height > 10) {
+                            return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+                        }
+                    }
+                }
+                return null;
+            }''')
+            if btn_box and isinstance(btn_box, dict) and 'x' in btn_box:
+                logging.info(f"✔ Visual Coordinate Click on Consent Button at ({btn_box['x']:.1f}, {btn_box['y']:.1f})...")
+                await page.mouse.click(btn_box['x'], btn_box['y'])
+                await page.wait_for_timeout(600)
+                dismissed = True
+        except Exception as e:
+            logging.debug(f"Visual CMP coordinate click error: {e}")
+
+    # --- LAYER 4: Nuclear DOM Purge & Body Unlock Fallback ---
+    try:
+        purged = await page.evaluate('''() => {
+            let removedAny = false;
+
+            // 1. Target Cookiebot underlay and dialog
+            const cookiebotNodes = document.querySelectorAll(
+                '#CybotCookiebotDialog, #CybotCookiebotDialogBodyUnderlay, ' +
+                '[id*="Cookiebot" i], [class*="Cookiebot" i]'
+            );
+            if (cookiebotNodes.length > 0) {
+                cookiebotNodes.forEach(el => el.remove());
+                removedAny = true;
+            }
+
+            // 2. Target OneTrust, Didomi, Quantcast, and general cookie banners
+            const cmpNodes = document.querySelectorAll(
+                '#onetrust-consent-sdk, #onetrust-banner-sdk, .onetrust-pc-dark-filter, ' +
+                '[id*="cookie-banner" i], [class*="cookie-banner" i], ' +
+                '[id*="cookie-consent" i], [class*="cookie-consent" i], ' +
+                '[id*="consent-banner" i], [class*="consent-banner" i], ' +
+                '.qc-cmp2-container, #didomi-host, #didomi-popup'
+            );
+            if (cmpNodes.length > 0) {
+                cmpNodes.forEach(el => el.remove());
+                removedAny = true;
+            }
+
+            // 3. Unlock document scrolling and clear backdrop pointer-events block
+            const html = document.documentElement;
+            const body = document.body;
+            if (html) {
+                html.style.overflow = 'auto';
+                html.style.position = 'static';
+                html.classList.remove('CybotCookiebotDialogActive');
+            }
+            if (body) {
+                body.style.overflow = 'auto';
+                body.style.position = 'static';
+                body.classList.remove('CybotCookiebotDialogActive', 'has-cookie-banner', 'modal-open', 'stop-scrolling');
+            }
+
+            return removedAny;
+        }''')
+        if purged:
+            logging.info("✔ Successfully purged Cookie/Consent banner DOM elements and restored page scroll.")
+            dismissed = True
+    except Exception as e:
+        logging.debug(f"DOM purge error: {e}")
+
+    return dismissed
+
+
 async def dismiss_role_dialogs(page: Page, max_attempts: int = 3) -> int:
     """
     Advanced JavaScript Modal & Announcement Buster.
@@ -220,12 +406,17 @@ async def dismiss_role_dialogs(page: Page, max_attempts: int = 3) -> int:
                     const safeLabels = new Set([
                         "close", "dismiss", "no thanks", "no thank you", "not now",
                         "maybe later", "later", "cancel", "x", "×", "✕", "✖",
-                        "i know", "confirm", "got it", "ok", "agree", "skip", "understood"
+                        "i know", "confirm", "got it", "ok", "agree", "skip", "understood",
+                        "allow all", "allow", "accept all", "accept", "allow selection",
+                        "accept cookies", "allow cookies", "i accept", "i agree",
+                        "agree & continue", "accept & continue", "yes", "i am over 18", "18+", "enter", "enter site"
                     ]);
 
                     const dialogs = Array.from(
                         document.querySelectorAll(
-                            '[role="dialog"], [aria-modal="true"], .van-dialog, .van-popup, .modal, .ant-modal, [class*="dialog"], [class*="modal"], [class*="z-[999]"], [class*="z-[5000]"], div.fixed.inset-0:not([class*="pointer-events-none"])'
+                            '[role="dialog"], [aria-modal="true"], .van-dialog, .van-popup, .modal, .ant-modal, ' +
+                            '#CybotCookiebotDialog, #onetrust-banner-sdk, #onetrust-consent-sdk, [class*="cookie" i], [id*="cookie" i], ' +
+                            '[class*="dialog"], [class*="modal"], [class*="z-[999]"], [class*="z-[5000]"], div.fixed.inset-0:not([class*="pointer-events-none"])'
                         )
                     );
 
@@ -331,9 +522,22 @@ async def wait_for_rendering(page: Page, timeout_ms: int = 15000, poll_ms: int =
 
 async def close_popups(page: Page):
     """Attempt to find and close promotional popups / modals using both JS and Playwright selectors."""
+    await dismiss_cookie_and_consent_banners(page)
     await dismiss_role_dialogs(page)
     try:
         close_selectors = [
+            # Cookie & Consent banners (Cookiebot, OneTrust, etc.)
+            "#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll",
+            "#CybotCookiebotDialogBodyLevelButtonAccept",
+            "#CybotCookiebotDialogBodyButtonAccept",
+            "#onetrust-accept-btn-handler",
+            "button:has-text('Allow all')", "button:has-text('Allow All')",
+            "button:has-text('Accept all')", "button:has-text('Accept All')",
+            "button:has-text('Accept all cookies')", "button:has-text('Allow all cookies')",
+            "button:has-text('Accept Cookies')", "button:has-text('Allow Cookies')",
+            "button:has-text('I Agree')", "button:has-text('I agree')",
+            "button:has-text('I Accept')", "button:has-text('I accept')",
+            "button:has-text('I am over 18')", "button:has-text('18+')",
             "button:has-text('Close')", "button:has-text('Skip')",
             "button:has-text('I know')", "button:has-text('Confirm')",
             "button:has-text('OK')", "a:has-text('OK')", "a:has-text('Ok')",

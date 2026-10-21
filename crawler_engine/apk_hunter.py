@@ -8,7 +8,7 @@ from datetime import datetime
 from urllib.parse import urlparse, urljoin
 import cv2
 from playwright.async_api import Page
-from crawler_engine.solvers import dismiss_role_dialogs, close_popups
+from crawler_engine.solvers import dismiss_role_dialogs, close_popups, dismiss_cookie_and_consent_banners
 
 def _download_apk_worker(apk_url: str, output_path: str, max_size_bytes: int = 100 * 1024 * 1024, timeout: int = 45) -> dict:
     """Synchronous streaming worker run inside asyncio.to_thread."""
@@ -197,6 +197,7 @@ async def harvest_and_dismiss_popups(page: Page, forensic_store: dict = None, do
     """Inspects modals for APKs and Promo QRs/Contacts then safely dismisses popups."""
     await inspect_and_harvest_dialog_promos(page, forensic_store, domain)
     await inspect_and_harvest_dialog_apks(page, forensic_store, page.url, domain)
+    await dismiss_cookie_and_consent_banners(page)
     await dismiss_role_dialogs(page)
     await close_popups(page)
 

@@ -12,7 +12,8 @@ from crawler_engine.solvers import (
     bypass_splash_screen,
     solve_cloudflare_turnstile,
     close_popups,
-    dismiss_role_dialogs
+    dismiss_role_dialogs,
+    dismiss_cookie_and_consent_banners
 )
 from crawler_engine.apk_hunter import harvest_and_dismiss_popups, phase_homepage_apk_hunt
 from crawler_engine.legal_harvester import perform_smooth_footer_journey, harvest_footer_legal_intelligence
@@ -183,6 +184,7 @@ async def crawl_and_record(
 
         rendered = await wait_for_rendering(page, timeout_ms=8000)
         await solve_cloudflare_turnstile(page)
+        await dismiss_cookie_and_consent_banners(page)
 
         # Blank page recovery (handles hung affiliate redirects / protocol errors like refpa3665.com)
         if not rendered:
@@ -200,6 +202,7 @@ async def crawl_and_record(
                 logging.debug(f"Blank page recovery note: {bp_err}")
 
         await bypass_splash_screen(page, wait_timeout=3.0)
+        await dismiss_cookie_and_consent_banners(page)
         await harvest_and_dismiss_popups(page, forensic_store, clean_domain)
 
         # STAGE 1: Pre-Login Social & Support Footprint (Public)
@@ -240,6 +243,7 @@ async def crawl_and_record(
             logging.warning(f"No matching credentials found for {url}. Proceeding unauthenticated.")
 
         await bypass_splash_screen(page, wait_timeout=2.0)
+        await dismiss_cookie_and_consent_banners(page)
         await harvest_and_dismiss_popups(page, forensic_store, clean_domain)
 
         # =========================================================================
@@ -255,6 +259,7 @@ async def crawl_and_record(
         # =========================================================================
         async def recover_if_stranded_or_404():
             try:
+                await dismiss_cookie_and_consent_banners(page)
                 await close_popups(page)
                 await dismiss_role_dialogs(page)
                 cur_url = page.url

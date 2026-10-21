@@ -670,7 +670,15 @@ export default function DashboardView() {
             <OcrSearchTab taskId={taskId} />
           </TabsContent>
           <TabsContent value="timing">
-            <TimingMetricsTab activeTaskId={taskId || ""} />
+            <TimingMetricsTab
+              activeTaskId={taskId || ""}
+              onSelectTaskId={(newId) => {
+                const params = new URLSearchParams(searchParams.toString());
+                params.set("task", newId);
+                params.set("tab", "timing");
+                router.push(`/?${params.toString()}`);
+              }}
+            />
           </TabsContent>
         </Tabs>
       )}

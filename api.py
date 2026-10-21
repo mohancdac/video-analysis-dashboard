@@ -1536,6 +1536,18 @@ def get_task_ocr_transcript_endpoint(task_id: int):
         return JSONResponse(status_code=503, content={"status": "unavailable", "detail": str(e)})
 
 
+@app.get("/tasks/timing-list")
+@app.get("/api/tasks/timing-list")
+def get_timing_list_endpoint():
+    """Returns lightweight list of all past tasks with timing metrics for instant search."""
+    try:
+        from crawler_engine.forensic_intel import get_all_tasks_timing_summary
+        return get_all_tasks_timing_summary()
+    except Exception as e:
+        logger.warning(f"Timing list unavailable: {e}")
+        return JSONResponse(status_code=503, content={"status": "unavailable", "detail": str(e)})
+
+
 @app.get("/tasks/{task_id}/timing")
 @app.get("/api/tasks/{task_id}/timing")
 def get_task_timing_endpoint(task_id: int):

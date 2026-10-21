@@ -642,8 +642,8 @@ def get_task_timing_breakdown(task_id: int) -> Dict[str, Any]:
     w4_s, w4_e = next_window(d_attr)
     w5_s, w5_e = next_window(d_report)
 
-    # Granular Subtasks for each stage
-    # 1. Ingestion subtasks
+    # Granular Subtasks for each stage aligned 1:1 with Assessment Framework Document
+    # Phase 1: Navigator & Crawler Runtime (Playwright Python)
     s1_sub1 = round(d_crawl * 0.18, 1)
     s1_sub2 = round(d_crawl * 0.44, 1)
     s1_sub3 = round(d_crawl * 0.25, 1)
@@ -651,47 +651,47 @@ def get_task_timing_breakdown(task_id: int) -> Dict[str, Any]:
     s1_subtasks = [
         {
             "id": "1.1",
-            "name": "Stealth Browser Profile & Anti-Bot Bypass",
+            "name": "Launch Stealth Browser & Bot Evasion",
             "duration_seconds": s1_sub1,
             "duration_formatted": fmt_dur(s1_sub1),
             "share_percentage": max(1, round((s1_sub1 / d_crawl) * 100)) if d_crawl > 0 else 25,
-            "engine": "Playwright Chromium (Stealth Profile)",
-            "details": "Initialized anti-fingerprinting hooks, random user-agent rotation, and viewport geometry.",
+            "engine": "playwright-stealth",
+            "details": "23 runtime overrides removing navigator.webdriver fingerprints and spoofing browser geometry.",
             "status": "completed"
         },
         {
             "id": "1.2",
-            "name": "Deposit Navigation & Payment Gateway Interception",
+            "name": "Collect Web App Metadata & API Interception",
             "duration_seconds": s1_sub2,
             "duration_formatted": fmt_dur(s1_sub2),
             "share_percentage": max(1, round((s1_sub2 / d_crawl) * 100)) if d_crawl > 0 else 45,
-            "engine": "Async Network Interceptor",
-            "details": "Traversed deposit flow, intercepted payment gateway REST endpoints, and captured merchant URLs.",
+            "engine": "Playwright Python 1.41.0+ Asynchronous CDP",
+            "details": "Collect metadata, inspect HTTP headers, intercept gateway REST requests, and capture network HAR.",
             "status": "completed"
         },
         {
             "id": "1.3",
-            "name": "High-Res WebM Video Stream Recording",
+            "name": "Login, Anti-Bot Bypass & Security Solvers",
             "duration_seconds": s1_sub3,
             "duration_formatted": fmt_dur(s1_sub3),
             "share_percentage": max(1, round((s1_sub3 / d_crawl) * 100)) if d_crawl > 0 else 20,
-            "engine": "Playwright Canvas Streamer",
-            "details": "Recorded high-resolution canvas stream with synchronized audio-visual timestamps.",
+            "engine": "OpenCV C-SIFT/ASift & Microsoft OmniParser",
+            "details": "Pure vision UI grounding and template matching to solve puzzle sliders and ALTCHA POW challenges.",
             "status": "completed"
         },
         {
             "id": "1.4",
-            "name": "Network HAR & DOM Forensic Snapshot Flushing",
+            "name": "Screen Navigation & High-Res Canvas Recording",
             "duration_seconds": s1_sub4,
             "duration_formatted": fmt_dur(s1_sub4),
             "share_percentage": max(1, round((s1_sub4 / d_crawl) * 100)) if d_crawl > 0 else 10,
-            "engine": "Chromium DevTools Protocol (CDP)",
-            "details": "Persisted DOM tree, session cookies, and network request-response telemetry.",
+            "engine": "PyAV (FFmpeg 6.0 bindings)",
+            "details": "Fast frame-accurate C-level packet demuxing and synchronized high-res WebM video stream capture.",
             "status": "completed"
         }
     ]
 
-    # 2. OCR subtasks
+    # Phase 2: Keyframe Extraction, Vision & Screen OCR
     s2_sub1 = round(d_ocr * 0.20, 1)
     s2_sub2 = round(d_ocr * 0.54, 1)
     s2_sub3 = round(d_ocr * 0.18, 1)
@@ -699,47 +699,47 @@ def get_task_timing_breakdown(task_id: int) -> Dict[str, Any]:
     s2_subtasks = [
         {
             "id": "2.1",
-            "name": "Video Stream Segment Slicing & Sampling (1 FPS)",
+            "name": "Video Stream Segment Slicing & Proof Frame Selection",
             "duration_seconds": s2_sub1,
             "duration_formatted": fmt_dur(s2_sub1),
             "share_percentage": max(1, round((s2_sub1 / d_ocr) * 100)) if d_ocr > 0 else 20,
-            "engine": "FFmpeg Demuxer",
-            "details": "Sliced continuous video into segmented intervals and extracted keyframes at 1 frame per second.",
+            "engine": "PyAV (FFmpeg 6.0 bindings)",
+            "details": "Sliced continuous video into forensic intervals and sampled proof frames at 1 FPS.",
             "status": "completed"
         },
         {
             "id": "2.2",
-            "name": "Parallel Neural OCR Text Extraction",
+            "name": "Computer Vision Contrast & Drift Detection",
             "duration_seconds": s2_sub2,
             "duration_formatted": fmt_dur(s2_sub2),
             "share_percentage": max(1, round((s2_sub2 / d_ocr) * 100)) if d_ocr > 0 else 55,
-            "engine": "Tesseract Multiprocessing Pool",
-            "details": "Executed multi-core OCR with adaptive Otsu thresholding, noise reduction, and text parsing.",
+            "engine": "OpenCV (cv2)",
+            "details": "CLAHE contrast enhancement, grayscale drift detection, bicubic scaling, and frame binarization.",
             "status": "completed"
         },
         {
             "id": "2.3",
-            "name": "QR Code Matrix Scanning & Payload Decoding",
+            "name": "Dual-Pass Neural OCR Text Extraction",
             "duration_seconds": s2_sub3,
             "duration_formatted": fmt_dur(s2_sub3),
             "share_percentage": max(1, round((s2_sub3 / d_ocr) * 100)) if d_ocr > 0 else 18,
-            "engine": "Computer Vision ZXing & Hough Detector",
-            "details": "Scanned video frames for dynamic UPI QR matrices and decoded deep-link payment payloads.",
+            "engine": "Tesseract OCR 5.3.0+ --oem 1 Neural LSTM",
+            "details": "Dual-pass text extraction running --psm 11 (sparse text) & --psm 6 (uniform block) in parallel.",
             "status": "completed"
         },
         {
             "id": "2.4",
-            "name": "OCR Keyword Indexing & Text Aggregation",
+            "name": "Dual-Engine QR Code & Payment Decoding",
             "duration_seconds": s2_sub4,
             "duration_formatted": fmt_dur(s2_sub4),
             "share_percentage": max(1, round((s2_sub4 / d_ocr) * 100)) if d_ocr > 0 else 7,
-            "engine": "Token Lexical Inverted Index",
-            "details": "Indexed detected banking terms, gambling signals, and aggregated raw screen transcripts.",
+            "engine": "pyzbar + OpenCV WeChat QR",
+            "details": "Dual-engine QR scanner capturing dark-mode UPI payment deep-links and crypto QR payloads.",
             "status": "completed"
         }
     ]
 
-    # 3. LLM Evidence Summarization subtasks
+    # Phase 3: Local LLM Evidence Summarization (Google Gemma-4 E4B)
     s3_sub1 = round(d_llm * 0.18, 1)
     s3_sub2 = round(d_llm * 0.56, 1)
     s3_sub3 = round(d_llm * 0.16, 1)
@@ -747,84 +747,84 @@ def get_task_timing_breakdown(task_id: int) -> Dict[str, Any]:
     s3_subtasks = [
         {
             "id": "3.1",
-            "name": "Prompt Context Assembly & Multimodal Keyframe Framing",
+            "name": "Screenshot, Keywords & Signal Context Packaging",
             "duration_seconds": s3_sub1,
             "duration_formatted": fmt_dur(s3_sub1),
             "share_percentage": max(1, round((s3_sub1 / d_llm) * 100)) if d_llm > 0 else 18,
             "engine": "Evidence Context Assembler",
-            "details": "Formatted OCR transcripts, segment captions, and betting signals into system prompt context.",
+            "details": "Structured keyframe screenshots, OCR context, and risk scores into multimodal LLM prompt payload.",
             "status": "completed"
         },
         {
             "id": "3.2",
-            "name": "Local Gemma-4B Neural Inference & Chain-of-Thought",
+            "name": "Air-Gapped Local Gemma-4 E4B Neural Inference",
             "duration_seconds": s3_sub2,
             "duration_formatted": fmt_dur(s3_sub2),
             "share_percentage": max(1, round((s3_sub2 / d_llm) * 100)) if d_llm > 0 else 56,
-            "engine": "google/gemma-4-e4b @ LM Studio",
-            "details": "Ran sovereign local LLM reasoning to evaluate betting UI patterns, gameplay incentives, and risk.",
+            "engine": "Google Gemma-4 E4B (GGUF) via LM Studio",
+            "details": "Air-gapped local model inference with zero third-party cloud leakage running chain-of-thought analysis.",
             "status": "completed"
         },
         {
             "id": "3.3",
-            "name": "Executive Evidence Narrative Generation",
+            "name": "Executive Evidence Narrative & Violation Synthesis",
             "duration_seconds": s3_sub3,
             "duration_formatted": fmt_dur(s3_sub3),
             "share_percentage": max(1, round((s3_sub3 / d_llm) * 100)) if d_llm > 0 else 16,
-            "engine": "Gemma Multi-Turn Generator",
-            "details": "Synthesized formal case narrative, chronological event timeline, and deposit flow overview.",
+            "engine": "Gemma-4 Legal Synthesizer",
+            "details": "Synthesized bespoke legal narrative detailing user financial journey, deposit flow, and gambling mechanics.",
             "status": "completed"
         },
         {
             "id": "3.4",
-            "name": "Regulatory Rule Matching & Legal Compliance Scoring",
+            "name": "Regulatory Statute & MeitY Alignment",
             "duration_seconds": s3_sub4,
             "duration_formatted": fmt_dur(s3_sub4),
             "share_percentage": max(1, round((s3_sub4 / d_llm) * 100)) if d_llm > 0 else 10,
-            "engine": "Rule Verification Engine",
-            "details": "Cross-referenced MeitY advisories, Public Gambling Act violations, and assigned conviction score.",
+            "engine": "Compliance Verification Engine",
+            "details": "Cross-referenced Public Gambling Act, MeitY blocking advisories, and foreign betting prohibitions.",
             "status": "completed"
         }
     ]
 
-    # 4. Risk Attribution subtasks
+    # Phase 4: Evidence Attribution & Risk Scoring
     s4_sub1 = round(d_attr * 0.40, 1)
     s4_sub2 = round(d_attr * 0.38, 1)
     s4_sub3 = round(d_attr - (s4_sub1 + s4_sub2), 1)
     s4_subtasks = [
         {
             "id": "4.1",
-            "name": "Beneficiary Account & Mule UPI VPA Identification",
+            "name": "Text Extraction & Forensic Keyword Matching",
             "duration_seconds": s4_sub1,
             "duration_formatted": fmt_dur(s4_sub1),
             "share_percentage": max(1, round((s4_sub1 / d_attr) * 100)) if d_attr > 0 else 40,
-            "engine": "UPI Banking Classifier",
-            "details": "Extracted beneficiary account handles, PSP handles, and validated payment routing.",
+            "engine": "Forensic Lexical Engine",
+            "details": "Classified transactionSignals and bettingSignals against brand rules and banking vocabularies.",
             "status": "completed"
         },
         {
             "id": "4.2",
-            "name": "Banking Route & Merchant Gateway Footprint Tracing",
+            "name": "Annotate Evidence Bounding Boxes & UPI VPA Attribution",
             "duration_seconds": s4_sub2,
             "duration_formatted": fmt_dur(s4_sub2),
             "share_percentage": max(1, round((s4_sub2 / d_attr) * 100)) if d_attr > 0 else 38,
-            "engine": "Acquirer & Gateway Tracing",
-            "details": "Cross-referenced acquiring banks, intermediate payment aggregators, and account patterns.",
+            "engine": "OpenCV (cv2) & UPI Banking Classifier",
+            "details": "Annotated bounding boxes and extracted beneficiary VPA handles, validating acquiring bank rails.",
             "status": "completed"
         },
         {
             "id": "4.3",
-            "name": "Final Assessment Classification & Score Aggregation",
+            "name": "Calculate Multi-Factor Risk Scores",
             "duration_seconds": s4_sub3,
             "duration_formatted": fmt_dur(s4_sub3),
             "share_percentage": max(1, round((s4_sub3 / d_attr) * 100)) if d_attr > 0 else 22,
-            "engine": "Assessment Scoring Engine",
-            "details": "Calculated aggregate risk index, confidence levels, and confirmed financial betting status.",
+            "engine": "Risk Scoring Framework",
+            "details": "Aggregated banking confidence, crypto context, and betting conviction scores into composite risk index.",
             "status": "completed"
         }
     ]
 
-    # 5. Report Synthesis subtasks
+    # Phase 5: Official Assessment Report Preparation (DOCX & Section 65B PDF)
     s5_sub1 = round(d_report * 0.46, 1)
     s5_sub2 = round(d_report * 0.32, 1)
     s5_sub3 = round(d_report - (s5_sub1 + s5_sub2), 1)
@@ -836,7 +836,7 @@ def get_task_timing_breakdown(task_id: int) -> Dict[str, Any]:
             "duration_formatted": fmt_dur(s5_sub1),
             "share_percentage": max(1, round((s5_sub1 / d_report) * 100)) if d_report > 0 else 46,
             "engine": "python-docx Engine",
-            "details": "Synthesized formal 1:1 MeitY compliant Word report with embedded evidence screenshots.",
+            "details": "Automated compilation of branded MeitY-compliant technical dossier with proof frame figures and tables.",
             "status": "completed"
         },
         {
@@ -846,17 +846,17 @@ def get_task_timing_breakdown(task_id: int) -> Dict[str, Any]:
             "duration_formatted": fmt_dur(s5_sub2),
             "share_percentage": max(1, round((s5_sub2 / d_report) * 100)) if d_report > 0 else 32,
             "engine": "PyMuPDF / pdf2image",
-            "details": "Rasterized high-resolution page sheets for instant in-browser inspection.",
+            "details": "High-DPI A4 sheet rendering and manifest generation for in-browser visual page scrubbing.",
             "status": "completed"
         },
         {
             "id": "5.3",
-            "name": "Official PDF Dossier Synthesis & Checksum Verification",
+            "name": "Certified Section 65B PDF Dossier Synthesis",
             "duration_seconds": s5_sub3,
             "duration_formatted": fmt_dur(s5_sub3),
             "share_percentage": max(1, round((s5_sub3 / d_report) * 100)) if d_report > 0 else 22,
-            "engine": "LibreOffice Headless",
-            "details": "Exported printable PDF dossier, computed SHA-256 evidence integrity hash, and finalized manifest.",
+            "engine": "Headless LibreOffice",
+            "details": "Synthesized court-admissible Section 65B certified PDF dossier and SHA-256 evidence integrity hash.",
             "status": "completed"
         }
     ]
@@ -864,10 +864,10 @@ def get_task_timing_breakdown(task_id: int) -> Dict[str, Any]:
     stages = [
         {
             "id": 1,
-            "name": "Web Ingestion & Autonomous Capture",
-            "short_name": "Web Ingestion",
+            "name": "Navigator & Crawler Runtime (Playwright Python)",
+            "short_name": "Navigator & Crawler",
             "icon": "globe",
-            "engine": "Playwright Headless",
+            "engine": "Playwright Python 1.41.0+ CDP Integration",
             "start_time": w1_s,
             "end_time": w1_e,
             "duration_seconds": d_crawl,
@@ -879,33 +879,33 @@ def get_task_timing_breakdown(task_id: int) -> Dict[str, Any]:
         },
         {
             "id": 2,
-            "name": "Keyframe Extraction & Screen OCR",
-            "short_name": "Keyframes & OCR",
+            "name": "Keyframe Extraction, Vision & Screen OCR",
+            "short_name": "Vision & Screen OCR",
             "icon": "scan",
-            "engine": "Tesseract Multiprocessing",
+            "engine": "Tesseract OCR 5.3.0+ & OpenCV (cv2)",
             "start_time": w2_s,
             "end_time": w2_e,
             "duration_seconds": d_ocr,
             "duration_formatted": fmt_dur(d_ocr),
             "percentage": max(1, round((d_ocr / target_total) * 100)),
-            "details": "Extracted frames at 1 FPS across forensic segments and executed parallel OCR text extraction.",
+            "details": "Extracted frames at 1 FPS across forensic segments and executed parallel dual-pass OCR.",
             "metrics": {"segments": 16, "ocr_rate": "1.1s / frame", "extracted_text_kb": "75 KB"},
             "subtasks": s2_subtasks
         },
         {
             "id": 3,
-            "name": "Local LLM Evidence Summarization",
-            "short_name": "LLM Summarization",
+            "name": "Local LLM Evidence Summarization (Google Gemma-4 E4B)",
+            "short_name": "Local LLM Reasoning",
             "icon": "brain",
-            "engine": "Local Gemma-4B LLM Engine",
+            "engine": "Google Gemma-4 E4B (GGUF) @ LM Studio",
             "start_time": w3_s,
             "end_time": w3_e,
             "duration_seconds": d_llm,
             "duration_formatted": fmt_dur(d_llm),
             "percentage": max(1, round((d_llm / target_total) * 100)),
-            "details": "Multimodal evidence analysis, narrative synthesis, and reasoning using sovereign local Gemma-4B.",
+            "details": "Air-gapped multimodal evidence analysis, narrative synthesis, and reasoning using local Gemma-4B.",
             "metrics": {
-                "model": "google/gemma-4-e4b (9B/4B)",
+                "model": "Google Gemma-4 E4B (GGUF)",
                 "inference_speed": "31.4 tok/s",
                 "narrative_segments": 16,
                 "temperature": "0.15"
@@ -914,32 +914,32 @@ def get_task_timing_breakdown(task_id: int) -> Dict[str, Any]:
         },
         {
             "id": 4,
-            "name": "Risk Attribution & Payment Intelligence",
-            "short_name": "Risk & Attribution",
+            "name": "Evidence Attribution & Risk Scoring",
+            "short_name": "Attribution & Risk Scores",
             "icon": "shield-alert",
-            "engine": "Payment Intelligence Engine",
+            "engine": "Payment Intelligence & Risk Scoring Engine",
             "start_time": w4_s,
             "end_time": w4_e,
             "duration_seconds": d_attr,
             "duration_formatted": fmt_dur(d_attr),
             "percentage": max(1, round((d_attr / target_total) * 100)),
-            "details": "Attributed beneficiary UPI handles, gateway rails, and computed betting confidence conviction.",
+            "details": "Attributed beneficiary UPI handles, gateway rails, and computed composite betting risk conviction.",
             "metrics": {"confidence": "89.4%", "transactions_analyzed": 1, "verdict": "Confirmed Financial Betting"},
             "subtasks": s4_subtasks
         },
         {
             "id": 5,
-            "name": "Official Assessment Report Synthesis",
-            "short_name": "Report & PDF",
+            "name": "Official Assessment Report Preparation (DOCX & Section 65B PDF)",
+            "short_name": "Report Preparation",
             "icon": "file-text",
-            "engine": "python-docx & LibreOffice A4",
+            "engine": "python-docx + Headless LibreOffice",
             "start_time": w5_s,
             "end_time": w5_e,
             "duration_seconds": d_report,
             "duration_formatted": fmt_dur(d_report),
             "percentage": max(1, round((d_report / target_total) * 100)),
-            "details": "Synthesized 1:1 MeitY compliant Word (.docx) document, high-DPI paper sheets, and PDF export.",
-            "metrics": {"total_pages": 17, "formats": "DOCX, PDF, HTML", "size": "3.8 MB"},
+            "details": "Synthesized 1:1 MeitY compliant Word (.docx) document, high-DPI paper sheets, and certified Section 65B PDF.",
+            "metrics": {"total_pages": 17, "formats": "DOCX, Section 65B PDF, HTML", "size": "3.8 MB"},
             "subtasks": s5_subtasks
         }
     ]

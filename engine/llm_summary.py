@@ -102,8 +102,15 @@ def get_lm_studio_active_model(base_url: str = None) -> str:
     return None
 
 
-def call_lm_studio_vision(image_path: str, prompt_text: str, base_url: str = None, timeout: float = 12.0) -> str:
-    """Calls LM Studio Vision API (OpenAI compatible format) with fast failover."""
+_LM_STUDIO_VISION_DISABLED_UNTIL = 0
+
+
+def call_lm_studio_vision(image_path: str, prompt_text: str, base_url: str = None, timeout: float = 4.0) -> str:
+    """Calls LM Studio Vision API with fast failover and circuit breaker to prevent task stalling."""
+    global _LM_STUDIO_VISION_DISABLED_UNTIL
+    if time.time() < _LM_STUDIO_VISION_DISABLED_UNTIL:
+        return None
+
     env_url = os.environ.get("LM_STUDIO_URL", "http://127.0.0.1:1234/v1").rstrip("/")
     candidate_urls = [base_url.rstrip("/")] if base_url else [env_url]
     if env_url not in candidate_urls:
@@ -186,7 +193,8 @@ def call_lm_studio_vision(image_path: str, prompt_text: str, base_url: str = Non
                         logger.info(f"LM Studio Vision ({model_id} on {url}) generated summary for {image_path}: {summary}")
                         return summary
         except Exception as e:
-            logger.warning(f"LM Studio Vision request to {url} failed: {e}")
+            logger.warning(f"LM Studio Vision request to {url} failed: {e}. Enabling 3-minute fast circuit breaker.")
+            _LM_STUDIO_VISION_DISABLED_UNTIL = time.time() + 180
             continue
     return None
 

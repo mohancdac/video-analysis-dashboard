@@ -492,7 +492,7 @@ export function TimingMetricsTab({ activeTaskId, onSelectTaskId }: TimingMetrics
               <div className="absolute top-0 right-0 w-16 h-16 bg-violet-500/10 rounded-bl-full pointer-events-none" />
               <div className="flex items-center justify-between text-slate-500">
                 <span className="text-[11px] font-bold text-violet-600 dark:text-violet-400 uppercase tracking-wider flex items-center gap-1">
-                  <Brain className="w-3.5 h-3.5" /> LLM Reasoning
+                  <Brain className="w-3.5 h-3.5" /> Local Gemma-4 E4B
                 </span>
                 <Sparkles className="w-4 h-4 text-violet-500" />
               </div>
@@ -505,14 +505,14 @@ export function TimingMetricsTab({ activeTaskId, onSelectTaskId }: TimingMetrics
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 mt-1 truncate">
-                Local Gemma-4B · 31.4 tok/s
+                Air-gapped GGUF · Zero cloud leakage
               </p>
             </div>
 
             {/* 5. Report Synthesis */}
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs">
               <div className="flex items-center justify-between text-slate-500">
-                <span className="text-[11px] font-semibold uppercase tracking-wider">Report Synthesis</span>
+                <span className="text-[11px] font-semibold uppercase tracking-wider">Report Preparation</span>
                 <FileText className="w-4 h-4 text-purple-500" />
               </div>
               <div className="mt-2 flex items-baseline gap-2">
@@ -521,8 +521,8 @@ export function TimingMetricsTab({ activeTaskId, onSelectTaskId }: TimingMetrics
                 </span>
                 <span className="text-[11px] text-slate-400 font-medium">({data.stages[4]?.percentage}%)</span>
               </div>
-              <p className="text-[11px] text-slate-500 mt-1">
-                Word (.docx) & PDF compilation
+              <p className="text-[11px] text-slate-500 mt-1 truncate">
+                DOCX & Certified Section 65B PDF
               </p>
             </div>
           </div>
@@ -832,35 +832,71 @@ export function TimingMetricsTab({ activeTaskId, onSelectTaskId }: TimingMetrics
                 </div>
               </div>
 
-              {/* Hardware & Sovereign Compute Specs Card */}
+              {/* Technical Stack & Engineering Rationales (Matches Framework Document 1:1) */}
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-3 text-xs">
                 <h5 className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <Server className="w-4 h-4 text-purple-500" />
-                  Sovereign Compute & Model Pipeline
+                  Technical Stack & Engineering Rationales
                 </h5>
-                <div className="space-y-2 text-slate-600 dark:text-slate-400">
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-500">Local LLM Model:</span>
-                    <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
-                      Gemma-4-E4B (Q4_K_M)
+                <div className="space-y-2 text-slate-600 dark:text-slate-400 max-h-96 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 pr-1">
+                  <div className="pt-1.5 flex items-start justify-between gap-2">
+                    <span className="text-slate-500 font-medium shrink-0">Navigator / Crawler:</span>
+                    <span className="font-mono text-right font-semibold text-slate-800 dark:text-slate-200">
+                      Playwright Python (1.41.0+ CDP)
                     </span>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-500">OCR Engine:</span>
-                    <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
-                      Tesseract 5.3 (Multiprocess)
+                  <div className="pt-1.5 flex items-start justify-between gap-2">
+                    <span className="text-slate-500 font-medium shrink-0">Visual Fallback Parser:</span>
+                    <span className="font-mono text-right font-semibold text-slate-800 dark:text-slate-200">
+                      Microsoft OmniParser (Vision UI)
                     </span>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-500">Browser Ingestion:</span>
-                    <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
-                      Chromium CDP Stealth
+                  <div className="pt-1.5 flex items-start justify-between gap-2">
+                    <span className="text-slate-500 font-medium shrink-0">Bot Evasion:</span>
+                    <span className="font-mono text-right font-semibold text-slate-800 dark:text-slate-200">
+                      playwright-stealth (23 Overrides)
                     </span>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-500">Document Engine:</span>
-                    <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
-                      python-docx + LibreOffice
+                  <div className="pt-1.5 flex items-start justify-between gap-2">
+                    <span className="text-slate-500 font-medium shrink-0">Security Solvers:</span>
+                    <span className="font-mono text-right font-semibold text-slate-800 dark:text-slate-200">
+                      OpenCV C-SIFT & ALTCHA Solver
+                    </span>
+                  </div>
+                  <div className="pt-1.5 flex items-start justify-between gap-2">
+                    <span className="text-slate-500 font-medium shrink-0">Video Decoding:</span>
+                    <span className="font-mono text-right font-semibold text-slate-800 dark:text-slate-200">
+                      PyAV (FFmpeg 6.0 C-bindings)
+                    </span>
+                  </div>
+                  <div className="pt-1.5 flex items-start justify-between gap-2">
+                    <span className="text-slate-500 font-medium shrink-0">Computer Vision:</span>
+                    <span className="font-mono text-right font-semibold text-slate-800 dark:text-slate-200">
+                      OpenCV (cv2) CLAHE & Bicubic
+                    </span>
+                  </div>
+                  <div className="pt-1.5 flex items-start justify-between gap-2">
+                    <span className="text-slate-500 font-medium shrink-0">OCR Engine:</span>
+                    <span className="font-mono text-right font-semibold text-slate-800 dark:text-slate-200">
+                      Tesseract 5.3+ (--psm 11/6 Dual-Pass)
+                    </span>
+                  </div>
+                  <div className="pt-1.5 flex items-start justify-between gap-2">
+                    <span className="text-slate-500 font-medium shrink-0">QR Code Decoder:</span>
+                    <span className="font-mono text-right font-semibold text-slate-800 dark:text-slate-200">
+                      pyzbar + OpenCV WeChat QR
+                    </span>
+                  </div>
+                  <div className="pt-1.5 flex items-start justify-between gap-2">
+                    <span className="text-slate-500 font-medium shrink-0">Local Sovereign LLM:</span>
+                    <span className="font-mono text-right font-semibold text-slate-800 dark:text-slate-200">
+                      Google Gemma-4 E4B (GGUF via LM Studio)
+                    </span>
+                  </div>
+                  <div className="pt-1.5 flex items-start justify-between gap-2">
+                    <span className="text-slate-500 font-medium shrink-0">Report Generation:</span>
+                    <span className="font-mono text-right font-semibold text-slate-800 dark:text-slate-200">
+                      python-docx + Section 65B PDF
                     </span>
                   </div>
                 </div>

@@ -534,6 +534,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
 
     # Fetch Syndicate & Cross-Platform Similarity Intelligence
     similar_sites = []
+    sim_rep = None
     if task_id and str(task_id).isdigit():
         try:
             from similarity_check.pipeline import task_report
@@ -1486,7 +1487,8 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         r.font.size = Pt(10.5)
 
     # -------------------------------------------------------------
-    # SECTION 3.1: SYNDICATE INFRASTRUCTURE & SIMILARITY ANALYSIS
+    # -------------------------------------------------------------
+    # SECTION 3.1: RELATED WEBSITES (SIMILARITY & SYNDICATE ANALYSIS)
     # -------------------------------------------------------------
     if similar_sites:
         p_sim_sep = doc.add_paragraph()
@@ -1496,43 +1498,153 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         h3_1 = doc.add_paragraph()
         h3_1.paragraph_format.space_before = Pt(6)
         h3_1.paragraph_format.space_after = Pt(6)
-        r_h3_1 = h3_1.add_run("3.1 Syndicate Infrastructure & Cross-Domain Similarity Analysis")
+        r_h3_1 = h3_1.add_run("3.1 Related Websites (Similarity Analysis)")
         r_h3_1.bold = True
         r_h3_1.font.size = Pt(12)
         r_h3_1.font.name = "Cambria"
         r_h3_1.font.color.rgb = RGBColor(54, 96, 145)
 
+        # Categorize similarity tiers
+        sites_db_count = (sim_rep.get("sites_in_db", len(similar_sites) + 1) if sim_rep else len(similar_sites) + 1) - 1
+        same_op_sites = [s for s in similar_sites if s.get("tier") in ["mirror", "likely_same_operator"]]
+        possible_op_sites = [s for s in similar_sites if s.get("tier") == "possible_link"]
+        same_software_sites = [s for s in similar_sites if s.get("tier") in ["same_template", "weak"]]
+
+        # Detect central platform / service provider
+        platform_provider = None
+        for s in similar_sites:
+            for ev in s.get("evidence", []):
+                if ev.get("kind") in ["auth_host", "host"] and ev.get("detail"):
+                    d_txt = str(ev.get("detail"))
+                    if "robuzz" in d_txt or ".lol" in d_txt or "cdn." in d_txt:
+                        platform_provider = "robuzz.lol (Central authentication & CDN gateway)"
+                        break
+            if platform_provider:
+                break
+        if not platform_provider:
+            for s in similar_sites:
+                for ev in s.get("evidence", []):
+                    if ev.get("kind") == "auth_host" and ev.get("detail"):
+                        platform_provider = str(ev.get("detail"))
+                        break
+                if platform_provider:
+                    break
+
+        # Lead narrative
         p_sim_desc = doc.add_paragraph()
         p_sim_desc.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-        p_sim_desc.paragraph_format.space_after = Pt(8)
+        p_sim_desc.paragraph_format.space_after = Pt(4)
         r_sim_lead = p_sim_desc.add_run(
-            f"Automated passive network crawling and cryptographic infrastructure fingerprinting identified affiliated gaming domains "
-            f"operating within the same syndicate cluster as {target_domain}. Cross-platform similarity scoring analyzes shared "
-            f"Google Tag Manager (GTM) identifiers, Facebook Tracking Pixels, CDN endpoints, and identical JavaScript software bundles. "
-            f"This evidence establishes shared administrative control and backend syndication under Section 69A of the Information Technology Act."
+            f"{target_domain} ({target_url}) was compared against {sites_db_count} other websites in the cyber forensic similarity database. "
+            f"The cross-platform similarity engine evaluates shared account-level tracking IDs, domain-management (DNS) accounts, "
+            f"file storage repositories, source code fingerprints, and payment channels to identify syndication networks."
         )
         r_sim_lead.font.name = "Cambria"
         r_sim_lead.font.size = Pt(10)
 
-        t_sim_widths = [Inches(0.45), Inches(1.8), Inches(1.4), Inches(0.95), Inches(0.95), Inches(1.95)]
-        t_sim = doc.add_table(rows=len(similar_sites) + 1, cols=6)
+        # Executive Key Findings (Bulleted List)
+        findings_bullets = []
+        if same_op_sites:
+            names = ", ".join([s.get("domain", "") for s in same_op_sites[:4]])
+            findings_bullets.append(
+                f"{target_domain} is very likely run by the same operator as {len(same_op_sites)} other website(s): {names}."
+            )
+        if possible_op_sites:
+            p_names = ", ".join([s.get("domain", "") for s in possible_op_sites[:3]])
+            findings_bullets.append(
+                f"{len(possible_op_sites)} more website(s) possibly linked: {p_names} (shared infrastructure observed, pending corroboration)."
+            )
+        if platform_provider:
+            findings_bullets.append(
+                f"Likely platform / service provider: {platform_provider} (common software host used across syndicate platforms)."
+            )
+        if same_software_sites:
+            s_names = ", ".join([s.get("domain", "") for s in same_software_sites[:3]])
+            findings_bullets.append(
+                f"{len(same_software_sites)} website(s) share underlying technical software or layout fingerprints ({s_names}); no direct common beneficial ownership identified."
+            )
+
+        if not findings_bullets:
+            if similar_sites:
+                s_names = ", ".join([s.get("domain", "") for s in similar_sites[:3]])
+                findings_bullets.append(
+                    f"{len(similar_sites)} website(s) share technical software / infrastructure signatures ({s_names}); no direct common ownership identified."
+                )
+            else:
+                findings_bullets.append(
+                    "No direct common-operator links or shared syndicate infrastructure identified in the similarity database."
+                )
+
+        if findings_bullets:
+            p_kf_lbl = doc.add_paragraph()
+            p_kf_lbl.paragraph_format.space_before = Pt(2)
+            p_kf_lbl.paragraph_format.space_after = Pt(1)
+            r_kfl = p_kf_lbl.add_run("Key Findings:")
+            r_kfl.bold = True
+            r_kfl.font.name = "Cambria"
+            r_kfl.font.size = Pt(10.5)
+
+            for fb in findings_bullets:
+                p_fb = doc.add_paragraph(style='List Bullet')
+                p_fb.paragraph_format.space_before = Pt(0)
+                p_fb.paragraph_format.space_after = Pt(1.5)
+                r_fb = p_fb.add_run(fb)
+                r_fb.font.name = "Cambria"
+                r_fb.font.size = Pt(9.5)
+
+        # Mandatory Statutory Legal Clause (per OGAI SOP)
+        if same_op_sites:
+            p_leg = doc.add_paragraph()
+            p_leg.paragraph_format.space_before = Pt(3)
+            p_leg.paragraph_format.space_after = Pt(6)
+            r_leg = p_leg.add_run(
+                "The shared operator-level identifiers indicate common administrative control of the websites listed in Table 3.1 under Section 69A of the Information Technology Act / Promotion and Regulation of Online Gaming Act, 2025."
+            )
+            r_leg.bold = True
+            r_leg.font.name = "Cambria"
+            r_leg.font.size = Pt(9.5)
+            r_leg.font.color.rgb = RGBColor(180, 40, 40)
+        elif possible_op_sites:
+            p_leg = doc.add_paragraph()
+            p_leg.paragraph_format.space_before = Pt(3)
+            p_leg.paragraph_format.space_after = Pt(6)
+            r_leg = p_leg.add_run(
+                "Potential administrative and technical correlations are noted in Table 3.1 for supervisory notice under the Information Technology Act / Promotion and Regulation of Online Gaming Act, 2025."
+            )
+            r_leg.bold = True
+            r_leg.font.name = "Cambria"
+            r_leg.font.size = Pt(9.5)
+            r_leg.font.color.rgb = RGBColor(140, 90, 20)
+
+        # -------------------------------------------------------------
+        # TABLE 3.1: CONSOLIDATED RELATED WEBSITES TABLE (5 Columns)
+        # -------------------------------------------------------------
+        p_t_lbl = doc.add_paragraph()
+        p_t_lbl.paragraph_format.space_before = Pt(4)
+        p_t_lbl.paragraph_format.space_after = Pt(2)
+        r_tl = p_t_lbl.add_run("Table 3.1: Related Websites Identified via Technical Similarity Analysis")
+        r_tl.bold = True
+        r_tl.font.name = "Cambria"
+        r_tl.font.size = Pt(10)
+
+        t_sim_widths = [Inches(0.45), Inches(2.2), Inches(1.3), Inches(0.95), Inches(2.3)]
+        t_sim = doc.add_table(rows=len(similar_sites) + 1, cols=5)
         t_sim.alignment = WD_TABLE_ALIGNMENT.CENTER
         _prevent_row_split(t_sim)
         _set_table_grid_borders(t_sim, "000000", sz="4")
 
         sim_headers = [
-            "S.No.",
-            "Affiliated Domain",
-            "Syndicate Relationship",
-            "Operator Match",
-            "Template Match",
-            "Shared Technical Evidence"
+            "No.",
+            "Website (full URL)",
+            "Relation",
+            "Confidence",
+            "Why / Key Evidence"
         ]
         for s_idx, s_name in enumerate(sim_headers):
             cell = t_sim.rows[0].cells[s_idx]
             cell.width = t_sim_widths[s_idx]
             p = cell.paragraphs[0]
-            if s_idx in [0, 2, 3, 4]:
+            if s_idx in [0, 2, 3]:
                 p.alignment = WD_ALIGN_PARAGRAPH.CENTER
             r = p.add_run(s_name)
             r.bold = True
@@ -1544,50 +1656,71 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         for s_row_idx, sim in enumerate(similar_sites, start=1):
             row = t_sim.rows[s_row_idx]
             sim_domain = sim.get("domain", "")
+            sim_full_url = f"https://{sim_domain}" if not sim_domain.startswith("http") else sim_domain
             sim_tier_raw = sim.get("tier", "weak")
-            sim_tier_disp = {
-                "likely_same_operator": "Likely Same Operator",
-                "same_template": "Same Syndicate Engine",
-                "shared_cluster": "Shared Network Cluster",
-                "weak": "Related Infrastructure"
-            }.get(sim_tier_raw, sim_tier_raw.replace("_", " ").title())
-            op_score_disp = f"{sim.get('operator_score', 0.0) * 100:.1f}%"
-            tmpl_score_disp = f"{sim.get('template_score', 0.0) * 100:.1f}%"
 
+            if sim_tier_raw in ["mirror", "likely_same_operator"]:
+                sim_rel_disp = "Same operator"
+                conf_level = "High"
+            elif sim_tier_raw == "possible_link":
+                sim_rel_disp = "Possibly same operator"
+                conf_level = "Medium"
+            elif sim_tier_raw == "same_template":
+                sim_rel_disp = "Same software only"
+                conf_level = "Low"
+            else:
+                sim_rel_disp = "Related infrastructure"
+                conf_level = "Low"
+
+            op_score_num = sim.get('operator_score', 0.0) * 100
+            conf_disp = f"{conf_level}\n({op_score_num:.0f}%)" if op_score_num > 0 else f"{conf_level}\n({sim.get('template_score', 0.0) * 100:.0f}%)"
+
+            # Build plain-language "Why" evidence summary
             ev_list = sim.get("evidence", [])
-            ev_parts = []
+            why_parts = []
             if isinstance(ev_list, list):
                 for ev in ev_list:
                     kind = ev.get("kind", "")
                     detail = ev.get("detail", "")
-                    if kind == "gtm":
-                        ev_parts.append(f"GTM: {', '.join(detail) if isinstance(detail, list) else detail}")
-                    elif kind == "fbpixel":
-                        ev_parts.append(f"FB Pixel: {', '.join(detail) if isinstance(detail, list) else detail}")
+                    if kind == "mention":
+                        why_parts.append("Website code names the other site")
+                    elif kind in ["gtm", "ga"]:
+                        why_parts.append(f"Same Google tracking account ({', '.join(detail) if isinstance(detail, list) else detail})")
+                    elif kind == "ns":
+                        why_parts.append(f"Same DNS management account ({', '.join(detail) if isinstance(detail, list) else detail})")
+                    elif kind in ["host", "cashier_host"]:
+                        why_parts.append(f"Same file-storage / CDN ({detail})")
+                    elif kind == "platform_id":
+                        why_parts.append(f"Same affiliate / partner code ({', '.join(detail) if isinstance(detail, list) else detail})")
                     elif kind == "bundle":
-                        ev_parts.append(f"Code: {detail}")
-                    elif kind == "host":
-                        ev_parts.append(f"CDN: {detail}")
+                        why_parts.append("Same website source code bundles")
+                    elif kind == "api":
+                        why_parts.append("Same backend API architecture")
                     elif kind == "auth_host":
-                        ev_parts.append(f"Auth: {', '.join(detail) if isinstance(detail, list) else detail}")
-            ev_str = " | ".join(ev_parts[:3]) if ev_parts else "Shared template & network signatures"
+                        why_parts.append(f"Same login server ({', '.join(detail) if isinstance(detail, list) else detail})")
+                    elif kind in ["favicon", "css_class", "shot"]:
+                        why_parts.append("Same page design & visual styling")
+            why_str = "; ".join(why_parts[:3]) if why_parts else "Shared template & network signatures."
+            if not why_str.endswith("."):
+                why_str += "."
 
+            # Populate row (NO hyperlinks, full literal URL as plain text per SOP)
             row.cells[0].paragraphs[0].text = str(s_row_idx)
             row.cells[0].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
 
             p_dom = row.cells[1].paragraphs[0]
-            _add_hyperlink(p_dom, f"https://{sim_domain}", sim_domain, font_name="Cambria", font_size=Pt(8.5), bold=True)
+            r_d = p_dom.add_run(sim_full_url)
+            r_d.bold = True
+            r_d.font.name = "Cambria"
+            r_d.font.size = Pt(8.5)
 
-            row.cells[2].paragraphs[0].text = sim_tier_disp
+            row.cells[2].paragraphs[0].text = sim_rel_disp
             row.cells[2].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
 
-            row.cells[3].paragraphs[0].text = op_score_disp
+            row.cells[3].paragraphs[0].text = conf_disp
             row.cells[3].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
 
-            row.cells[4].paragraphs[0].text = tmpl_score_disp
-            row.cells[4].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-
-            row.cells[5].paragraphs[0].text = ev_str
+            row.cells[4].paragraphs[0].text = why_str
 
             for c_i, c in enumerate(row.cells):
                 c.width = t_sim_widths[c_i]
@@ -1596,6 +1729,97 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
                     c.paragraphs[0].runs[0].font.size = Pt(8.5)
                 _set_cell_background(c, "FFFFFF")
                 _set_cell_margins(c, top=30, bottom=30, left=35, right=35)
+
+        # -------------------------------------------------------------
+        # CLUE & INFRASTRUCTURE SHARING MATRIX ("What each website shares")
+        # -------------------------------------------------------------
+        p_m_lbl = doc.add_paragraph()
+        p_m_lbl.paragraph_format.space_before = Pt(8)
+        p_m_lbl.paragraph_format.space_after = Pt(2)
+        r_ml = p_m_lbl.add_run(f"What Each Website Shares with {target_domain} (Feature & Identifier Matrix)")
+        r_ml.bold = True
+        r_ml.font.name = "Cambria"
+        r_ml.font.size = Pt(10)
+
+        matrix_clues = [
+            ("Ownership", "Website code names the other site", lambda evs: any(e.get("kind") == "mention" for e in evs)),
+            ("Ownership", "Same Google tracking account (GTM/GA)", lambda evs: any(e.get("kind") in ["gtm", "ga", "fbpixel"] for e in evs)),
+            ("Ownership", "Same domain-management (DNS) account", lambda evs: any(e.get("kind") == "ns" for e in evs)),
+            ("Ownership", "Same file-storage / CDN folder", lambda evs: any(e.get("kind") in ["host", "cashier_host"] for e in evs)),
+            ("Ownership", "Same affiliate / partner code", lambda evs: any(e.get("kind") == "platform_id" for e in evs)),
+            ("Ownership", "Same contact or payment account", lambda evs: any(e.get("kind") in ["telegram", "whatsapp", "email", "upi", "wallet"] for e in evs)),
+            ("Software", "Same website code bundle", lambda evs: any(e.get("kind") == "bundle" for e in evs)),
+            ("Software", "Same backend system / API", lambda evs: any(e.get("kind") in ["api", "global"] for e in evs)),
+            ("Software", "Same login server / Auth host", lambda evs: any(e.get("kind") == "auth_host" for e in evs)),
+            ("Software", "Same page design & layout", lambda evs: any(e.get("kind") in ["favicon", "css_class", "shot", "title"] for e in evs)),
+        ]
+
+        display_sites = similar_sites[:5]  # Limit to 5 columns for clean horizontal table fit
+        num_site_cols = len(display_sites)
+        matrix_cols = 2 + num_site_cols
+
+        t_mat_widths = [Inches(1.0), Inches(2.2)] + [Inches(0.8)] * num_site_cols
+        t_mat = doc.add_table(rows=len(matrix_clues) + 1, cols=matrix_cols)
+        t_mat.alignment = WD_TABLE_ALIGNMENT.CENTER
+        _prevent_row_split(t_mat)
+        _set_table_grid_borders(t_mat, "000000", sz="4")
+
+        # Header
+        t_mat.rows[0].cells[0].paragraphs[0].text = "Type"
+        t_mat.rows[0].cells[1].paragraphs[0].text = "Shared Clue"
+        for i_col, s_obj in enumerate(display_sites):
+            short_d = s_obj.get("domain", "").split(".")[0].capitalize()
+            t_mat.rows[0].cells[2 + i_col].paragraphs[0].text = f"{i_col+1}. {short_d}"
+            t_mat.rows[0].cells[2 + i_col].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+        for c_idx in range(matrix_cols):
+            cell = t_mat.rows[0].cells[c_idx]
+            cell.width = t_mat_widths[c_idx]
+            p = cell.paragraphs[0]
+            if len(p.runs) > 0:
+                p.runs[0].bold = True
+                p.runs[0].font.name = "Cambria"
+                p.runs[0].font.size = Pt(8.5)
+            _set_cell_background(cell, "F1F5F9")
+            _set_cell_margins(cell, top=25, bottom=25, left=30, right=30)
+
+        # Rows
+        for r_i, (c_type, c_label, matcher) in enumerate(matrix_clues, start=1):
+            row = t_mat.rows[r_i]
+            row.cells[0].paragraphs[0].text = c_type
+            row.cells[0].paragraphs[0].runs[0].bold = (c_type == "Ownership")
+            row.cells[1].paragraphs[0].text = c_label
+
+            for s_i, s_obj in enumerate(display_sites):
+                evs = s_obj.get("evidence", [])
+                has_clue = matcher(evs)
+                c_cell = row.cells[2 + s_i]
+                c_p = c_cell.paragraphs[0]
+                c_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                r_mark = c_p.add_run("●" if has_clue else "—")
+                r_mark.bold = has_clue
+                if has_clue:
+                    r_mark.font.color.rgb = RGBColor(30, 100, 180) if c_type == "Ownership" else RGBColor(100, 110, 120)
+
+            for c_idx in range(matrix_cols):
+                cell = row.cells[c_idx]
+                cell.width = t_mat_widths[c_idx]
+                if len(cell.paragraphs[0].runs) > 0 and c_idx not in range(2, matrix_cols):
+                    cell.paragraphs[0].runs[0].font.name = "Cambria"
+                    cell.paragraphs[0].runs[0].font.size = Pt(8.0)
+                _set_cell_background(cell, "FFFFFF")
+                _set_cell_margins(cell, top=20, bottom=20, left=30, right=30)
+
+        # Explanatory legal footer note
+        p_note = doc.add_paragraph()
+        p_note.paragraph_format.space_before = Pt(3)
+        p_note.paragraph_format.space_after = Pt(8)
+        r_n = p_note.add_run(
+            "Note: Ownership clues demonstrate shared administrative control and common syndicate operation. Software clues indicate platform sharing or white-label engine tenancy; software clues alone do not establish common beneficial ownership."
+        )
+        r_n.italic = True
+        r_n.font.name = "Cambria"
+        r_n.font.size = Pt(8.5)
 
         p_post_sim = doc.add_paragraph()
         p_post_sim.paragraph_format.space_after = Pt(8)

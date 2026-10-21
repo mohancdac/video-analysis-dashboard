@@ -1536,6 +1536,18 @@ def get_task_ocr_transcript_endpoint(task_id: int):
         return JSONResponse(status_code=503, content={"status": "unavailable", "detail": str(e)})
 
 
+@app.get("/tasks/{task_id}/timing")
+@app.get("/api/tasks/{task_id}/timing")
+def get_task_timing_endpoint(task_id: int):
+    """Stage-by-stage execution time breakdown and historical performance benchmarks."""
+    try:
+        from crawler_engine.forensic_intel import get_task_timing_breakdown
+        return get_task_timing_breakdown(task_id)
+    except Exception as e:
+        logger.warning(f"Timing breakdown for task {task_id} unavailable: {e}")
+        return JSONResponse(status_code=503, content={"status": "unavailable", "detail": str(e)})
+
+
 class OTPRequest(BaseModel):
     otp: str
 

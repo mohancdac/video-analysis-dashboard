@@ -25,6 +25,7 @@ import { OsintTab } from "./tabs/OsintTab";
 import { ApkTab } from "./tabs/ApkTab";
 import { BankingIntelligenceTab } from "./tabs/BankingIntelligenceTab";
 import { OcrSearchTab } from "./tabs/OcrSearchTab";
+import { TimingMetricsTab } from "./tabs/TimingMetricsTab";
 
 import { WebInvestigatorView } from "./operations/WebInvestigatorView";
 import { ManualUploadView } from "./operations/ManualUploadView";
@@ -589,6 +590,10 @@ export default function DashboardView() {
               <Search className="w-3.5 h-3.5 text-amber-500" />
               OCR Transcript Search
             </TabsTrigger>
+            <TabsTrigger value="timing" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-700 dark:data-[state=active]:text-blue-300 data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
+              <Clock className="w-3.5 h-3.5 text-blue-600" />
+              Execution Timing
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="overview">
@@ -663,6 +668,9 @@ export default function DashboardView() {
           </TabsContent>
           <TabsContent value="ocr_search">
             <OcrSearchTab taskId={taskId} />
+          </TabsContent>
+          <TabsContent value="timing">
+            <TimingMetricsTab activeTaskId={taskId || ""} />
           </TabsContent>
         </Tabs>
       )}

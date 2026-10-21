@@ -114,7 +114,7 @@ export function Sidebar() {
   const handleDeleteCase = async (e: React.MouseEvent, taskId: string) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!window.confirm(`⚠️ Permanently delete Case #${taskId} and all its forensic files?\n\nThis cannot be undone.`)) {
+    if (!window.confirm(`⚠️ Permanently delete Case #${taskId} and all its analysis files?\n\nThis cannot be undone.`)) {
       return;
     }
     setDeletingTaskId(taskId);

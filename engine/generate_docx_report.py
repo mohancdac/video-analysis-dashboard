@@ -962,7 +962,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         toc_items.append(("   3.1 Syndicate Infrastructure & Similarity Analysis", str(curr_page)))
         curr_page += 1
     if has_cashier_intel:
-        toc_items.append(("   3.2 Cashier Flow & Mule Account Intelligence", str(curr_page)))
+        toc_items.append(("   3.2 Cashier Flow & Payment Account Intelligence", str(curr_page)))
         curr_page += 1
     toc_items.append(("4. Screenshots", str(curr_page)))
     curr_page += 1
@@ -1611,7 +1611,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         h3_2 = doc.add_paragraph()
         h3_2.paragraph_format.space_before = Pt(6)
         h3_2.paragraph_format.space_after = Pt(6)
-        r_h3_2 = h3_2.add_run("3.2 Cashier Flow & Mule Financial Intelligence")
+        r_h3_2 = h3_2.add_run("3.2 Cashier Flow & Payment Account Intelligence")
         r_h3_2.bold = True
         r_h3_2.font.size = Pt(12)
         r_h3_2.font.name = "Cambria"
@@ -2410,8 +2410,8 @@ def ensure_court_pdf_and_pages(output_dir: str, task_id: str = "N/A", complaint_
             if "3.1 Syndicate Analysis" not in seen and (re.search(r'3\.1\s*Syndicate', txt, re.IGNORECASE) or re.search(r'Similarity Analysis', txt, re.IGNORECASE)):
                 sections.append({"name": "3.1 Syndicate & Similarity", "page": p})
                 seen.add("3.1 Syndicate Analysis")
-            if "3.2 Cashier Intelligence" not in seen and (re.search(r'3\.2\s*Cashier', txt, re.IGNORECASE) or re.search(r'Mule Financial Intelligence', txt, re.IGNORECASE)):
-                sections.append({"name": "3.2 Cashier & Mule Intel", "page": p})
+            if "3.2 Cashier Intelligence" not in seen and (re.search(r'3\.2\s*Cashier', txt, re.IGNORECASE) or re.search(r'Payment Account|Mule Financial Intelligence', txt, re.IGNORECASE)):
+                sections.append({"name": "3.2 Cashier & Payment Intel", "page": p})
                 seen.add("3.2 Cashier Intelligence")
             if "4. Screenshots & QR" not in seen and re.search(r'4\.\s*Screenshots', txt, re.IGNORECASE):
                 sections.append({"name": "4. Screenshots & QR", "page": p})
@@ -2482,11 +2482,11 @@ def generate_docx_html_preview(output_dir: str, task_id: str = "N/A", complaint_
         f'''
         <div class="page-container" id="page-{p['page_number']}" data-page="{p['page_number']}">
             <div class="page-header-info">
-                <span>OFFICIAL COURT DOSSIER</span>
+                <span>OFFICIAL ASSESSMENT DOSSIER</span>
                 <span>PAGE {p['page_number']} OF {total_pages}</span>
             </div>
             <div class="page-paper shadow-2xl">
-                <img src="/api/tasks/{task_id}/report/docx-page/{p['page_number']}" alt="Court Report Page {p['page_number']}" loading="lazy" />
+                <img src="/api/tasks/{task_id}/report/docx-page/{p['page_number']}" alt="Assessment Report Page {p['page_number']}" loading="lazy" />
             </div>
             <div class="page-footer-badge">Page {p['page_number']} of {total_pages}</div>
         </div>

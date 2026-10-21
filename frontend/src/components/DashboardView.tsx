@@ -65,7 +65,7 @@ export default function DashboardView() {
       `Are you sure you want to spawn a brand new investigation case for ${targetLabel} (Task #${taskId})?\n\n` +
       `• Target URL / Domain and Complaint metadata will be used for a fresh crawl.\n` +
       `• A new Case ID will be assigned and autonomous recording will begin.\n` +
-      `• Existing court report & evidence for Task #${taskId} will remain 100% SAFE and PRESERVED.\n\n` +
+      `• Existing assessment report & evidence for Task #${taskId} will remain 100% SAFE and PRESERVED.\n\n` +
       `Click OK to proceed, or Cancel to abort.`;
 
     if (!window.confirm(confirmMsg)) {
@@ -111,7 +111,7 @@ export default function DashboardView() {
   const handleDeleteTask = async () => {
     if (!taskId) return;
     const confirmDelete = window.confirm(
-      `⚠️ WARNING: Are you sure you want to PERMANENTLY DELETE Task #${taskId} and all its forensic evidence, video files, and reports?\n\nThis action cannot be undone.`
+      `⚠️ WARNING: Are you sure you want to PERMANENTLY DELETE Task #${taskId} and all its evidence, video files, and reports?\n\nThis action cannot be undone.`
     );
     if (!confirmDelete) return;
 
@@ -373,7 +373,7 @@ export default function DashboardView() {
                   onClick={() => handleTabChange("reports")}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
                 >
-                  <FileText className="w-3.5 h-3.5" /> Jump to Forensic Report
+                  <FileText className="w-3.5 h-3.5" /> Jump to Assessment Report
                 </button>
               </>
             )}
@@ -382,7 +382,7 @@ export default function DashboardView() {
               disabled={isDeleting}
               onClick={handleDeleteTask}
               className="bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-bold text-xs px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
-              title="Permanently remove case and all forensic files"
+              title="Permanently remove case and all analysis files"
             >
               {isDeleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />}
               <span>Delete Case</span>
@@ -562,13 +562,13 @@ export default function DashboardView() {
             </TabsTrigger>
             <TabsTrigger value="court_report" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-700 dark:data-[state=active]:text-blue-300 data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               <FileText className="w-3.5 h-3.5 text-blue-600" />
-              Court Report (DOCX)
+              Assessment Report (DOCX)
             </TabsTrigger>
             <TabsTrigger value="similarity" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               Similar Sites
             </TabsTrigger>
             <TabsTrigger value="security" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
-              Security Audit
+              Security Checks
             </TabsTrigger>
             <TabsTrigger value="endpoints" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               API Capture
@@ -579,11 +579,11 @@ export default function DashboardView() {
             </TabsTrigger>
             <TabsTrigger value="apks" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               <Smartphone className="w-3.5 h-3.5 text-emerald-500" />
-              APK Forensics
+              APK Analysis
             </TabsTrigger>
             <TabsTrigger value="banking_intel" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               <Landmark className="w-3.5 h-3.5 text-indigo-500" />
-              Mule Banking Intel
+              Banking & Payment Intel
             </TabsTrigger>
             <TabsTrigger value="ocr_search" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               <Search className="w-3.5 h-3.5 text-amber-500" />
@@ -597,7 +597,7 @@ export default function DashboardView() {
             ) : (
               <div className="p-8 text-center bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl max-w-3xl mx-auto my-6">
                 <p className="text-slate-700 dark:text-slate-300 font-bold mb-1">No Video Segments Available</p>
-                <p className="text-xs text-slate-500">Video analysis metrics are not present for this task. You can still inspect OSINT & Social, APK Forensics, Security Audit, API Capture, Banking Intel, and OCR transcript search using the forensic tabs above.</p>
+                <p className="text-xs text-slate-500">Video analysis metrics are not present for this task. You can still inspect OSINT & Social, APK Analysis, Security Checks, API Capture, Banking & Payment Intel, and OCR transcript search using the tabs above.</p>
               </div>
             )}
           </TabsContent>

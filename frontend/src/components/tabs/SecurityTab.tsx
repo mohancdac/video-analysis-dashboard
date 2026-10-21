@@ -125,7 +125,7 @@ export function SecurityTab({ taskId }: { taskId: string | null }) {
         }
       } catch (err: any) {
         if (isMounted) {
-          setError(err?.response?.data?.message || err?.message || "Failed to load security audit data");
+          setError(err?.response?.data?.message || err?.message || "Failed to load security check data");
           setLoading(false);
         }
       }
@@ -158,7 +158,7 @@ export function SecurityTab({ taskId }: { taskId: string | null }) {
     return (
       <div className="p-8 text-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-2xl mx-auto my-8">
         <AlertCircle className="w-10 h-10 text-amber-500 mx-auto mb-3" />
-        <h3 className="text-base font-semibold text-slate-900 dark:text-white">Security Audit Unavailable</h3>
+        <h3 className="text-base font-semibold text-slate-900 dark:text-white">Security Checks Unavailable</h3>
         <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
           {data?.message || error || "No capture or security logs available for this task."}
         </p>
@@ -283,7 +283,7 @@ export function SecurityTab({ taskId }: { taskId: string | null }) {
           }`}
         >
           <ShieldAlert className="w-3.5 h-3.5" />
-          Forensic Risk Matrix
+          Security Risk Matrix
         </button>
 
         <button
@@ -353,7 +353,7 @@ export function SecurityTab({ taskId }: { taskId: string | null }) {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-4">
             <div>
               <h3 className="text-base font-semibold text-slate-900 dark:text-white">
-                Forensic Security Matrix (Top 10 Forensic Risks)
+                Security Checks Matrix (Top 10 Security Risks)
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Evaluated passively against HTTP traces, DOM scripts, response headers, and storage state.
@@ -369,7 +369,7 @@ export function SecurityTab({ taskId }: { taskId: string | null }) {
                   <th className="py-3 px-3">Risk Category</th>
                   <th className="py-3 px-3 w-28 text-center">Status</th>
                   <th className="py-3 px-3 w-24 text-center">Occurrences</th>
-                  <th className="py-3 px-3">Forensic Finding & Observation</th>
+                  <th className="py-3 px-3">Finding & Observation</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">

@@ -170,7 +170,7 @@ export function BenchmarkView() {
               <span className={`relative inline-flex rounded-full h-3 w-3 ${isRunning ? "bg-emerald-500" : "bg-slate-500"}`}></span>
             </span>
             <Badge variant="outline" className="text-cyan-400 border-cyan-800 bg-cyan-950/40 text-[10px] tracking-wider uppercase">
-              Forensic Quality & Regression Suite
+              Analysis Quality & Regression Suite
             </Badge>
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
@@ -572,7 +572,7 @@ export function BenchmarkView() {
                 Evaluated Target Platforms ({filteredResults.length} / {results.length})
               </CardTitle>
               <CardDescription className="text-xs">
-                Real-time site-by-site status showing exact authentication state and extracted forensic intelligence.
+                Real-time site-by-site status showing exact authentication state and extracted analysis data.
               </CardDescription>
             </div>
 

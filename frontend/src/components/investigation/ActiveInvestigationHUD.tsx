@@ -69,19 +69,19 @@ const MILESTONE_STAGES = [
   },
   {
     id: 2,
-    shortName: "Mule Interception",
-    title: "03. Payment Gateway & Mule Interception",
-    desc: "Navigates cashier recharge paths, intercepts payment gateway REST APIs, and captures live UPI mule accounts.",
+    shortName: "Payment Accounts",
+    title: "03. Payment Gateway & Account Detection",
+    desc: "Navigates recharge paths, captures payment gateway REST APIs, and identifies live UPI payment accounts.",
     subtasks: [
       "Deposit / Recharge button discovery & DOM triggering",
-      "Payment gateway REST API wire interception",
-      "Dynamic Mule UPI VPA & payment QR code capture"
+      "Payment gateway REST API capture",
+      "Dynamic UPI VPA & payment QR code capture"
     ]
   },
   {
     id: 3,
-    shortName: "Video & Neural OCR",
-    title: "04. Forensic Video Hashing & Neural OCR",
+    shortName: "Video & Screen OCR",
+    title: "04. Video Analysis & Screen OCR",
     desc: "Flushes cryptographic WebM recording with SHA-256 checksum, extracts 1 FPS keyframes, and runs multi-threaded OCR betting analysis.",
     subtasks: [
       "High-resolution WebM / MP4 video stream buffer flush with SHA-256 checksum",
@@ -91,13 +91,13 @@ const MILESTONE_STAGES = [
   },
   {
     id: 4,
-    shortName: "Court Dossier",
-    title: "05. Official Court Evidence Dossier",
-    desc: "Synthesizes legally admissible MeitY & C-DAC certified Word DOCX and 300-DPI court PDF dossiers with Section 65B certificates.",
+    shortName: "Summary Report",
+    title: "05. Official Assessment Dossier",
+    desc: "Synthesizes official MeitY & C-DAC certified Word DOCX and 300-DPI assessment PDF reports with Section 65B certificates.",
     subtasks: [
       "Automated AI executive summary and segment narrative generation",
       "Section 65B Indian Evidence Act chain of custody certificate synthesis",
-      "Official C-DAC Word DOCX & high-DPI court PDF synthesis"
+      "Official C-DAC Word DOCX & high-DPI PDF synthesis"
     ]
   }
 ];
@@ -151,7 +151,7 @@ export function ActiveInvestigationHUD({
         } catch {
           // AudioContext blocked or unsupported
         }
-        toast.success(`Task #${taskId} investigation complete! Court report is ready.`);
+        toast.success(`Task #${taskId} investigation complete! Assessment report is ready.`);
       }
     }
   }, [taskData?.status, soundNotification, taskId]);
@@ -522,7 +522,7 @@ export function ActiveInvestigationHUD({
                   <div className="w-10 h-10 rounded-full border-2 border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center animate-spin mb-2">
                     <Radio className="w-4 h-4 text-slate-400" />
                   </div>
-                  <span className="text-xs font-medium">Scanning DOM & Network Wire for Mules...</span>
+                  <span className="text-xs font-medium">Scanning Page & Network for Payment Details...</span>
                   <span className="text-[10px] text-slate-400 mt-1">Artifacts will appear dynamically</span>
                 </div>
               ) : (
@@ -745,7 +745,7 @@ export function ActiveInvestigationHUD({
               <FileCheck2 className="w-3.5 h-3.5" />
             </span>
             <span className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-              Forensic Execution Roadmap (Click any stage to drill down)
+              Analysis Execution Roadmap (Click any stage to drill down)
             </span>
           </div>
           <span className="text-xs font-semibold text-slate-400">
@@ -883,10 +883,10 @@ export function ActiveInvestigationHUD({
                   ? "bg-blue-600 text-white shadow-xs"
                   : "text-slate-400 hover:text-slate-200 bg-slate-900"
               }`}
-              title="Filter out routine OCR timeouts and show essential forensic milestones"
+              title="Filter out routine OCR timeouts and show essential analysis milestones"
             >
               <Sparkles className="w-3 h-3" />
-              <span>Forensic Milestones</span>
+              <span>Key Milestones</span>
             </button>
             <button
               onClick={() => setActiveLogTab("all")}
@@ -912,7 +912,7 @@ export function ActiveInvestigationHUD({
                 activeLogTab === "payment" ? "bg-rose-600 text-white" : "text-slate-400 hover:text-slate-200 bg-slate-900"
               }`}
             >
-              Payment & Mule
+              Payment & Accounts
             </button>
             <button
               onClick={() => setActiveLogTab("wire")}
@@ -920,7 +920,7 @@ export function ActiveInvestigationHUD({
                 activeLogTab === "wire" ? "bg-cyan-600 text-white" : "text-slate-400 hover:text-slate-200 bg-slate-900"
               }`}
             >
-              Network Wire
+              Network Traffic
             </button>
             <button
               onClick={() => setActiveLogTab("errors")}
@@ -1038,7 +1038,7 @@ export function ActiveInvestigationHUD({
                 </div>
               )}
               <span className="text-xs font-bold text-blue-600 dark:text-blue-400 mt-2">
-                ✔ SCANNABLE FORENSIC ARTIFACT
+                ✔ SCANNABLE QR CODE ARTIFACT
               </span>
             </div>
 

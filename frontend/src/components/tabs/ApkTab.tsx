@@ -168,7 +168,7 @@ export function ApkTab({ taskId }: { taskId: string | null }) {
         }
       } catch (err: any) {
         if (isMounted) {
-          setError(err?.response?.data?.detail || err?.message || "Failed to load APK forensics");
+          setError(err?.response?.data?.detail || err?.message || "Failed to load APK analysis");
           setLoading(false);
         }
       }
@@ -197,10 +197,10 @@ export function ApkTab({ taskId }: { taskId: string | null }) {
         <Loader2 className="w-10 h-10 animate-spin text-emerald-500" />
         <div className="text-center space-y-1">
           <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-            Decompiling & Auditing Harvested Mobile Packages
+            Inspecting Captured Mobile Packages
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Parsing AndroidManifest.xml, Dalvik Executables (DEX), certificates, and C2 endpoints...
+            Parsing AndroidManifest.xml, Dalvik Executables (DEX), certificates, and server endpoints...
           </p>
         </div>
       </div>
@@ -211,7 +211,7 @@ export function ApkTab({ taskId }: { taskId: string | null }) {
     return (
       <div className="p-8 text-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-2xl mx-auto my-8">
         <AlertCircle className="w-10 h-10 text-amber-500 mx-auto mb-3" />
-        <h3 className="text-base font-semibold text-slate-900 dark:text-white">APK Forensics Unavailable</h3>
+        <h3 className="text-base font-semibold text-slate-900 dark:text-white">APK Analysis Unavailable</h3>
         <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
           {error || "No APK captures available for this investigation task."}
         </p>
@@ -236,7 +236,7 @@ export function ApkTab({ taskId }: { taskId: string | null }) {
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Harvested APKs
+              Downloaded APKs
             </span>
             <Smartphone className="w-4 h-4 text-emerald-500" />
           </div>
@@ -301,7 +301,7 @@ export function ApkTab({ taskId }: { taskId: string | null }) {
             <span className="text-3xl font-extrabold text-indigo-600 dark:text-indigo-400">
               {totalEndpoints}
             </span>
-            <span className="text-xs text-slate-400 font-medium">C2 & API URLs</span>
+            <span className="text-xs text-slate-400 font-medium">Server & API URLs</span>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             DEX bytecode strings parsed
@@ -315,7 +315,7 @@ export function ApkTab({ taskId }: { taskId: string | null }) {
           <div className="flex items-center justify-between">
             <div>
               <h3 className="font-bold text-slate-900 dark:text-white text-base">
-                Mobile Binary Static Forensics & Vulnerability Audit
+                Mobile App Security & Static Inspection
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
                 Target Platform: <strong className="text-slate-800 dark:text-slate-200">{data.domain}</strong> · Real AXML & DEX Bytecode Analysis
@@ -539,7 +539,7 @@ export function ApkTab({ taskId }: { taskId: string | null }) {
                     {[
                       { id: "overview", label: "Overview & Red Flags", count: redFlags.length, icon: ShieldAlert },
                       { id: "permissions", label: "Permissions Audit", count: allPerms.length, icon: Lock },
-                      { id: "endpoints", label: "C2 & Endpoints", count: endpoints.length, icon: Globe },
+                      { id: "endpoints", label: "Server & Endpoints", count: endpoints.length, icon: Globe },
                       { id: "financial", label: "Banking & Syndicates", count: (analysis?.extracted_upis?.length || 0) + (analysis?.extracted_telegrams?.length || 0), icon: CreditCard },
                       { id: "certificate", label: "Signing Certificate", count: cert ? 1 : 0, icon: Award },
                       { id: "manifest", label: "AndroidManifest.xml", count: null, icon: Code }
@@ -585,7 +585,7 @@ export function ApkTab({ taskId }: { taskId: string | null }) {
                             <div className="flex items-center justify-between">
                               <h5 className="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-1.5">
                                 <AlertTriangle className="w-4 h-4 text-rose-500" />
-                                Forensic Red Flags & Abuse Indicators ({redFlags.length})
+                                Security Red Flags & Abuse Indicators ({redFlags.length})
                               </h5>
                               <span className="text-xs text-slate-500">
                                 Mapped to OWASP Mobile Top 10 & CWE Standards
@@ -844,7 +844,7 @@ export function ApkTab({ taskId }: { taskId: string | null }) {
                         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
                           <div>
                             <h5 className="font-bold text-slate-900 dark:text-white text-xs">
-                              Extracted C2, WebSockets & Server Endpoints ({endpoints.length})
+                              Extracted WebSockets & Server Endpoints ({endpoints.length})
                             </h5>
                             <p className="text-[11px] text-slate-500">
                               Recovered by scanning all literal strings inside Dalvik Executables (DEX).
@@ -899,7 +899,7 @@ export function ApkTab({ taskId }: { taskId: string | null }) {
                           </div>
                         ) : (
                           <div className="p-8 text-center text-xs text-slate-400 bg-slate-50 dark:bg-slate-800/40 rounded-xl">
-                            No external C2 or API endpoints found matching query.
+                            No external server or API endpoints found matching query.
                           </div>
                         )}
                       </div>

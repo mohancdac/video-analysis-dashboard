@@ -96,7 +96,7 @@ export function PastReportsArchiveView() {
       `Are you sure you want to spawn a brand new investigation case for ${label}?\n\n` +
       `• Target URL / Domain and Complaint metadata will be used for a fresh crawl.\n` +
       `• A new Case ID will be assigned and autonomous recording will begin.\n` +
-      `• Existing court report & evidence for Case #${taskId} will remain 100% SAFE and PRESERVED.\n\n` +
+      `• Existing assessment report & evidence for Case #${taskId} will remain 100% SAFE and PRESERVED.\n\n` +
       `Click OK to proceed, or Cancel to abort.`;
 
     if (!window.confirm(confirmMsg)) {
@@ -138,7 +138,7 @@ export function PastReportsArchiveView() {
   };
 
   const handleDeleteTask = async (taskId: string) => {
-    if (!window.confirm(`⚠️ Permanently delete Case #${taskId} and all its forensic reports and evidence files?\n\nThis action cannot be undone.`)) {
+    if (!window.confirm(`⚠️ Permanently delete Case #${taskId} and all its reports and evidence files?\n\nThis action cannot be undone.`)) {
       return;
     }
     setDeletingTaskId(taskId);
@@ -454,9 +454,9 @@ export function PastReportsArchiveView() {
                               <button
                                 onClick={() => router.push(`/?task=${task.id}&tab=security`)}
                                 className="bg-slate-700 hover:bg-slate-800 text-white font-bold text-xs px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1 transition-colors shadow-2xs cursor-pointer"
-                                title="Inspect forensic OSINT & network logs gathered before failure"
+                                title="Inspect OSINT & network logs gathered before failure"
                               >
-                                Forensics <ArrowRight className="w-3 h-3" />
+                                Details <ArrowRight className="w-3 h-3" />
                               </button>
                             </div>
                           ) : (
@@ -481,7 +481,7 @@ export function PastReportsArchiveView() {
                             <button
                               onClick={() => router.push(`/?task=${task.id}&tab=apks`)}
                               className="hover:text-emerald-600 hover:underline px-1 py-0.5 cursor-pointer"
-                              title="Open APK Forensics Tab"
+                              title="Open APK Analysis Tab"
                             >
                               APKs
                             </button>
@@ -489,7 +489,7 @@ export function PastReportsArchiveView() {
                             <button
                               onClick={() => router.push(`/?task=${task.id}&tab=banking_intel`)}
                               className="hover:text-indigo-600 hover:underline px-1 py-0.5 cursor-pointer"
-                              title="Open Banking & Mule Intel Tab"
+                              title="Open Banking & Payment Intel Tab"
                             >
                               Banking
                             </button>
@@ -505,7 +505,7 @@ export function PastReportsArchiveView() {
                             <button
                               onClick={() => router.push(`/?task=${task.id}&tab=security`)}
                               className="hover:text-purple-600 hover:underline px-1 py-0.5 cursor-pointer"
-                              title="Open Security Audit Tab"
+                              title="Open Security Checks Tab"
                             >
                               Security
                             </button>

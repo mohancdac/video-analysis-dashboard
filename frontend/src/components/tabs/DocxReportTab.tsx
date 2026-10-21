@@ -90,7 +90,7 @@ export function DocxReportTab({
       );
       setManifest(res.data);
       if (force) {
-        toast.success("✔ Court assessment report & pages regenerated successfully!");
+        toast.success("✔ Assessment report & pages regenerated successfully!");
       }
     } catch (err: any) {
       console.error("Failed to load docx manifest:", err);
@@ -208,7 +208,7 @@ export function DocxReportTab({
                 )}
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Exact 1:1 court document preview with authentic MeitY &amp; C-DAC running headers, confidential markings, dot-leader table of contents, and legal annexures.
+                Exact 1:1 assessment report preview with authentic MeitY &amp; C-DAC running headers, confidential markings, dot-leader table of contents, and official annexures.
               </p>
             </div>
           </div>
@@ -247,7 +247,7 @@ export function DocxReportTab({
               href={`/api/analyses/${activeTaskId}/export/docx`}
               download={reportFileName("docx")}
               className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3.5 py-2 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs"
-              title="Download editable Microsoft Word (.docx) court document"
+              title="Download editable Microsoft Word (.docx) assessment document"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Word (.docx)</span>
@@ -257,7 +257,7 @@ export function DocxReportTab({
               href={`/api/tasks/${activeTaskId}/report/docx-pdf?download=true`}
               download={reportFileName("pdf")}
               className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-2 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs"
-              title="Download official immutable Court Assessment Report PDF"
+              title="Download official Assessment Report PDF"
             >
               <Download className="w-3.5 h-3.5" />
               <span>PDF Report</span>
@@ -332,7 +332,7 @@ export function DocxReportTab({
                       : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 text-slate-700 dark:text-slate-200"
                   }`}
                 >
-                  {sec.name}
+                  {sec.name.replace(/Mule Intel/i, "Payment Intel").replace(/Mule/i, "Payment")}
                 </button>
               ))
             ) : (
@@ -403,10 +403,10 @@ export function DocxReportTab({
           <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/85 backdrop-blur-xs text-white">
             <RefreshCw className="w-8 h-8 animate-spin text-blue-500 mb-3" />
             <div className="text-sm font-semibold tracking-wide">
-              {isRegenerating ? "Re-Compiling Official Court Report & Pages..." : "Loading Official A4 Document Pages..."}
+              {isRegenerating ? "Re-Compiling Official Report & Pages..." : "Loading Official A4 Document Pages..."}
             </div>
             <div className="text-xs text-slate-400 mt-1">
-              Rendering authentic MeitY / C-DAC paper sheets, tables, and forensic annexures
+              Rendering authentic MeitY / C-DAC paper sheets, tables, and official annexures
             </div>
           </div>
         )}
@@ -472,7 +472,7 @@ export function DocxReportTab({
                   >
                     {/* Top page metadata label */}
                     <div className="w-full flex items-center justify-between text-[11px] font-semibold tracking-wider text-slate-500 mb-1.5 px-1 uppercase">
-                      <span>OFFICIAL MEITY &amp; C-DAC COURT REPORT</span>
+                      <span>OFFICIAL MEITY &amp; C-DAC ASSESSMENT REPORT</span>
                       <span className="font-mono text-slate-400">
                         PAGE {p.page_number} OF {manifest.total_pages}
                       </span>
@@ -482,7 +482,7 @@ export function DocxReportTab({
                     <div className="w-full bg-white rounded-xs shadow-[0_20px_50px_rgba(0,0,0,0.7)] border border-slate-700/50 overflow-hidden transition-transform duration-200 hover:shadow-[0_25px_60px_rgba(0,0,0,0.85)]">
                       <img
                         src={p.url}
-                        alt={`Official Court Report Page ${p.page_number}`}
+                        alt={`Official Assessment Report Page ${p.page_number}`}
                         className="w-full h-auto block select-none pointer-events-none"
                         loading={p.page_number <= 3 ? "eager" : "lazy"}
                       />
@@ -509,7 +509,7 @@ export function DocxReportTab({
             <div className="w-full h-full min-h-[720px] flex flex-col">
               <iframe
                 src={`/api/tasks/${activeTaskId}/report/docx-pdf#toolbar=1&navpanes=0&view=FitH`}
-                title="Court Report PDF Viewer"
+                title="Assessment Report PDF Viewer"
                 className="w-full flex-1 border-none rounded-lg shadow-inner bg-slate-900"
               />
             </div>

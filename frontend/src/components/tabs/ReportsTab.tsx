@@ -146,7 +146,7 @@ export function ReportsTab({ summaryData, taskId }: { summaryData: any; taskId?:
           <a
             href={`/?task=${activeTaskId}&tab=court_report`}
             className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs"
-            title="View complete court-ready Word DOCX report before downloading"
+            title="View complete Word DOCX assessment report before downloading"
           >
             <Eye className="w-3.5 h-3.5" /> Preview DOCX Format
           </a>
@@ -560,7 +560,7 @@ export function ReportsTab({ summaryData, taskId }: { summaryData: any; taskId?:
                   📥 Download Complete Evidence Package
                 </CardTitle>
                 <p className="text-xs text-slate-500">
-                  Export court-admissible reports featuring AI screenshot summaries, segment timelines, and transaction attributions.
+                  Export official assessment reports featuring AI screenshot summaries, segment timelines, and transaction attributions.
                 </p>
               </CardHeader>
               <CardContent className="pt-4">

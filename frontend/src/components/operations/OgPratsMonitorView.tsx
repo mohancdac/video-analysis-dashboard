@@ -152,7 +152,7 @@ export function OgPratsMonitorView() {
         <div className="bg-white border border-slate-200 rounded-xl p-4 text-center shadow-sm">
           <div className="text-[11px] font-bold text-slate-500 uppercase">Total Target Ledgers</div>
           <div className="text-2xl font-black text-slate-900 font-mono my-1">{detailedTasks.length}</div>
-          <div className="text-[11px] font-semibold text-slate-500">Forensic Reports</div>
+          <div className="text-[11px] font-semibold text-slate-500">Assessment Reports</div>
         </div>
       </div>
 

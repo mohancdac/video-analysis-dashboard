@@ -560,7 +560,7 @@ export function SimilarityTab({ taskId }: { taskId: string | null }) {
           <div className="section-header flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
               <Network className="w-4 h-4 text-slate-400" />
-              <span>Similar websites list & forensic evidence</span>
+              <span>Similar websites list & evidence</span>
             </div>
             {shown.length > 0 && (
               <span className="text-xs text-slate-500 font-normal">
@@ -629,7 +629,7 @@ export function SimilarityTab({ taskId }: { taskId: string | null }) {
                           <td colSpan={4} className="p-4">
                             <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
                               <Info className="w-3.5 h-3.5 text-indigo-500" />
-                              Forensic Evidence Matrix for {s.domain} (strongest first)
+                              Evidence Matrix for {s.domain} (strongest first)
                             </div>
                             <div className="space-y-1.5 bg-white border border-slate-200 rounded-lg p-3 shadow-2xs">
                               {s.evidence.map((e, i) => (

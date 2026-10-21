@@ -57,7 +57,7 @@ export function ManualUploadView() {
           <span>📂</span> Manual Evidence Upload
         </h2>
         <p className="text-sm text-slate-500 max-w-md mx-auto">
-          Upload screen recordings or video files directly for forensic OCR and AI transaction extraction.
+          Upload screen recordings or video files directly for OCR and AI transaction extraction.
         </p>
       </div>
 

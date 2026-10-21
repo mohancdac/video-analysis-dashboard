@@ -12,9 +12,6 @@ import { toast } from "sonner";
 import { formatDurationMinSec } from "@/lib/utils";
 import { useDashboardMetrics } from "@/hooks/useDashboardMetrics";
 import { OverviewTab } from "./tabs/OverviewTab";
-import { TimelineTab } from "./tabs/TimelineTab";
-import { BettingTab } from "./tabs/BettingTab";
-import { TransactionsTab } from "./tabs/TransactionsTab";
 import { SegmentExplorerTab } from "./tabs/SegmentExplorerTab";
 import { ReportsTab } from "./tabs/ReportsTab";
 import { DocxReportTab } from "./tabs/DocxReportTab";
@@ -546,15 +543,6 @@ export default function DashboardView() {
             <TabsTrigger value="overview" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               Overview
             </TabsTrigger>
-            <TabsTrigger value="timeline" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
-              Timeline
-            </TabsTrigger>
-            <TabsTrigger value="betting" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
-              Betting Analysis
-            </TabsTrigger>
-            <TabsTrigger value="transactions" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
-              Transactions
-            </TabsTrigger>
             <TabsTrigger value="explorer" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               Segment Explorer
             </TabsTrigger>
@@ -603,33 +591,6 @@ export default function DashboardView() {
               <div className="p-8 text-center bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl max-w-3xl mx-auto my-6">
                 <p className="text-slate-700 dark:text-slate-300 font-bold mb-1">No Video Segments Available</p>
                 <p className="text-xs text-slate-500">Video analysis metrics are not present for this task. You can still inspect OSINT & Social, APK Analysis, Security Checks, API Capture, Banking & Payment Intel, and OCR transcript search using the tabs above.</p>
-              </div>
-            )}
-          </TabsContent>
-          <TabsContent value="timeline">
-            {metrics ? (
-              <TimelineTab metrics={metrics} summaryData={summaryData} />
-            ) : (
-              <div className="p-8 text-center bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl max-w-3xl mx-auto my-6">
-                <p className="text-slate-500 text-xs">No timeline data available for this task.</p>
-              </div>
-            )}
-          </TabsContent>
-          <TabsContent value="betting">
-            {metrics ? (
-              <BettingTab metrics={metrics} />
-            ) : (
-              <div className="p-8 text-center bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl max-w-3xl mx-auto my-6">
-                <p className="text-slate-500 text-xs">No betting analysis data available for this task.</p>
-              </div>
-            )}
-          </TabsContent>
-          <TabsContent value="transactions">
-            {metrics ? (
-              <TransactionsTab metrics={metrics} />
-            ) : (
-              <div className="p-8 text-center bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl max-w-3xl mx-auto my-6">
-                <p className="text-slate-500 text-xs">No transaction funnel data available for this task.</p>
               </div>
             )}
           </TabsContent>

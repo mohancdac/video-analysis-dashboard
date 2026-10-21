@@ -11,6 +11,7 @@ import re
 from engine.generate_html_report import generate_html_report
 from engine.generate_docx_report import generate_docx_report, build_report_id, generate_docx_html_preview, ensure_court_pdf_and_pages
 from engine.generate_evidence_report import generate_evidence_report
+from engine.categorizer import get_task_category, categorize_all_tasks, categorize_url
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone
@@ -1742,7 +1743,7 @@ def list_analyses(db: Session = Depends(get_db)):
 
 @app.get("/analyses_detailed")
 def list_analyses_detailed(db: Session = Depends(get_db)):
-    """Lists all analyses with detailed status for the React sidebar."""
+    """Lists all analyses with detailed status and category tags for the React sidebar."""
     tasks = db.query(VideoTask).order_by(VideoTask.id.desc()).all()
     results = []
     for task in tasks:
@@ -1753,11 +1754,19 @@ def list_analyses_detailed(db: Session = Depends(get_db)):
                 report_id = resolve_task_report_id(task, output_dir).replace("/", "_")
             except Exception:
                 pass
+
+        cat_info = get_task_category(task.id)
+
         results.append({
             "id": str(task.id),
             "video_name": task.original_filename or f"Task {task.id}",
             "status": task.status,
             "progress": task.progress or 0.0,
+            "category": cat_info.get("category", "other"),
+            "category_label": cat_info.get("label", "Other / Inconclusive"),
+            "category_icon": cat_info.get("icon", "🌐"),
+            "category_badge_color": cat_info.get("badge_color", "slate"),
+            "category_confidence": cat_info.get("confidence", 0.50),
             "complaint_id": task.complaint_id,
             "complaint_date": getattr(task, "complaint_date", None),
             "job_id": getattr(task, "job_id", None),
@@ -1769,6 +1778,32 @@ def list_analyses_detailed(db: Session = Depends(get_db)):
             "error_message": task.error_message
         })
     return results
+
+
+@app.get("/categories/summary")
+@app.get("/api/categories/summary")
+def get_categories_summary():
+    """Returns task and seed accounts category breakdown."""
+    return categorize_all_tasks()
+
+
+class ClassifyUrlRequest(BaseModel):
+    url: str
+    html: Optional[str] = None
+
+
+@app.post("/api/categories/classify-url")
+@app.post("/categories/classify-url")
+def classify_arbitrary_url(req: ClassifyUrlRequest):
+    """Categorizes an arbitrary URL into gambling, crypto_gambling, crypto, affiliate_gateway, or other."""
+    return categorize_url(req.url, html=req.html)
+
+
+@app.get("/api/tasks/{task_id}/category")
+@app.get("/tasks/{task_id}/category")
+def get_task_category_endpoint(task_id: int):
+    """Returns detailed category intelligence for a specific task."""
+    return get_task_category(task_id)
 
 
 @app.get("/api/v1/ingestion/callbacks")

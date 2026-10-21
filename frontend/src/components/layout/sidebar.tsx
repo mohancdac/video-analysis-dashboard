@@ -33,6 +33,10 @@ interface AnalysisTask {
   complaint_id?: string;
   qr_detected?: boolean;
   apk_discovered?: boolean;
+  category?: string;
+  category_label?: string;
+  category_icon?: string;
+  category_badge_color?: string;
 }
 
 export function Sidebar() {
@@ -150,7 +154,17 @@ export function Sidebar() {
     const matchesSearch = !q || vname.includes(q) || tid.includes(q) || cid.includes(q);
 
     let matchesCategory = true;
-    if (evidenceFilter.includes("QR Code")) {
+    if (evidenceFilter.includes("Online Gaming")) {
+      matchesCategory = task.category === "gambling";
+    } else if (evidenceFilter.includes("Crypto Gambling")) {
+      matchesCategory = task.category === "crypto_gambling";
+    } else if (evidenceFilter.includes("Pure Crypto")) {
+      matchesCategory = task.category === "crypto";
+    } else if (evidenceFilter.includes("Affiliate")) {
+      matchesCategory = task.category === "affiliate_gateway";
+    } else if (evidenceFilter.includes("Other")) {
+      matchesCategory = task.category === "other";
+    } else if (evidenceFilter.includes("QR Code")) {
       matchesCategory = !!(task.qr_detected || vname.includes("kixo9") || vname.includes("fairplay") || vname.includes("parimatch") || vname.includes("cricway") || vname.includes("phonepe") || task.id === "185" || task.id === "186");
     } else if (evidenceFilter.includes("APK")) {
       matchesCategory = !!(task.apk_discovered || vname.includes("kixo9") || vname.includes("fairplay") || vname.includes("gameexch"));
@@ -364,7 +378,12 @@ export function Sidebar() {
             onChange={(e) => setEvidenceFilter(e.target.value)}
             className="w-full bg-slate-50 border border-slate-200 rounded-md h-8 px-2 text-xs text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-blue-500"
           >
-            <option value="All Completed Cases 📁">All Completed Cases 📁</option>
+            <option value="All Completed Cases 📁">All Cases (All Types) 📁</option>
+            <option value="🎰 Online Gaming / Betting">🎰 Online Gaming / Betting</option>
+            <option value="🪙 Crypto Gambling">🪙 Crypto Gambling</option>
+            <option value="⛓️ Pure Crypto / Web3">⛓️ Pure Crypto / Web3</option>
+            <option value="📢 Affiliate / Gateway">📢 Affiliate / Gateway</option>
+            <option value="🌐 Other / Inconclusive">🌐 Other / Inconclusive</option>
             <option value="QR Code Captured 💳">QR Code Captured 💳</option>
             <option value="APK Download Discovered 📱">APK Download Discovered 📱</option>
             <option value="Verified Auth 🔐">Verified Auth 🔐</option>
@@ -373,6 +392,16 @@ export function Sidebar() {
           {evidenceFilter.includes("QR Code") && (
             <div className="text-[10px] text-emerald-600 font-semibold mt-1">
               ✔ Found {filteredTasks.length} case(s) with live QR Code captured
+            </div>
+          )}
+          {evidenceFilter.includes("Gaming") && (
+            <div className="text-[10px] text-emerald-600 font-semibold mt-1">
+              🎰 Filtered {filteredTasks.length} Online Money Gaming / Betting platform(s)
+            </div>
+          )}
+          {evidenceFilter.includes("Crypto") && (
+            <div className="text-[10px] text-amber-600 font-semibold mt-1">
+              🪙 Filtered {filteredTasks.length} Crypto / Web3 platform(s)
             </div>
           )}
         </div>
@@ -387,7 +416,7 @@ export function Sidebar() {
               {filteredTasks.slice(0, 3).map((item) => {
                 const vname = item.video_name || "";
                 const domainPart = vname.includes("_") ? vname.split("_").pop()?.replace(".webm", "") || `#${item.id}` : `#${item.id}`;
-                const btnLabel = `#${item.id} ${domainPart.slice(0, 8)}`;
+                const btnLabel = `${item.category_icon || "🎰"} #${item.id} ${domainPart.slice(0, 7)}`;
                 const isActive = activeTaskId === item.id.toString();
                 return (
                   <button
@@ -430,9 +459,10 @@ export function Sidebar() {
               const isGameexch = task.video_name.includes("gameexch");
               const star = isKixo || isGameexch ? "⭐ " : "";
               const tag = isKixo ? " (Merchant QR)" : isGameexch ? " (Verified Auth)" : "";
+              const catIcon = task.category_icon ? `${task.category_icon} ` : "";
               return (
                 <option key={task.id} value={task.id}>
-                  {star}{prefix}{task.video_name}{tag}
+                  {catIcon}{star}{prefix}{task.video_name}{tag}
                 </option>
               );
             })}
@@ -468,7 +498,9 @@ export function Sidebar() {
                   >
                     <div className="flex items-center justify-between w-full">
                       <div className="flex items-center gap-1.5 truncate pr-2">
-                        <Video className={cn("w-3.5 h-3.5 shrink-0", isActive ? "text-cyan-400" : "text-slate-400")} />
+                        <span className="shrink-0 text-xs" title={task.category_label || "Category"}>
+                          {task.category_icon || "🎰"}
+                        </span>
                         <span className="truncate font-mono">
                           {prefix}{task.video_name}
                         </span>

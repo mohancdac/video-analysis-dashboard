@@ -40,6 +40,11 @@ interface TaskItem {
   completed_at?: string | null;
   processing_time_seconds?: number | null;
   error_message?: string | null;
+  category?: string;
+  category_label?: string;
+  category_icon?: string;
+  category_badge_color?: string;
+  category_confidence?: number;
 }
 
 export function PastReportsArchiveView() {
@@ -68,10 +73,18 @@ export function PastReportsArchiveView() {
   const [reinvestigatingTaskId, setReinvestigatingTaskId] = useState<string | null>(null);
   const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null);
 
+  const [siteCategoryFilter, setSiteCategoryFilter] = useState("all");
+
   const completedTasks = tasks.filter(
     (t) => t.status === "complete" || t.status === "completed"
   );
   const failedTasks = tasks.filter((t) => t.status === "error");
+
+  const gamblingCount = completedTasks.filter((t) => t.category === "gambling").length;
+  const cryptoGamblingCount = completedTasks.filter((t) => t.category === "crypto_gambling").length;
+  const cryptoCount = completedTasks.filter((t) => t.category === "crypto").length;
+  const affiliateCount = completedTasks.filter((t) => t.category === "affiliate_gateway").length;
+  const otherCount = completedTasks.filter((t) => t.category === "other").length;
 
   const handleRetryTask = async (taskId: string) => {
     setRetryingTaskId(taskId);
@@ -186,7 +199,12 @@ export function PastReportsArchiveView() {
         vname.includes("kixo9");
     }
 
-    return matchesSearch && matchesCategory;
+    let matchesSiteCategory = true;
+    if (siteCategoryFilter !== "all") {
+      matchesSiteCategory = (task.category || "other") === siteCategoryFilter;
+    }
+
+    return matchesSearch && matchesCategory && matchesSiteCategory;
   });
 
   const qrCasesCount = completedTasks.filter(
@@ -263,27 +281,47 @@ export function PastReportsArchiveView() {
       </div>
 
       {/* Filter and Search Controls */}
-      <div className="flex flex-col sm:flex-row gap-3 items-center justify-between">
-        <div className="relative w-full sm:w-96">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search domain, Task #, Complaint ID..."
-            className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl h-9 pl-9 pr-8 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-slate-900 dark:text-white"
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery("")}
-              className="absolute right-2.5 top-2 text-xs text-slate-400 hover:text-slate-600 font-bold"
+      <div className="flex flex-col xl:flex-row gap-3 items-stretch xl:items-center justify-between">
+        <div className="flex flex-col sm:flex-row items-center gap-2.5 w-full xl:w-auto">
+          {/* Search Box */}
+          <div className="relative w-full sm:w-80">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search domain, Task #, Complaint ID..."
+              className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl h-9 pl-9 pr-8 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-slate-900 dark:text-white"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery("")}
+                className="absolute right-2.5 top-2 text-xs text-slate-400 hover:text-slate-600 font-bold"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+
+          {/* 🏷️ Filter Cases By Type (Category Selector) */}
+          <div className="relative w-full sm:w-64">
+            <select
+              value={siteCategoryFilter}
+              onChange={(e) => setSiteCategoryFilter(e.target.value)}
+              className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl h-9 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer shadow-xs"
             >
-              ✕
-            </button>
-          )}
+              <option value="all">🏷️ All Types / Categories ({completedTasks.length})</option>
+              <option value="gambling">🎰 Online Gaming / Betting ({gamblingCount})</option>
+              <option value="crypto_gambling">🪙 Crypto Gambling ({cryptoGamblingCount})</option>
+              <option value="crypto">⛓️ Pure Crypto / Web3 ({cryptoCount})</option>
+              <option value="affiliate_gateway">📢 Affiliate / Gateway ({affiliateCount})</option>
+              <option value="other">🌐 Other / Inconclusive ({otherCount})</option>
+            </select>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
+        {/* Status / Evidence Filter Buttons */}
+        <div className="flex items-center gap-2 w-full xl:w-auto overflow-x-auto pb-1 xl:pb-0">
           <button
             onClick={() => setCategoryFilter("all")}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
@@ -410,13 +448,30 @@ export function PastReportsArchiveView() {
                       </td>
 
                       <td className="p-3.5 whitespace-nowrap">
-                        <div className="flex flex-wrap gap-1">
+                        <div className="flex flex-wrap items-center gap-1">
                           {task.status === "error" ? (
                             <span className="bg-rose-50 text-rose-800 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800 px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1" title={task.error_message || "Investigation failed"}>
                               <AlertTriangle className="w-2.5 h-2.5 text-rose-500" /> Pipeline Failed
                             </span>
                           ) : (
                             <>
+                              {task.category_label && (
+                                <span
+                                  className={
+                                    task.category === "gambling"
+                                      ? "bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800 px-1.5 py-0.5 rounded text-[10px] font-bold flex items-center gap-1"
+                                      : task.category === "crypto_gambling"
+                                      ? "bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800 px-1.5 py-0.5 rounded text-[10px] font-bold flex items-center gap-1"
+                                      : task.category === "crypto"
+                                      ? "bg-purple-50 text-purple-800 border border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800 px-1.5 py-0.5 rounded text-[10px] font-bold flex items-center gap-1"
+                                      : task.category === "affiliate_gateway"
+                                      ? "bg-blue-50 text-blue-800 border border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800 px-1.5 py-0.5 rounded text-[10px] font-bold flex items-center gap-1"
+                                      : "bg-slate-50 text-slate-600 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700 px-1.5 py-0.5 rounded text-[10px] font-medium flex items-center gap-1"
+                                  }
+                                >
+                                  <span>{task.category_icon || "🌐"}</span> {task.category_label}
+                                </span>
+                              )}
                               {hasQR && (
                                 <span className="bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800 px-1.5 py-0.5 rounded text-[10px] font-bold flex items-center gap-1">
                                   <QrCode className="w-2.5 h-2.5" /> QR Captured
@@ -427,7 +482,7 @@ export function PastReportsArchiveView() {
                                   <Smartphone className="w-2.5 h-2.5" /> APK
                                 </span>
                               )}
-                              {!hasQR && !hasAPK && (
+                              {!hasQR && !hasAPK && !task.category_label && (
                                 <span className="text-slate-400 text-[10px] italic">Standard Flow</span>
                               )}
                             </>

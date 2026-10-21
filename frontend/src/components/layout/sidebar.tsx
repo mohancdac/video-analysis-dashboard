@@ -368,43 +368,6 @@ export function Sidebar() {
           </div>
         </div>
 
-        {/* 🏷️ FILTER CASES BY TYPE */}
-        <div className="mb-3">
-          <label className="text-[11px] font-bold text-slate-500 block mb-1">
-            🏷️ Filter Cases By Type:
-          </label>
-          <select
-            value={evidenceFilter}
-            onChange={(e) => setEvidenceFilter(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-200 rounded-md h-8 px-2 text-xs text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-blue-500"
-          >
-            <option value="All Completed Cases 📁">All Cases (All Types) 📁</option>
-            <option value="🎰 Online Gaming / Betting">🎰 Online Gaming / Betting</option>
-            <option value="🪙 Crypto Gambling">🪙 Crypto Gambling</option>
-            <option value="⛓️ Pure Crypto / Web3">⛓️ Pure Crypto / Web3</option>
-            <option value="📢 Affiliate / Gateway">📢 Affiliate / Gateway</option>
-            <option value="🌐 Other / Inconclusive">🌐 Other / Inconclusive</option>
-            <option value="QR Code Captured 💳">QR Code Captured 💳</option>
-            <option value="APK Download Discovered 📱">APK Download Discovered 📱</option>
-            <option value="Verified Auth 🔐">Verified Auth 🔐</option>
-            <option value="Failed / Retry Needed 🚨">Failed / Retry Needed 🚨</option>
-          </select>
-          {evidenceFilter.includes("QR Code") && (
-            <div className="text-[10px] text-emerald-600 font-semibold mt-1">
-              ✔ Found {filteredTasks.length} case(s) with live QR Code captured
-            </div>
-          )}
-          {evidenceFilter.includes("Gaming") && (
-            <div className="text-[10px] text-emerald-600 font-semibold mt-1">
-              🎰 Filtered {filteredTasks.length} Online Money Gaming / Betting platform(s)
-            </div>
-          )}
-          {evidenceFilter.includes("Crypto") && (
-            <div className="text-[10px] text-amber-600 font-semibold mt-1">
-              🪙 Filtered {filteredTasks.length} Crypto / Web3 platform(s)
-            </div>
-          )}
-        </div>
 
         {/* ⭐ SUGGESTED QUICK SELECT PILLS */}
         {filteredTasks.length > 0 && (

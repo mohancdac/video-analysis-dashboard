@@ -2039,8 +2039,13 @@ def get_docx_report_manifest(task_id: str, regenerate: bool = False, db: Session
 @app.get("/api/tasks/{task_id}/report/docx-page/{page_num}")
 def get_docx_report_page_image(task_id: str, page_num: int, db: Session = Depends(get_db)):
     """Streams the rendered high-DPI A4 PNG for a specific page of the court report."""
-    page_file = Path(f"outputs/{task_id}/docx_pages/page-{page_num:02d}.png")
-    if not page_file.exists():
+    candidates = [
+        Path(f"outputs/{task_id}/docx_pages/page-{page_num}.png"),
+        Path(f"outputs/{task_id}/docx_pages/page-{page_num:02d}.png"),
+        Path(f"outputs/{task_id}/docx_pages/page-{page_num:03d}.png"),
+    ]
+    page_file = next((p for p in candidates if p.exists()), None)
+    if not page_file:
         task_id_int = None
         try:
             task_id_int = int(task_id)
@@ -2057,10 +2062,11 @@ def get_docx_report_page_image(task_id: str, page_num: int, db: Session = Depend
                     complaint_date=getattr(task, "complaint_date", None),
                     force_rebuild=False
                 )
+                page_file = next((p for p in candidates if p.exists()), None)
             except Exception:
                 pass
 
-    if not page_file.exists():
+    if not page_file or not page_file.exists():
         return JSONResponse(status_code=404, content={"detail": f"Page {page_num} not found"})
 
     return FileResponse(str(page_file), media_type="image/png", headers={"Cache-Control": "public, max-age=3600"})

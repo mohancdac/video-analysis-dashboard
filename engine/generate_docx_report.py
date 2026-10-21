@@ -1535,7 +1535,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         p_sim_desc.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         p_sim_desc.paragraph_format.space_after = Pt(4)
         r_sim_lead = p_sim_desc.add_run(
-            f"{target_domain} ({target_url}) was compared against {sites_db_count} other websites in the cyber forensic similarity database. "
+            f"{target_domain} ({target_url}) was compared against {sites_db_count} other websites in the similarity database. "
             f"The cross-platform similarity engine evaluates shared account-level tracking IDs, domain-management (DNS) accounts, "
             f"file storage repositories, source code fingerprints, and payment channels to identify syndication networks."
         )
@@ -1591,30 +1591,6 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
                 r_fb = p_fb.add_run(fb)
                 r_fb.font.name = "Cambria"
                 r_fb.font.size = Pt(9.5)
-
-        # Mandatory Statutory Legal Clause (per OGAI SOP)
-        if same_op_sites:
-            p_leg = doc.add_paragraph()
-            p_leg.paragraph_format.space_before = Pt(3)
-            p_leg.paragraph_format.space_after = Pt(6)
-            r_leg = p_leg.add_run(
-                "The shared operator-level identifiers indicate common administrative control of the websites listed in Table 3.1 under Section 69A of the Information Technology Act / Promotion and Regulation of Online Gaming Act, 2025."
-            )
-            r_leg.bold = True
-            r_leg.font.name = "Cambria"
-            r_leg.font.size = Pt(9.5)
-            r_leg.font.color.rgb = RGBColor(180, 40, 40)
-        elif possible_op_sites:
-            p_leg = doc.add_paragraph()
-            p_leg.paragraph_format.space_before = Pt(3)
-            p_leg.paragraph_format.space_after = Pt(6)
-            r_leg = p_leg.add_run(
-                "Potential administrative and technical correlations are noted in Table 3.1 for supervisory notice under the Information Technology Act / Promotion and Regulation of Online Gaming Act, 2025."
-            )
-            r_leg.bold = True
-            r_leg.font.name = "Cambria"
-            r_leg.font.size = Pt(9.5)
-            r_leg.font.color.rgb = RGBColor(140, 90, 20)
 
         # -------------------------------------------------------------
         # TABLE 3.1: CONSOLIDATED RELATED WEBSITES TABLE (5 Columns)

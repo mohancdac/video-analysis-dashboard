@@ -105,8 +105,8 @@ def get_lm_studio_active_model(base_url: str = None) -> str:
 _LM_STUDIO_VISION_DISABLED_UNTIL = 0
 
 
-def call_lm_studio_vision(image_path: str, prompt_text: str, base_url: str = None, timeout: float = 4.0) -> str:
-    """Calls LM Studio Vision API with fast failover and circuit breaker to prevent task stalling."""
+def call_lm_studio_vision(image_path: str, prompt_text: str, base_url: str = None, timeout: float = 100.0) -> str:
+    """Calls LM Studio Vision API with fast failover and smart retry handling."""
     global _LM_STUDIO_VISION_DISABLED_UNTIL
     if time.time() < _LM_STUDIO_VISION_DISABLED_UNTIL:
         return None
@@ -122,14 +122,14 @@ def call_lm_studio_vision(image_path: str, prompt_text: str, base_url: str = Non
             if not model_id:
                 continue
 
-            # Optimize image payload: Resize high-res screenshots to max 800px to dramatically reduce vision-token decoding latency
+            # Optimize image payload: Resize high-res screenshots to max 600px to dramatically reduce vision-token decoding latency
             import io
             with Image.open(image_path) as im:
                 im_copy = im.copy()
-                if max(im_copy.size) > 800:
-                    im_copy.thumbnail((800, 800), Image.Resampling.LANCZOS)
+                if max(im_copy.size) > 600:
+                    im_copy.thumbnail((600, 600), Image.Resampling.LANCZOS)
                 buf = io.BytesIO()
-                im_copy.convert("RGB").save(buf, format="JPEG", quality=85)
+                im_copy.convert("RGB").save(buf, format="JPEG", quality=80)
                 base64_image = base64.b64encode(buf.getvalue()).decode("utf-8")
 
             payload = {
@@ -150,8 +150,8 @@ def call_lm_studio_vision(image_path: str, prompt_text: str, base_url: str = Non
                         ]
                     }
                 ],
-                # 1000 tokens allows reasoning models (Gemma-4) to complete internal thinking and output full content
-                "max_tokens": 1000,
+                # 800 tokens allows reasoning models (Gemma-4) to complete internal thinking and output full content
+                "max_tokens": 800,
                 "temperature": 0.1
             }
 
@@ -193,8 +193,11 @@ def call_lm_studio_vision(image_path: str, prompt_text: str, base_url: str = Non
                         logger.info(f"LM Studio Vision ({model_id} on {url}) generated summary for {image_path}: {summary}")
                         return summary
         except Exception as e:
-            logger.warning(f"LM Studio Vision request to {url} failed: {e}. Enabling 3-minute fast circuit breaker.")
-            _LM_STUDIO_VISION_DISABLED_UNTIL = time.time() + 180
+            err_msg = str(e).lower()
+            logger.warning(f"LM Studio Vision request to {url} failed: {e}")
+            # Only engage cooldown if service is completely offline/refused, NOT on a single timeout
+            if "connection refused" in err_msg or "no route to host" in err_msg:
+                _LM_STUDIO_VISION_DISABLED_UNTIL = time.time() + 60
             continue
     return None
 
@@ -221,7 +224,7 @@ def generate_gemma4b_screenshot_caption(image_path: str, ocr_text: str = "", tar
         "Output ONLY the 2-3 sentences directly. Do NOT output labels, headings, quotes, or markdown formatting."
     )
 
-    raw = call_lm_studio_vision(image_path, prompt)
+    raw = call_lm_studio_vision(image_path, prompt, timeout=100.0)
     if not raw:
         return ""
 
@@ -238,7 +241,7 @@ def generate_segment_summary(
     banking_score: float = 0.0, 
     crypto_score: float = 0.0, 
     betting_score: float = 0.0,
-    timeout_seconds: float = 12.0
+    timeout_seconds: float = 100.0
 ) -> str:
     """
     Generates a concise 1-2 sentence forensic summary of a segment proof-frame screenshot.

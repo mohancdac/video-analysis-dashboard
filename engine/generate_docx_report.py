@@ -26,10 +26,13 @@ official updated MeitY/OGAI template specification (e.g., Telegram-OGAI/2026/...
 import os
 import sys
 import json
+import logging
 import hashlib
 from datetime import datetime
 from pathlib import Path
 import re
+
+logger = logging.getLogger(__name__)
 
 from docx import Document
 from docx.shared import Inches, Pt, RGBColor, Mm
@@ -513,33 +516,38 @@ def generate_segment_caption(seg, target_name, proof_cache=None):
             if len(clean) > 25:
                 extracted_narrative = clean
 
-    # 2. If no authentic Gemma-4B narrative exists yet, invoke LM Studio google/gemma-4-e4b on-demand (only if not already fallback heuristic)
-    if not extracted_narrative and not is_heuristic and proof_path and os.path.exists(proof_path):
-        try:
-            from engine.llm_summary import generate_gemma4b_screenshot_caption
-            gemma_caption = generate_gemma4b_screenshot_caption(
-                image_path=proof_path,
-                ocr_text=seg.get("ocr_text", ""),
-                target_name=target_name
-            )
-            if gemma_caption and len(gemma_caption.strip()) > 25:
-                extracted_narrative = gemma_caption.strip()
-
-                # Permanently enrich seg["ai_summary"] so segment_verdicts.json gets updated
-                bet_hits = seg.get("betting_hits", [])
-                tx_hits = seg.get("banking_hits", [])
-                bet_str = ", ".join(bet_hits).title() if bet_hits else "None detected"
-                tx_str = ", ".join(tx_hits).title() if tx_hits else "None detected"
-                seg["ai_summary"] = (
-                    "**Extracted Keywords**\n\n"
-                    f"* **Betting Signals:** {bet_str}\n"
-                    f"* **Transaction Signals:** {tx_str}\n\n"
-                    "**Screenshot Summary**\n"
-                    f"{extracted_narrative}"
+    # 2. If no authentic Gemma-4B narrative exists yet, invoke LM Studio google/gemma-4-e4b on-demand (budgeted max 2 per report generation)
+    if not extracted_narrative and proof_path and os.path.exists(proof_path):
+        on_demand_count = proof_cache.get("__on_demand_count__", 0) if proof_cache is not None else 0
+        if on_demand_count < 2:
+            try:
+                from engine.llm_summary import generate_gemma4b_screenshot_caption
+                gemma_caption = generate_gemma4b_screenshot_caption(
+                    image_path=proof_path,
+                    ocr_text=seg.get("ocr_text", ""),
+                    target_name=target_name
                 )
-                seg["gemma_caption"] = extracted_narrative
-        except Exception as e:
-            logger.warning(f"Error calling on-demand Gemma-4B caption for {proof_path}: {e}")
+                if proof_cache is not None:
+                    proof_cache["__on_demand_count__"] = on_demand_count + 1
+
+                if gemma_caption and len(gemma_caption.strip()) > 25:
+                    extracted_narrative = gemma_caption.strip()
+
+                    # Permanently enrich seg["ai_summary"] so segment_verdicts.json gets updated
+                    bet_hits = seg.get("betting_hits", [])
+                    tx_hits = seg.get("banking_hits", [])
+                    bet_str = ", ".join(bet_hits).title() if bet_hits else "None detected"
+                    tx_str = ", ".join(tx_hits).title() if tx_hits else "None detected"
+                    seg["ai_summary"] = (
+                        "**Extracted Keywords**\n\n"
+                        f"* **Betting Signals:** {bet_str}\n"
+                        f"* **Transaction Signals:** {tx_str}\n\n"
+                        "**Screenshot Summary**\n"
+                        f"{extracted_narrative}"
+                    )
+                    seg["gemma_caption"] = extracted_narrative
+            except Exception as e:
+                logger.warning(f"Error calling on-demand Gemma-4B caption for {proof_path}: {e}")
 
     if extracted_narrative:
         clean_narrative = " ".join([l.strip() for l in extracted_narrative.splitlines() if l.strip()])

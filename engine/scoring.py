@@ -335,9 +335,34 @@ from engine.llm_summary import generate_segment_summary
 
 def write_segment_verdicts(segments, segment_scores, output_dir="outputs", progress_callback=None):
     """
-    Writes per-segment verdicts into JSON file, including AI screenshot summaries generated in parallel.
+    Writes per-segment verdicts into JSON file, including AI screenshot summaries generated with smart caching
+    and priority keyframe selection to keep execution fast without hitting timeouts.
     """
     os.makedirs(output_dir, exist_ok=True)
+
+    # 1. Identify distinct keyframe proof paths prioritizing high-signal evidence
+    candidate_keyframes = []
+    seen_proofs = set()
+    for idx, (seg, score) in enumerate(zip(segments, segment_scores), start=1):
+        pf = seg.get("proof_frame")
+        if not pf or pf in seen_proofs:
+            continue
+        seen_proofs.add(pf)
+        qr_det = bool(seg.get("qrTexts"))
+        b_score = score.get("bankingContextPercentage", 0.0)
+        c_score = score.get("cryptoContextPercentage", 0.0)
+        bet_score = score.get("bettingContextPercentage", 0.0) if "bettingContextPercentage" in score else 0.0
+        ocr_len = len(seg.get("ocr_text", "").strip())
+        
+        # Priority score
+        prio = (150 if qr_det else 0) + (b_score * 2.5) + (c_score * 2.5) + (bet_score * 2.5) + min(ocr_len, 100)
+        candidate_keyframes.append((prio, pf))
+
+    # Top 6 distinct proof frames are allowed full local LLM synthesis (6 * ~25s = ~2.5 mins max)
+    candidate_keyframes.sort(key=lambda x: x[0], reverse=True)
+    allowed_llm_proofs = {pf for _, pf in candidate_keyframes[:6]}
+
+    proof_cache = {}
 
     def process_single_segment(idx, seg, score):
         proof_path = seg.get("proof_frame")
@@ -353,15 +378,30 @@ def write_segment_verdicts(segments, segment_scores, output_dir="outputs", progr
         c_score = score.get("cryptoContextPercentage", 0.0)
         bet_score = score.get("bettingContextPercentage", 0.0) if "bettingContextPercentage" in score else 0.0
 
-        ai_sum = generate_segment_summary(
-            image_path=proof_path,
-            ocr_text=ocr_txt,
-            qr_detected=qr_det,
-            banking_score=b_score,
-            crypto_score=c_score,
-            betting_score=bet_score,
-            timeout_seconds=12.0
-        )
+        if proof_path and proof_path in proof_cache:
+            ai_sum = proof_cache[proof_path]
+        elif proof_path and proof_path in allowed_llm_proofs:
+            ai_sum = generate_segment_summary(
+                image_path=proof_path,
+                ocr_text=ocr_txt,
+                qr_detected=qr_det,
+                banking_score=b_score,
+                crypto_score=c_score,
+                betting_score=bet_score,
+                timeout_seconds=100.0
+            )
+            proof_cache[proof_path] = ai_sum
+        else:
+            # Fast heuristic summary for secondary/routine navigation segments
+            ai_sum = generate_segment_summary(
+                image_path=None, # Bypasses LLM directly to rule-based summary
+                ocr_text=ocr_txt,
+                qr_detected=qr_det,
+                banking_score=b_score,
+                crypto_score=c_score,
+                betting_score=bet_score,
+                timeout_seconds=1.0
+            )
 
         return (idx, {
             "segment_index": idx,
@@ -381,7 +421,7 @@ def write_segment_verdicts(segments, segment_scores, output_dir="outputs", progr
             "ocr_text": ocr_txt
         })
 
-    # Execute segment AI summary tasks sequentially (max_workers=1) to prevent crashing local LM Studio
+    # Execute segment AI summary tasks sequentially (max_workers=1) to prevent overloading local LM Studio
     results_dict = {}
     with ThreadPoolExecutor(max_workers=1) as executor:
         futures = []

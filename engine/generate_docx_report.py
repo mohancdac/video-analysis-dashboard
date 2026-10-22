@@ -46,6 +46,89 @@ if str(BASE_DIR) not in sys.path:
 
 from engine.entity_extractor import extract_forensic_intelligence
 
+KIND_DISPLAY_NAMES = {
+    "wallet": "Crypto wallet",
+    "upi": "UPI ID",
+    "cashier_host": "Payment gateway host",
+    "gtm": "Google Tag Manager ID",
+    "ga": "Google Analytics ID",
+    "gads": "Google Ads ID",
+    "adsense": "AdSense ID",
+    "fbpixel": "Facebook Pixel ID",
+    "tiktok": "Tiktok Pixel ID",
+    "clarity": "Clarity Tracking ID",
+    "hotjar": "Hotjar ID",
+    "tawk": "Tawk Chat ID",
+    "intercom": "Intercom ID",
+    "livechat": "Livechat ID",
+    "sentry": "Sentry ID",
+    "firebase": "Firebase Project ID",
+    "onesignal": "Onesignal App ID",
+    "verify": "Verify",
+    "yandex": "Yandex Metrika ID",
+    "linkedin": "Linkedin Partner ID",
+    "segment": "Segment Write Key",
+    "mixpanel": "Mixpanel Token",
+    "heap": "Heap ID",
+    "amplitude": "Amplitude API Key",
+    "hubspot": "Hubspot Portal ID",
+    "drift": "Drift ID",
+    "clicky": "Clicky Site ID",
+    "marketo": "Marketo Munchkin ID",
+    "email": "E-mail",
+    "telegram": "Telegram",
+    "whatsapp": "WhatsApp",
+    "domain": "Certificate names the other site",
+    "cert": "Same TLS certificate",
+    "pubkey": "Same TLS key",
+    "ip": "Same server IP",
+    "mx": "Same mail server",
+    "ns": "Same DNS name-server pair",
+    "mention": "Names the other site in its code or API",
+    "bundle": "Identical JS/CSS files",
+    "api": "Same API endpoints",
+    "platform_id": "Affiliate / partner ID",
+    "auth_host": "Login backend",
+    "host": "Same storage folder",
+    "favicon": "Same icon",
+    "css_class": "Same style classes",
+    "shot": "Same-looking screenshot",
+    "global": "Same script variables",
+    "title": "Same title",
+    "cookie": "Same cookie names",
+    "header": "Custom request headers",
+    "tech": "Same technology stack",
+}
+
+LAYER_DISPLAY_NAMES = {
+    "financial": "Payment & Financial",
+    "identifier": "Tracking / affiliate IDs",
+    "contact": "Contacts",
+    "infrastructure": "Dedicated infrastructure",
+    "mention": "One site names the other",
+    "code": "Application code & APIs",
+    "platform": "Platform & Backend hosts",
+    "look": "Visual layout & styling",
+    "content": "Site metadata & content",
+    "stack": "Technology stack & cookies"
+}
+
+KIND_WEIGHTS = {
+    "wallet": 10, "upi": 10, "cashier_host": 8,
+    "gtm": 9, "ga": 9, "gads": 9, "adsense": 9, "fbpixel": 9, "tiktok": 9,
+    "clarity": 9, "hotjar": 9, "tawk": 9, "intercom": 9, "livechat": 9,
+    "sentry": 9, "firebase": 9, "onesignal": 9, "verify": 9, "yandex": 9,
+    "linkedin": 9, "segment": 9, "mixpanel": 9, "heap": 9, "amplitude": 9,
+    "hubspot": 9, "drift": 9, "clicky": 9, "marketo": 9,
+    "email": 8, "telegram": 8, "whatsapp": 8, "mention": 8, "pubkey": 8,
+    "domain": 9, "cert": 7, "ip": 7, "bundle": 7, "api": 7,
+    "mx": 6, "platform_id": 6,
+    "ns": 5, "auth_host": 8, "host": 5,
+    "favicon": 3, "css_class": 3, "shot": 3, "global": 3,
+    "title": 2, "cookie": 2, "header": 2, "tech": 2
+}
+
+
 
 def _add_hyperlink(paragraph, url, text=None, color="0563C1", underline=True, font_name="Cambria", font_size=Pt(9.5), bold=False, tooltip=None):
     """Adds an interactive, clickable hyperlink to a python-docx paragraph with hover tooltip and proper font styling."""
@@ -1517,7 +1600,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
                 if ev.get("kind") in ["auth_host", "host"] and ev.get("detail"):
                     d_txt = str(ev.get("detail"))
                     if "robuzz" in d_txt or ".lol" in d_txt or "cdn." in d_txt:
-                        platform_provider = "robuzz.lol (Central authentication & CDN gateway)"
+                        platform_provider = "robuzz.lol"
                         break
             if platform_provider:
                 break
@@ -1535,176 +1618,560 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         p_sim_desc.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         p_sim_desc.paragraph_format.space_after = Pt(4)
         r_sim_lead = p_sim_desc.add_run(
-            f"{target_domain} ({target_url}) was compared against {sites_db_count} other websites in the similarity database. "
-            f"The cross-platform similarity engine evaluates shared account-level tracking IDs, domain-management (DNS) accounts, "
-            f"file storage repositories, source code fingerprints, and payment channels to identify syndication networks."
+            f"{target_domain} ({target_url}) was compared with {sites_db_count} other websites in the similarity database. "
+            f"{len(same_op_sites)} website(s) are likely run by the same operator, {len(possible_op_sites)} show a possible operator link, "
+            f"and {len(same_software_sites)} run the same software platform without evidence of a common operator. "
+            f"The findings rest on identifiers that are shared on the technical backend of the websites and are listed per website below."
         )
         r_sim_lead.font.name = "Cambria"
         r_sim_lead.font.size = Pt(10)
 
-        # Executive Key Findings (Bulleted List)
-        findings_bullets = []
-        if same_op_sites:
-            names = ", ".join([s.get("domain", "") for s in same_op_sites[:4]])
-            findings_bullets.append(
-                f"{target_domain} is very likely run by the same operator as {len(same_op_sites)} other website(s): {names}."
-            )
-        if possible_op_sites:
-            p_names = ", ".join([s.get("domain", "") for s in possible_op_sites[:3]])
-            findings_bullets.append(
-                f"{len(possible_op_sites)} more website(s) possibly linked: {p_names} (shared infrastructure observed, pending corroboration)."
-            )
-        if platform_provider:
-            findings_bullets.append(
-                f"Likely platform / service provider: {platform_provider} (common software host used across syndicate platforms)."
-            )
+        # -------------------------------------------------------------
+        # HOW THE SIMILARITY IS DECIDED (METHODOLOGY & DUAL SCORING)
+        # -------------------------------------------------------------
+        p_mth_hdr = doc.add_paragraph()
+        p_mth_hdr.paragraph_format.space_before = Pt(6)
+        p_mth_hdr.paragraph_format.space_after = Pt(2)
+        r_mh = p_mth_hdr.add_run("How the similarity is decided")
+        r_mh.bold = True
+        r_mh.font.name = "Cambria"
+        r_mh.font.size = Pt(10.5)
+
+        p_mth_body = doc.add_paragraph()
+        p_mth_body.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        p_mth_body.paragraph_format.space_before = Pt(0)
+        p_mth_body.paragraph_format.space_after = Pt(6)
+        r_mb = p_mth_body.add_run(
+            "Two scores per pair of websites. Operator score - same owner: tracking and affiliate IDs, payment handles, contacts, dedicated infrastructure, one site naming the other. Template score - same software: identical code files, API structure, page structure, platform servers.\n"
+            "Weights 1-10 by how hard the evidence is to share by coincidence (UPI/wallet 10, tracking ID 9, contact 8 ... cookie name 2; full table in Annexure A). A value found on many websites loses weight (rarity), because it may belong to an agency or a common vendor.\n"
+            "Combination. Each shared item contributes p = weight/10 x rarity. Score = 1 - (1 - p1)(1 - p2)... - independent items add up but never exceed 100%.\n"
+            "Layers. Operator evidence is grouped into independent layers - payment, tracking / affiliate IDs, contacts, dedicated infrastructure, one site naming the other. A layer's strength is its strongest item. Many items from one layer (e.g. several tracking IDs) can come from a single shared account, so the relationship needs strength across layers, not only a high total score.\n"
+            "Relationship. Likely same operator: one operator evidence layer at or above 85%, or two layers at or above 60%. Possible link: operator score at or above 50%. Same software: template score at or above 50% with no operator evidence. Same software alone does not show common ownership."
+        )
+        r_mb.font.name = "Cambria"
+        r_mb.font.size = Pt(9.0)
+
+        # -------------------------------------------------------------
+        # TABLE 3.1-A: WEBSITES LIKELY RUN BY THE SAME OPERATOR
+        # -------------------------------------------------------------
+        op_sites_combined = same_op_sites + possible_op_sites
+        if op_sites_combined:
+            p_t31a_lbl = doc.add_paragraph()
+            p_t31a_lbl.paragraph_format.space_before = Pt(6)
+            p_t31a_lbl.paragraph_format.space_after = Pt(2)
+            r_t31a = p_t31a_lbl.add_run("Table 3.1-A - Websites likely run by the same operator (or possible operator link)")
+            r_t31a.bold = True
+            r_t31a.font.name = "Cambria"
+            r_t31a.font.size = Pt(10)
+
+            t_31a_widths = [Inches(0.40), Inches(1.85), Inches(1.70), Inches(0.75), Inches(0.75), Inches(1.55)]
+            t_31a = doc.add_table(rows=len(op_sites_combined) + 1, cols=6)
+            t_31a.alignment = WD_TABLE_ALIGNMENT.CENTER
+            _prevent_row_split(t_31a)
+            _set_table_grid_borders(t_31a, "000000", sz="4")
+
+            h_31a = ["No.", "Website (full URL)", "Relationship and reason", "Operator score", "Template score", "Key operator evidence"]
+            for h_i, h_txt in enumerate(h_31a):
+                c = t_31a.rows[0].cells[h_i]
+                c.width = t_31a_widths[h_i]
+                p = c.paragraphs[0]
+                if h_i in [0, 3, 4]:
+                    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                rn = p.add_run(h_txt)
+                rn.bold = True
+                rn.font.name = "Cambria"
+                rn.font.size = Pt(8.5)
+                _set_cell_background(c, "F1F5F9")
+                _set_cell_margins(c, top=25, bottom=25, left=30, right=30)
+
+            for r_i, s_obj in enumerate(op_sites_combined, start=1):
+                row = t_31a.rows[r_i]
+                s_dom = s_obj.get("domain", "")
+                s_url = f"https://{s_dom}" if not s_dom.startswith("http") else s_dom
+                s_tier = s_obj.get("tier", "weak")
+                s_op = s_obj.get("operator_score", 0.0)
+                s_tpl = s_obj.get("template_score", 0.0)
+                s_ev = s_obj.get("evidence", [])
+
+                # Determine detailed relationship rationale string
+                op_ev_items = [e for e in s_ev if e.get("group") == "operator"]
+                layers = {}
+                for e in op_ev_items:
+                    lk = e.get("layer", "other")
+                    layers[lk] = max(layers.get(lk, 0.0), e.get("p", 0.0))
+
+                rule_1a = any(p >= 0.85 for p in layers.values())
+                str_layer_name = ""
+                str_layer_val = 0.0
+                for lk, lv in layers.items():
+                    if lv > str_layer_val:
+                        str_layer_val = lv
+                        str_layer_name = LAYER_DISPLAY_NAMES.get(lk, lk)
+
+                layers_60 = [LAYER_DISPLAY_NAMES.get(lk, lk) for lk, lv in layers.items() if lv >= 0.60]
+                rule_1b = len(layers_60) >= 2
+
+                if rule_1a:
+                    rel_reason = f"Likely same operator:\n{str_layer_name} layer alone is strong ({str_layer_val*100:.0f}%)"
+                elif rule_1b:
+                    rel_reason = f"Likely same operator:\n2 independent layers at 60%+ ({', '.join(layers_60)})"
+                elif s_op >= 0.50:
+                    rel_reason = f"Possible operator link:\noperator score {s_op*100:.1f}%, single layer corroboration pending"
+                else:
+                    rel_reason = "Related infrastructure"
+
+                # Key operator evidence snippet
+                ev_snippets = []
+                for e in op_ev_items[:3]:
+                    kn = KIND_DISPLAY_NAMES.get(e.get("kind"), e.get("kind"))
+                    dt = e.get("detail", "")
+                    dt_str = ", ".join(str(x) for x in dt) if isinstance(dt, list) else str(dt)
+                    if len(dt_str) > 35:
+                        dt_str = dt_str[:32] + "…"
+                    ev_snippets.append(f"{kn}: {dt_str}")
+                key_ev_str = "\n".join(ev_snippets) if ev_snippets else "Shared network infrastructure"
+
+                row.cells[0].paragraphs[0].text = str(r_i)
+                row.cells[0].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+                p_dom = row.cells[1].paragraphs[0]
+                r_d = p_dom.add_run(s_url)
+                r_d.bold = True
+                r_d.font.name = "Cambria"
+                r_d.font.size = Pt(8.5)
+
+                row.cells[2].paragraphs[0].text = rel_reason
+                row.cells[3].paragraphs[0].text = f"{s_op*100:.1f}%"
+                row.cells[3].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+                row.cells[4].paragraphs[0].text = f"{s_tpl*100:.1f}%"
+                row.cells[4].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+                row.cells[5].paragraphs[0].text = key_ev_str
+
+                for c_idx, cell in enumerate(row.cells):
+                    cell.width = t_31a_widths[c_idx]
+                    if len(cell.paragraphs[0].runs) > 0 and c_idx != 1:
+                        cell.paragraphs[0].runs[0].font.name = "Cambria"
+                        cell.paragraphs[0].runs[0].font.size = Pt(8.0)
+                    _set_cell_background(cell, "FFFFFF")
+                    _set_cell_margins(cell, top=20, bottom=20, left=25, right=25)
+
+        # -------------------------------------------------------------
+        # TABLE 3.1-B: WEBSITES RUNNING THE SAME SOFTWARE PLATFORM
+        # -------------------------------------------------------------
         if same_software_sites:
-            s_names = ", ".join([s.get("domain", "") for s in same_software_sites[:3]])
-            findings_bullets.append(
-                f"{len(same_software_sites)} website(s) share underlying technical software or layout fingerprints ({s_names}); no direct common beneficial ownership identified."
+            p_t31b_lbl = doc.add_paragraph()
+            p_t31b_lbl.paragraph_format.space_before = Pt(6)
+            p_t31b_lbl.paragraph_format.space_after = Pt(2)
+            r_t31b = p_t31b_lbl.add_run("Table 3.1-B - Websites running the same software (no common operator shown)")
+            r_t31b.bold = True
+            r_t31b.font.name = "Cambria"
+            r_t31b.font.size = Pt(10)
+
+            t_31b_widths = [Inches(0.40), Inches(2.20), Inches(1.10), Inches(3.30)]
+            t_31b = doc.add_table(rows=len(same_software_sites) + 1, cols=4)
+            t_31b.alignment = WD_TABLE_ALIGNMENT.CENTER
+            _prevent_row_split(t_31b)
+            _set_table_grid_borders(t_31b, "000000", sz="4")
+
+            h_31b = ["No.", "Website (full URL)", "Template score", "Key software evidence"]
+            for h_i, h_txt in enumerate(h_31b):
+                c = t_31b.rows[0].cells[h_i]
+                c.width = t_31b_widths[h_i]
+                p = c.paragraphs[0]
+                if h_i in [0, 2]:
+                    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                rn = p.add_run(h_txt)
+                rn.bold = True
+                rn.font.name = "Cambria"
+                rn.font.size = Pt(8.5)
+                _set_cell_background(c, "F1F5F9")
+                _set_cell_margins(c, top=25, bottom=25, left=30, right=30)
+
+            for r_i, s_obj in enumerate(same_software_sites, start=len(op_sites_combined) + 1):
+                row = t_31b.rows[r_i - len(op_sites_combined)]
+                s_dom = s_obj.get("domain", "")
+                s_url = f"https://{s_dom}" if not s_dom.startswith("http") else s_dom
+                s_tpl = s_obj.get("template_score", 0.0)
+                s_ev = s_obj.get("evidence", [])
+
+                tpl_snippets = []
+                for e in s_ev[:3]:
+                    kn = KIND_DISPLAY_NAMES.get(e.get("kind"), e.get("kind"))
+                    dt = e.get("detail", "")
+                    dt_str = ", ".join(str(x) for x in dt) if isinstance(dt, list) else str(dt)
+                    if len(dt_str) > 55:
+                        dt_str = dt_str[:52] + "…"
+                    tpl_snippets.append(f"{kn}: {dt_str}")
+                key_tpl_str = "\n".join(tpl_snippets) if tpl_snippets else "Shared frontend styles and page structure"
+
+                row.cells[0].paragraphs[0].text = str(r_i)
+                row.cells[0].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+                p_dom = row.cells[1].paragraphs[0]
+                r_d = p_dom.add_run(s_url)
+                r_d.bold = True
+                r_d.font.name = "Cambria"
+                r_d.font.size = Pt(8.5)
+
+                row.cells[2].paragraphs[0].text = f"{s_tpl*100:.1f}%"
+                row.cells[2].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+                row.cells[3].paragraphs[0].text = key_tpl_str
+
+                for c_idx, cell in enumerate(row.cells):
+                    cell.width = t_31b_widths[c_idx]
+                    if len(cell.paragraphs[0].runs) > 0 and c_idx != 1:
+                        cell.paragraphs[0].runs[0].font.name = "Cambria"
+                        cell.paragraphs[0].runs[0].font.size = Pt(8.0)
+                    _set_cell_background(cell, "FFFFFF")
+                    _set_cell_margins(cell, top=20, bottom=20, left=25, right=25)
+
+            p_t31b_note = doc.add_paragraph()
+            p_t31b_note.paragraph_format.space_before = Pt(2)
+            p_t31b_note.paragraph_format.space_after = Pt(4)
+            r_nb = p_t31b_note.add_run("Note: a shared software platform is common among white-label gaming sites and does not by itself establish a common operator.")
+            r_nb.italic = True
+            r_nb.font.name = "Cambria"
+            r_nb.font.size = Pt(8.0)
+
+        # -------------------------------------------------------------
+        # SCORE BREAKDOWN PER WEBSITE (DETAILED MATHEMATICAL BREAKDOWNS)
+        # -------------------------------------------------------------
+        breakdown_sites = op_sites_combined[:5]
+        if breakdown_sites:
+            p_sb_hdr = doc.add_paragraph()
+            p_sb_hdr.paragraph_format.space_before = Pt(8)
+            p_sb_hdr.paragraph_format.space_after = Pt(2)
+            r_sbh = p_sb_hdr.add_run("Score breakdown per website")
+            r_sbh.bold = True
+            r_sbh.font.name = "Cambria"
+            r_sbh.font.size = Pt(11)
+
+            p_sb_intro = doc.add_paragraph()
+            p_sb_intro.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+            p_sb_intro.paragraph_format.space_before = Pt(0)
+            p_sb_intro.paragraph_format.space_after = Pt(6)
+            r_sbi = p_sb_intro.add_run(
+                "For each website: every operator-level item shared with the assessed site (weight and contribution after rarity; the score can be checked by hand), then the same items grouped into layers, then the relationship rules checked in order."
             )
+            r_sbi.font.name = "Cambria"
+            r_sbi.font.size = Pt(9.0)
 
-        if not findings_bullets:
-            if similar_sites:
-                s_names = ", ".join([s.get("domain", "") for s in similar_sites[:3]])
-                findings_bullets.append(
-                    f"{len(similar_sites)} website(s) share technical software / infrastructure signatures ({s_names}); no direct common ownership identified."
-                )
-            else:
-                findings_bullets.append(
-                    "No direct common-operator links or shared syndicate infrastructure identified in the similarity database."
-                )
+            for b_idx, s_obj in enumerate(breakdown_sites, start=1):
+                s_dom = s_obj.get("domain", "")
+                s_tier = s_obj.get("tier", "weak")
+                s_op = s_obj.get("operator_score", 0.0)
+                s_tpl = s_obj.get("template_score", 0.0)
+                s_ev = s_obj.get("evidence", [])
 
-        if findings_bullets:
-            p_kf_lbl = doc.add_paragraph()
-            p_kf_lbl.paragraph_format.space_before = Pt(2)
-            p_kf_lbl.paragraph_format.space_after = Pt(1)
-            r_kfl = p_kf_lbl.add_run("Key Findings:")
-            r_kfl.bold = True
-            r_kfl.font.name = "Cambria"
-            r_kfl.font.size = Pt(10.5)
+                tier_disp = "Likely same operator" if s_tier in ["mirror", "likely_same_operator"] else ("Possible operator link" if s_tier == "possible_link" else "Same software only")
 
-            for fb in findings_bullets:
-                p_fb = doc.add_paragraph(style='List Bullet')
-                p_fb.paragraph_format.space_before = Pt(0)
-                p_fb.paragraph_format.space_after = Pt(1.5)
-                r_fb = p_fb.add_run(fb)
-                r_fb.font.name = "Cambria"
-                r_fb.font.size = Pt(9.5)
+                # Subheading: 1. domain - Relation
+                p_sh = doc.add_paragraph()
+                p_sh.paragraph_format.space_before = Pt(6)
+                p_sh.paragraph_format.space_after = Pt(2)
+                r_sh = p_sh.add_run(f"{b_idx}. {s_dom} - {tier_disp}")
+                r_sh.bold = True
+                r_sh.font.name = "Cambria"
+                r_sh.font.size = Pt(10)
+                r_sh.font.color.rgb = RGBColor(30, 70, 120)
+
+                op_evidence = [e for e in s_ev if e.get("group") == "operator"]
+                table_ev = op_evidence if op_evidence else s_ev[:5]
+
+                if table_ev:
+                    t_ev = doc.add_table(rows=len(table_ev) + 1, cols=4)
+                    t_ev.alignment = WD_TABLE_ALIGNMENT.CENTER
+                    _prevent_row_split(t_ev)
+                    _set_table_grid_borders(t_ev, "000000", sz="4")
+                    t_ev_widths = [Inches(2.0), Inches(3.2), Inches(0.8), Inches(1.0)]
+
+                    headers = ["Parameter", "Shared value", "Weight", "Contribution p"]
+                    for h_i, h_t in enumerate(headers):
+                        cell = t_ev.rows[0].cells[h_i]
+                        cell.width = t_ev_widths[h_i]
+                        p = cell.paragraphs[0]
+                        if h_i in [2, 3]:
+                            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                        rn = p.add_run(h_t)
+                        rn.bold = True
+                        rn.font.name = "Cambria"
+                        rn.font.size = Pt(8.5)
+                        _set_cell_background(cell, "F1F5F9")
+                        _set_cell_margins(cell, top=20, bottom=20, left=25, right=25)
+
+                    for r_i, ev in enumerate(table_ev, start=1):
+                        row = t_ev.rows[r_i]
+                        k = ev.get("kind", "")
+                        p_name = KIND_DISPLAY_NAMES.get(k, k.replace("_", " ").title())
+                        d = ev.get("detail", "")
+                        d_str = ", ".join(str(x) for x in d) if isinstance(d, list) else str(d)
+                        if len(d_str) > 75:
+                            d_str = d_str[:72] + "…"
+                        w = KIND_WEIGHTS.get(k, 5)
+                        p_val = ev.get("p", 0.0)
+
+                        row.cells[0].paragraphs[0].text = p_name
+                        row.cells[1].paragraphs[0].text = d_str
+                        row.cells[2].paragraphs[0].text = str(w)
+                        row.cells[2].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+                        row.cells[3].paragraphs[0].text = f"{p_val:.3f}"
+                        row.cells[3].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+                        for c_i, c in enumerate(row.cells):
+                            c.width = t_ev_widths[c_i]
+                            if len(c.paragraphs[0].runs) > 0:
+                                c.paragraphs[0].runs[0].font.name = "Cambria"
+                                c.paragraphs[0].runs[0].font.size = Pt(8.0)
+                            _set_cell_background(c, "FFFFFF")
+                            _set_cell_margins(c, top=15, bottom=15, left=25, right=25)
+
+                # Operator score formula
+                if op_evidence:
+                    formula_parts = " x ".join([f"(1 - {e['p']:.3f})" for e in op_evidence])
+                    prod_val = 1.0
+                    for e in op_evidence:
+                        prod_val *= (1.0 - e.get("p", 0.0))
+                    op_score_calc = 1.0 - prod_val
+
+                    p_calc = doc.add_paragraph()
+                    p_calc.paragraph_format.space_before = Pt(3)
+                    p_calc.paragraph_format.space_after = Pt(2)
+                    r_lbl = p_calc.add_run("Operator score: ")
+                    r_lbl.bold = True
+                    r_lbl.font.name = "Cambria"
+                    r_lbl.font.size = Pt(8.5)
+
+                    calc_str = f"1 - [{formula_parts}] = 1 - {prod_val:.3f} = {op_score_calc*100:.1f}%\n"
+                    r_val = p_calc.add_run(calc_str)
+                    r_val.font.name = "Cambria"
+                    r_val.font.size = Pt(8.5)
+
+                    # Template summary
+                    tpl_evidence = [e for e in s_ev if e.get("group") == "template"]
+                    tpl_summary_items = []
+                    for te in tpl_evidence[:5]:
+                        t_name = KIND_DISPLAY_NAMES.get(te.get("kind"), te.get("kind"))
+                        tpl_summary_items.append(f"{t_name} ({te.get('p', 0.0):.2f})")
+                    if len(tpl_evidence) > 5:
+                        tpl_summary_items.append(f"{len(tpl_evidence)-5} more")
+
+                    r_tpl_lbl = p_calc.add_run("Template evidence (summary): ")
+                    r_tpl_lbl.bold = True
+                    r_tpl_lbl.font.name = "Cambria"
+                    r_tpl_lbl.font.size = Pt(8.5)
+
+                    tpl_str = f"{'; '.join(tpl_summary_items)} = {s_tpl*100:.1f}%"
+                    r_tpl_val = p_calc.add_run(tpl_str)
+                    r_tpl_val.font.name = "Cambria"
+                    r_tpl_val.font.size = Pt(8.5)
+
+                # How the relationship was decided
+                p_dec_hdr = doc.add_paragraph()
+                p_dec_hdr.paragraph_format.space_before = Pt(4)
+                p_dec_hdr.paragraph_format.space_after = Pt(2)
+                r_dh = p_dec_hdr.add_run("How the relationship was decided")
+                r_dh.bold = True
+                r_dh.italic = True
+                r_dh.font.name = "Cambria"
+                r_dh.font.size = Pt(9.0)
+
+                layers = {}
+                layer_items = {}
+                for e in op_evidence:
+                    lk = e.get("layer", "other")
+                    layers[lk] = max(layers.get(lk, 0.0), e.get("p", 0.0))
+                    kn = KIND_DISPLAY_NAMES.get(e.get("kind"), e.get("kind"))
+                    layer_items.setdefault(lk, []).append(kn)
+
+                if layers:
+                    t_lyr = doc.add_table(rows=len(layers) + 1, cols=3)
+                    t_lyr.alignment = WD_TABLE_ALIGNMENT.CENTER
+                    _prevent_row_split(t_lyr)
+                    _set_table_grid_borders(t_lyr, "000000", sz="4")
+                    t_lyr_widths = [Inches(2.2), Inches(3.5), Inches(1.3)]
+
+                    t_lyr.rows[0].cells[0].paragraphs[0].text = "Operator layer"
+                    t_lyr.rows[0].cells[1].paragraphs[0].text = "Items in this layer"
+                    t_lyr.rows[0].cells[2].paragraphs[0].text = "Layer strength"
+                    t_lyr.rows[0].cells[2].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+                    for c_i, c in enumerate(t_lyr.rows[0].cells):
+                        c.width = t_lyr_widths[c_i]
+                        if len(c.paragraphs[0].runs) > 0:
+                            c.paragraphs[0].runs[0].bold = True
+                            c.paragraphs[0].runs[0].font.name = "Cambria"
+                            c.paragraphs[0].runs[0].font.size = Pt(8.5)
+                        _set_cell_background(c, "F1F5F9")
+                        _set_cell_margins(c, top=15, bottom=15, left=25, right=25)
+
+                    for l_idx, (lk, lv) in enumerate(layers.items(), start=1):
+                        row = t_lyr.rows[l_idx]
+                        l_name = LAYER_DISPLAY_NAMES.get(lk, lk.replace("_", " ").title())
+                        items_str = ", ".join(layer_items.get(lk, []))
+
+                        row.cells[0].paragraphs[0].text = l_name
+                        row.cells[1].paragraphs[0].text = items_str
+                        row.cells[2].paragraphs[0].text = f"{lv*100:.1f}%"
+                        row.cells[2].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+                        for c_i, c in enumerate(row.cells):
+                            c.width = t_lyr_widths[c_i]
+                            if len(c.paragraphs[0].runs) > 0:
+                                c.paragraphs[0].runs[0].font.name = "Cambria"
+                                c.paragraphs[0].runs[0].font.size = Pt(8.0)
+                            _set_cell_background(c, "FFFFFF")
+                            _set_cell_margins(c, top=12, bottom=12, left=25, right=25)
+
+                # Decision rules table
+                rule_1a_met = any(p >= 0.85 for p in layers.values())
+                strongest_layer_name = ""
+                strongest_layer_val = 0.0
+                for lk, lv in layers.items():
+                    if lv > strongest_layer_val:
+                        strongest_layer_val = lv
+                        strongest_layer_name = LAYER_DISPLAY_NAMES.get(lk, lk)
+
+                layers_60 = [LAYER_DISPLAY_NAMES.get(lk, lk) for lk, lv in layers.items() if lv >= 0.60]
+                rule_1b_met = len(layers_60) >= 2
+                rule_2_met = s_op >= 0.50
+                rule_3_met = s_tpl >= 0.50
+
+                rules_data = [
+                    (
+                        "1. Likely same operator (a): one layer at or above 85%",
+                        f"strongest layer: {strongest_layer_name} {strongest_layer_val*100:.1f}%" if strongest_layer_name else "no operator layer",
+                        "Yes" if rule_1a_met else "No"
+                    ),
+                    (
+                        "1. Likely same operator (b): 2 layers at or above 60%",
+                        f"{len(layers_60)} layer(s): {', '.join(layers_60)}" if layers_60 else "0 layer(s) at 60%+",
+                        "Yes" if rule_1b_met else "No"
+                    ),
+                    (
+                        "2. Possible operator link: operator score at or above 50%",
+                        f"operator score {s_op*100:.1f}%",
+                        "Yes" if rule_2_met else "No"
+                    ),
+                    (
+                        "3. Same software: template score at or above 50%",
+                        f"template score {s_tpl*100:.1f}%",
+                        "Yes" if rule_3_met else "No"
+                    ),
+                ]
+
+                t_rul = doc.add_table(rows=len(rules_data) + 1, cols=3)
+                t_rul.alignment = WD_TABLE_ALIGNMENT.CENTER
+                _prevent_row_split(t_rul)
+                _set_table_grid_borders(t_rul, "000000", sz="4")
+                t_rul_widths = [Inches(2.8), Inches(3.2), Inches(1.0)]
+
+                t_rul.rows[0].cells[0].paragraphs[0].text = "Rule (checked in order; first Yes decides)"
+                t_rul.rows[0].cells[1].paragraphs[0].text = "This website"
+                t_rul.rows[0].cells[2].paragraphs[0].text = "Met?"
+                t_rul.rows[0].cells[2].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+                for c_i, c in enumerate(t_rul.rows[0].cells):
+                    c.width = t_rul_widths[c_i]
+                    if len(c.paragraphs[0].runs) > 0:
+                        c.paragraphs[0].runs[0].bold = True
+                        c.paragraphs[0].runs[0].font.name = "Cambria"
+                        c.paragraphs[0].runs[0].font.size = Pt(8.5)
+                    _set_cell_background(c, "F1F5F9")
+                    _set_cell_margins(c, top=15, bottom=15, left=25, right=25)
+
+                for r_idx, (r_name, r_sub, r_met) in enumerate(rules_data, start=1):
+                    row = t_rul.rows[r_idx]
+                    row.cells[0].paragraphs[0].text = r_name
+                    row.cells[1].paragraphs[0].text = r_sub
+                    row.cells[2].paragraphs[0].text = r_met
+                    row.cells[2].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+                    if r_met == "Yes":
+                        row.cells[2].paragraphs[0].runs[0].bold = True
+
+                    for c_i, c in enumerate(row.cells):
+                        c.width = t_rul_widths[c_i]
+                        if len(c.paragraphs[0].runs) > 0:
+                            c.paragraphs[0].runs[0].font.name = "Cambria"
+                            c.paragraphs[0].runs[0].font.size = Pt(8.0)
+                        _set_cell_background(c, "FFFFFF")
+                        _set_cell_margins(c, top=12, bottom=12, left=25, right=25)
+
+                # Result callout
+                if rule_1a_met:
+                    res_txt = f"Likely same operator - {strongest_layer_name} layer alone is strong ({strongest_layer_val*100:.0f}%)."
+                elif rule_1b_met:
+                    res_txt = f"Likely same operator - {len(layers_60)} independent layers at 60%+ ({', '.join(layers_60)})."
+                elif rule_2_met:
+                    res_txt = f"Possible operator link - operator score {s_op*100:.1f}%, but no single layer reaches 85% and only {len(layers_60)} layer(s) reach 60%."
+                elif rule_3_met:
+                    res_txt = f"Same software only - template score {s_tpl*100:.1f}% with no common operator evidence."
+                else:
+                    res_txt = "Related infrastructure - weak or shared network signatures."
+
+                p_res = doc.add_paragraph()
+                p_res.paragraph_format.space_before = Pt(3)
+                p_res.paragraph_format.space_after = Pt(6)
+                r_rb = p_res.add_run("Result: ")
+                r_rb.bold = True
+                r_rb.font.name = "Cambria"
+                r_rb.font.size = Pt(8.5)
+                r_rt = p_res.add_run(res_txt)
+                r_rt.font.name = "Cambria"
+                r_rt.font.size = Pt(8.5)
 
         # -------------------------------------------------------------
-        # TABLE 3.1: CONSOLIDATED RELATED WEBSITES TABLE (5 Columns)
+        # SUSPECTED PLATFORM / SERVICE PROVIDER
         # -------------------------------------------------------------
-        p_t_lbl = doc.add_paragraph()
-        p_t_lbl.paragraph_format.space_before = Pt(4)
-        p_t_lbl.paragraph_format.space_after = Pt(2)
-        r_tl = p_t_lbl.add_run("Table 3.1: Related Websites Identified via Technical Similarity Analysis")
-        r_tl.bold = True
-        r_tl.font.name = "Cambria"
-        r_tl.font.size = Pt(10)
+        if platform_provider:
+            p_prov_hdr = doc.add_paragraph()
+            p_prov_hdr.paragraph_format.space_before = Pt(6)
+            p_prov_hdr.paragraph_format.space_after = Pt(2)
+            r_prh = p_prov_hdr.add_run("Suspected platform / service provider")
+            r_prh.bold = True
+            r_prh.font.name = "Cambria"
+            r_prh.font.size = Pt(10)
 
-        t_sim_widths = [Inches(0.45), Inches(2.2), Inches(1.3), Inches(0.95), Inches(2.3)]
-        t_sim = doc.add_table(rows=len(similar_sites) + 1, cols=5)
-        t_sim.alignment = WD_TABLE_ALIGNMENT.CENTER
-        _prevent_row_split(t_sim)
-        _set_table_grid_borders(t_sim, "000000", sz="4")
+            t_prov = doc.add_table(rows=2, cols=3)
+            t_prov.alignment = WD_TABLE_ALIGNMENT.CENTER
+            _prevent_row_split(t_prov)
+            _set_table_grid_borders(t_prov, "000000", sz="4")
+            t_prov_widths = [Inches(1.8), Inches(2.4), Inches(2.8)]
 
-        sim_headers = [
-            "No.",
-            "Website (full URL)",
-            "Relation",
-            "Confidence",
-            "Why / Key Evidence"
-        ]
-        for s_idx, s_name in enumerate(sim_headers):
-            cell = t_sim.rows[0].cells[s_idx]
-            cell.width = t_sim_widths[s_idx]
-            p = cell.paragraphs[0]
-            if s_idx in [0, 2, 3]:
-                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            r = p.add_run(s_name)
-            r.bold = True
-            r.font.name = "Cambria"
-            r.font.size = Pt(8.5)
-            _set_cell_background(cell, "F1F5F9")
-            _set_cell_margins(cell, top=30, bottom=30, left=35, right=35)
+            t_prov.rows[0].cells[0].paragraphs[0].text = "Backend host"
+            t_prov.rows[0].cells[1].paragraphs[0].text = "Used as"
+            t_prov.rows[0].cells[2].paragraphs[0].text = "Also used by"
 
-        for s_row_idx, sim in enumerate(similar_sites, start=1):
-            row = t_sim.rows[s_row_idx]
-            sim_domain = sim.get("domain", "")
-            sim_full_url = f"https://{sim_domain}" if not sim_domain.startswith("http") else sim_domain
-            sim_tier_raw = sim.get("tier", "weak")
-
-            if sim_tier_raw in ["mirror", "likely_same_operator"]:
-                sim_rel_disp = "Same operator"
-                conf_level = "High"
-            elif sim_tier_raw == "possible_link":
-                sim_rel_disp = "Possibly same operator"
-                conf_level = "Medium"
-            elif sim_tier_raw == "same_template":
-                sim_rel_disp = "Same software only"
-                conf_level = "Low"
-            else:
-                sim_rel_disp = "Related infrastructure"
-                conf_level = "Low"
-
-            op_score_num = sim.get('operator_score', 0.0) * 100
-            conf_disp = f"{conf_level}\n({op_score_num:.0f}%)" if op_score_num > 0 else f"{conf_level}\n({sim.get('template_score', 0.0) * 100:.0f}%)"
-
-            # Build plain-language "Why" evidence summary
-            ev_list = sim.get("evidence", [])
-            why_parts = []
-            if isinstance(ev_list, list):
-                for ev in ev_list:
-                    kind = ev.get("kind", "")
-                    detail = ev.get("detail", "")
-                    if kind == "mention":
-                        why_parts.append("Website code names the other site")
-                    elif kind in ["gtm", "ga"]:
-                        why_parts.append(f"Same Google tracking account ({', '.join(detail) if isinstance(detail, list) else detail})")
-                    elif kind == "ns":
-                        why_parts.append(f"Same DNS management account ({', '.join(detail) if isinstance(detail, list) else detail})")
-                    elif kind in ["host", "cashier_host"]:
-                        why_parts.append(f"Same file-storage / CDN ({detail})")
-                    elif kind == "platform_id":
-                        why_parts.append(f"Same affiliate / partner code ({', '.join(detail) if isinstance(detail, list) else detail})")
-                    elif kind == "bundle":
-                        why_parts.append("Same website source code bundles")
-                    elif kind == "api":
-                        why_parts.append("Same backend API architecture")
-                    elif kind == "auth_host":
-                        why_parts.append(f"Same login server ({', '.join(detail) if isinstance(detail, list) else detail})")
-                    elif kind in ["favicon", "css_class", "shot"]:
-                        why_parts.append("Same page design & visual styling")
-            why_str = "; ".join(why_parts[:3]) if why_parts else "Shared template & network signatures."
-            if not why_str.endswith("."):
-                why_str += "."
-
-            # Populate row (NO hyperlinks, full literal URL as plain text per SOP)
-            row.cells[0].paragraphs[0].text = str(s_row_idx)
-            row.cells[0].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-
-            p_dom = row.cells[1].paragraphs[0]
-            r_d = p_dom.add_run(sim_full_url)
-            r_d.bold = True
-            r_d.font.name = "Cambria"
-            r_d.font.size = Pt(8.5)
-
-            row.cells[2].paragraphs[0].text = sim_rel_disp
-            row.cells[2].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-
-            row.cells[3].paragraphs[0].text = conf_disp
-            row.cells[3].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-
-            row.cells[4].paragraphs[0].text = why_str
-
-            for c_i, c in enumerate(row.cells):
-                c.width = t_sim_widths[c_i]
-                if len(c.paragraphs[0].runs) > 0 and c_i != 1:
+            for c_i, c in enumerate(t_prov.rows[0].cells):
+                c.width = t_prov_widths[c_i]
+                if len(c.paragraphs[0].runs) > 0:
+                    c.paragraphs[0].runs[0].bold = True
                     c.paragraphs[0].runs[0].font.name = "Cambria"
                     c.paragraphs[0].runs[0].font.size = Pt(8.5)
+                _set_cell_background(c, "F1F5F9")
+                _set_cell_margins(c, top=20, bottom=20, left=25, right=25)
+
+            also_used_list = [s.get("domain", "") for s in similar_sites[:5] if s.get("domain") != target_domain]
+            t_prov.rows[1].cells[0].paragraphs[0].text = platform_provider
+            t_prov.rows[1].cells[1].paragraphs[0].text = "live-data server, login backend, CDN folder"
+            t_prov.rows[1].cells[2].paragraphs[0].text = ", ".join(also_used_list) if also_used_list else "Syndicate cluster nodes"
+
+            for c_i, c in enumerate(t_prov.rows[1].cells):
+                c.width = t_prov_widths[c_i]
+                if len(c.paragraphs[0].runs) > 0:
+                    c.paragraphs[0].runs[0].font.name = "Cambria"
+                    c.paragraphs[0].runs[0].font.size = Pt(8.0)
                 _set_cell_background(c, "FFFFFF")
-                _set_cell_margins(c, top=30, bottom=30, left=35, right=35)
+                _set_cell_margins(c, top=15, bottom=15, left=25, right=25)
+
+            p_prov_note = doc.add_paragraph()
+            p_prov_note.paragraph_format.space_before = Pt(2)
+            p_prov_note.paragraph_format.space_after = Pt(6)
+            r_pnt = p_prov_note.add_run(
+                "The legal entity behind the backend host was not identified by the similarity analysis. Shared live-data feeds are likely third-party data vendors and are not treated as the service provider."
+            )
+            r_pnt.italic = True
+            r_pnt.font.name = "Cambria"
+            r_pnt.font.size = Pt(8.0)
 
         # -------------------------------------------------------------
         # CLUE & INFRASTRUCTURE SHARING MATRIX ("What each website shares")

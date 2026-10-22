@@ -2832,16 +2832,18 @@ def ensure_court_pdf_and_pages(output_dir: str, task_id: str = "N/A", complaint_
         except Exception:
             pass
 
+    now_ts = int(time.time())
     manifest = {
         "task_id": str(task_id),
         "total_pages": total_pages,
         "pdf_filename": "court_evidence_report.pdf",
         "docx_filename": "evidence_report.docx",
+        "updated_at": now_ts,
         "pages": [
             {
                 "page_number": idx + 1,
                 "filename": f.name,
-                "url": f"/api/tasks/{task_id}/report/docx-page/{idx + 1}",
+                "url": f"/api/tasks/{task_id}/report/docx-page/{idx + 1}?v={int(f.stat().st_mtime)}",
                 "title": f"Page {idx + 1}"
             }
             for idx, f in enumerate(page_files)

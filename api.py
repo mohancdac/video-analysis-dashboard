@@ -2172,10 +2172,15 @@ def get_docx_report_page_image(task_id: str, page_num: int, db: Session = Depend
             except Exception:
                 pass
 
-    if not page_file or not page_file.exists():
-        return JSONResponse(status_code=404, content={"detail": f"Page {page_num} not found"})
-
-    return FileResponse(str(page_file), media_type="image/png", headers={"Cache-Control": "public, max-age=3600"})
+    return FileResponse(
+        str(page_file),
+        media_type="image/png",
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Pragma": "no-cache",
+            "Expires": "0"
+        }
+    )
 
 
 @app.get("/tasks/{task_id}/report/docx-pdf")

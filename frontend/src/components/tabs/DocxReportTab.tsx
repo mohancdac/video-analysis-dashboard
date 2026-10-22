@@ -58,6 +58,7 @@ export function DocxReportTab({
 }) {
   const activeTaskId = taskId || summaryData?.task_id || summaryData?.id || "227";
   const [manifest, setManifest] = useState<DocxManifest | null>(null);
+  const [cacheBuster, setCacheBuster] = useState<number>(() => Date.now());
   const [isLoading, setIsLoading] = useState(true);
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [viewMode, setViewMode] = useState<"pages" | "pdf">("pages");
@@ -67,6 +68,12 @@ export function DocxReportTab({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  const getPageUrl = (url: string) => {
+    if (!url) return "";
+    const sep = url.includes("?") ? "&" : "?";
+    return `${url}${sep}_cb=${cacheBuster}`;
+  };
 
   const reportId =
     manifest?.report_id ||
@@ -89,6 +96,7 @@ export function DocxReportTab({
         `/api/tasks/${activeTaskId}/report/docx-manifest${force ? "?regenerate=true" : ""}`
       );
       setManifest(res.data);
+      setCacheBuster(Date.now());
       if (force) {
         toast.success("✔ Assessment report & pages regenerated successfully!");
       }
@@ -437,7 +445,7 @@ export function DocxReportTab({
                   >
                     <div className="relative rounded overflow-hidden border border-slate-700/80 bg-white aspect-[210/297] shadow-xs">
                       <img
-                        src={p.url}
+                        src={getPageUrl(p.url)}
                         alt={`Page ${p.page_number}`}
                         className="w-full h-full object-cover select-none pointer-events-none"
                         loading="lazy"
@@ -485,7 +493,7 @@ export function DocxReportTab({
                     {/* Authentic White Paper Sheet */}
                     <div className="w-full bg-white rounded-xs shadow-[0_20px_50px_rgba(0,0,0,0.7)] border border-slate-700/50 overflow-hidden transition-transform duration-200 hover:shadow-[0_25px_60px_rgba(0,0,0,0.85)]">
                       <img
-                        src={p.url}
+                        src={getPageUrl(p.url)}
                         alt={`Official Assessment Report Page ${p.page_number}`}
                         className="w-full h-auto block select-none pointer-events-none"
                         loading={p.page_number <= 3 ? "eager" : "lazy"}

@@ -516,8 +516,10 @@ def generate_segment_caption(seg, target_name, proof_cache=None):
             if len(clean) > 25:
                 extracted_narrative = clean
 
-    # 2. If no authentic Gemma-4B narrative exists yet, invoke LM Studio google/gemma-4-e4b on-demand (budgeted max 2 per report generation)
-    if not extracted_narrative and proof_path and os.path.exists(proof_path):
+    # 2. On-demand LLM vision captioning is only invoked if explicitly requested via environment variable;
+    # otherwise we use fast, deterministic forensic fallbacks to guarantee instant (<2s) report generation.
+    enable_on_demand_llm = os.environ.get("ENABLE_ON_DEMAND_LLM_IN_DOCX", "false").lower() in ("true", "1")
+    if enable_on_demand_llm and not extracted_narrative and proof_path and os.path.exists(proof_path):
         on_demand_count = proof_cache.get("__on_demand_count__", 0) if proof_cache is not None else 0
         if on_demand_count < 2:
             try:
@@ -1621,43 +1623,52 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
                 if platform_provider:
                     break
 
-        # Lead narrative
+        # Lead narrative in simple, direct language
+        total_matched = len(similar_sites)
+        findings_parts = []
+        if same_op_sites:
+            findings_parts.append(f"{len(same_op_sites)} likely operated by the same owner")
+        if possible_op_sites:
+            findings_parts.append(f"{len(possible_op_sites)} showing a possible ownership link")
+        if same_software_sites:
+            findings_parts.append(f"{len(same_software_sites)} running on the same software platform")
+
+        findings_text = ", ".join(findings_parts) if findings_parts else "no matching infrastructure identified"
+
         p_sim_desc = doc.add_paragraph()
         p_sim_desc.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         p_sim_desc.paragraph_format.space_after = Pt(4)
         r_sim_lead = p_sim_desc.add_run(
-            f"{target_domain} ({target_url}) was compared with {sites_db_count} other websites in the similarity database. "
-            f"{len(same_op_sites)} website(s) are likely run by the same operator, {len(possible_op_sites)} show a possible operator link, "
-            f"and {len(same_software_sites)} run the same software platform without evidence of a common operator. "
-            f"The findings rest on identifiers that are shared on the technical backend of the websites and are listed per website below."
+            f"The target website {target_domain} ({target_url}) was cross-referenced and analyzed against all {sites_db_count} websites recorded in the similarity database. "
+            f"From this cross-comparison, technical parameter matching identified {total_matched} correlated website(s) ({findings_text}). "
+            f"The cross-platform similarity is evaluated across two distinct parameters:"
         )
         r_sim_lead.font.name = "Cambria"
         r_sim_lead.font.size = Pt(10)
 
-        # -------------------------------------------------------------
-        # HOW THE SIMILARITY IS DECIDED (METHODOLOGY & DUAL SCORING)
-        # -------------------------------------------------------------
-        p_mth_hdr = doc.add_paragraph()
-        p_mth_hdr.paragraph_format.space_before = Pt(6)
-        p_mth_hdr.paragraph_format.space_after = Pt(2)
-        r_mh = p_mth_hdr.add_run("How the similarity is decided")
-        r_mh.bold = True
-        r_mh.font.name = "Cambria"
-        r_mh.font.size = Pt(10.5)
+        # Bullet 1: Same Owner Score
+        p_b1 = doc.add_paragraph(style='List Bullet')
+        p_b1.paragraph_format.space_before = Pt(1)
+        p_b1.paragraph_format.space_after = Pt(1)
+        r1_b = p_b1.add_run("Same Owner Score: ")
+        r1_b.bold = True
+        r1_b.font.name = "Cambria"
+        r1_b.font.size = Pt(9.5)
+        r1_t = p_b1.add_run("Measures whether websites are controlled by the same owner or operator, based on shared payment handles, tracking/affiliate IDs, and direct support contacts.")
+        r1_t.font.name = "Cambria"
+        r1_t.font.size = Pt(9.5)
 
-        p_mth_body = doc.add_paragraph()
-        p_mth_body.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-        p_mth_body.paragraph_format.space_before = Pt(0)
-        p_mth_body.paragraph_format.space_after = Pt(6)
-        r_mb = p_mth_body.add_run(
-            "Two scores per pair of websites. Operator score - same owner: tracking and affiliate IDs, payment handles, contacts, dedicated infrastructure, one site naming the other. Template score - same software: identical code files, API structure, page structure, platform servers.\n"
-            "Weights 1-10 by how hard the evidence is to share by coincidence (UPI/wallet 10, tracking ID 9, contact 8 ... cookie name 2; full table in Annexure A). A value found on many websites loses weight (rarity), because it may belong to an agency or a common vendor.\n"
-            "Combination. Each shared item contributes p = weight/10 x rarity. Score = 1 - (1 - p1)(1 - p2)... - independent items add up but never exceed 100%.\n"
-            "Layers. Operator evidence is grouped into independent layers - payment, tracking / affiliate IDs, contacts, dedicated infrastructure, one site naming the other. A layer's strength is its strongest item. Many items from one layer (e.g. several tracking IDs) can come from a single shared account, so the relationship needs strength across layers, not only a high total score.\n"
-            "Relationship. Likely same operator: one operator evidence layer at or above 85%, or two layers at or above 60%. Possible link: operator score at or above 50%. Same software: template score at or above 50% with no operator evidence. Same software alone does not show common ownership."
-        )
-        r_mb.font.name = "Cambria"
-        r_mb.font.size = Pt(9.0)
+        # Bullet 2: Same Software Score
+        p_b2 = doc.add_paragraph(style='List Bullet')
+        p_b2.paragraph_format.space_before = Pt(1)
+        p_b2.paragraph_format.space_after = Pt(6)
+        r2_b = p_b2.add_run("Same Software Score: ")
+        r2_b.bold = True
+        r2_b.font.name = "Cambria"
+        r2_b.font.size = Pt(9.5)
+        r2_t = p_b2.add_run("Measures whether websites use the same gaming software platform, source code, and page templates (typical of turnkey/white-label platform providers).")
+        r2_t.font.name = "Cambria"
+        r2_t.font.size = Pt(9.5)
 
         # -------------------------------------------------------------
         # TABLE 3.1-A: WEBSITES LIKELY RUN BY THE SAME OPERATOR
@@ -1667,18 +1678,18 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
             p_t31a_lbl = doc.add_paragraph()
             p_t31a_lbl.paragraph_format.space_before = Pt(6)
             p_t31a_lbl.paragraph_format.space_after = Pt(2)
-            r_t31a = p_t31a_lbl.add_run("Table 3.1-A - Websites likely run by the same operator (or possible operator link)")
+            r_t31a = p_t31a_lbl.add_run("Table 3.1-A - Websites likely run by the same owner (or possible owner link)")
             r_t31a.bold = True
             r_t31a.font.name = "Cambria"
             r_t31a.font.size = Pt(10)
 
-            t_31a_widths = [Inches(0.40), Inches(1.85), Inches(1.70), Inches(0.75), Inches(0.75), Inches(1.55)]
+            t_31a_widths = [Inches(0.35), Inches(2.15), Inches(1.35), Inches(0.75), Inches(0.75), Inches(1.40)]
             t_31a = doc.add_table(rows=len(op_sites_combined) + 1, cols=6)
             t_31a.alignment = WD_TABLE_ALIGNMENT.CENTER
             _prevent_row_split(t_31a)
             _set_table_grid_borders(t_31a, "000000", sz="4")
 
-            h_31a = ["No.", "Website (full URL)", "Relationship and reason", "Operator score", "Template score", "Key operator evidence"]
+            h_31a = ["No.", "Website (full URL)", "Verdict", "Same owner", "Same software", "Key shared parameters"]
             for h_i, h_txt in enumerate(h_31a):
                 c = t_31a.rows[0].cells[h_i]
                 c.width = t_31a_widths[h_i]
@@ -1701,14 +1712,13 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
                 s_tpl = s_obj.get("template_score", 0.0)
                 s_ev = s_obj.get("evidence", [])
 
-                # Determine detailed relationship rationale string
+                # Simple verdict wording without mathematical jargon
                 op_ev_items = [e for e in s_ev if e.get("group") == "operator"]
                 layers = {}
                 for e in op_ev_items:
                     lk = e.get("layer", "other")
                     layers[lk] = max(layers.get(lk, 0.0), e.get("p", 0.0))
 
-                rule_1a = any(p >= 0.85 for p in layers.values())
                 str_layer_name = ""
                 str_layer_val = 0.0
                 for lk, lv in layers.items():
@@ -1716,15 +1726,12 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
                         str_layer_val = lv
                         str_layer_name = LAYER_DISPLAY_NAMES.get(lk, lk)
 
-                layers_60 = [LAYER_DISPLAY_NAMES.get(lk, lk) for lk, lv in layers.items() if lv >= 0.60]
-                rule_1b = len(layers_60) >= 2
-
-                if rule_1a:
-                    rel_reason = f"Likely same operator:\n{str_layer_name} layer alone is strong ({str_layer_val*100:.0f}%)"
-                elif rule_1b:
-                    rel_reason = f"Likely same operator:\n2 independent layers at 60%+ ({', '.join(layers_60)})"
-                elif s_op >= 0.50:
-                    rel_reason = f"Possible operator link:\noperator score {s_op*100:.1f}%, single layer corroboration pending"
+                if s_tier == "mirror":
+                    rel_reason = "Mirror website\n(Identical platform)"
+                elif s_tier == "likely_same_operator":
+                    rel_reason = f"Likely same owner\n({str_layer_name})" if str_layer_name else "Likely same owner"
+                elif s_tier == "possible_link" or s_op >= 0.50:
+                    rel_reason = f"Possible owner link\n({str_layer_name})" if str_layer_name else "Possible owner link"
                 else:
                     rel_reason = "Related infrastructure"
 
@@ -1770,18 +1777,18 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
             p_t31b_lbl = doc.add_paragraph()
             p_t31b_lbl.paragraph_format.space_before = Pt(6)
             p_t31b_lbl.paragraph_format.space_after = Pt(2)
-            r_t31b = p_t31b_lbl.add_run("Table 3.1-B - Websites running the same software (no common operator shown)")
+            r_t31b = p_t31b_lbl.add_run("Table 3.1-B - Websites running the same software platform")
             r_t31b.bold = True
             r_t31b.font.name = "Cambria"
             r_t31b.font.size = Pt(10)
 
-            t_31b_widths = [Inches(0.40), Inches(2.20), Inches(1.10), Inches(3.30)]
+            t_31b_widths = [Inches(0.35), Inches(2.20), Inches(1.10), Inches(2.60)]
             t_31b = doc.add_table(rows=len(same_software_sites) + 1, cols=4)
             t_31b.alignment = WD_TABLE_ALIGNMENT.CENTER
             _prevent_row_split(t_31b)
             _set_table_grid_borders(t_31b, "000000", sz="4")
 
-            h_31b = ["No.", "Website (full URL)", "Template score", "Key software evidence"]
+            h_31b = ["No.", "Website (full URL)", "Same software score", "Key shared software parameters"]
             for h_i, h_txt in enumerate(h_31b):
                 c = t_31b.rows[0].cells[h_i]
                 c.width = t_31b_widths[h_i]
@@ -1836,7 +1843,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
             p_t31b_note = doc.add_paragraph()
             p_t31b_note.paragraph_format.space_before = Pt(2)
             p_t31b_note.paragraph_format.space_after = Pt(4)
-            r_nb = p_t31b_note.add_run("Note: a shared software platform is common among white-label gaming sites and does not by itself establish a common operator.")
+            r_nb = p_t31b_note.add_run("Note: A shared software platform is common among turnkey gaming providers and does not by itself establish common ownership.")
             r_nb.italic = True
             r_nb.font.name = "Cambria"
             r_nb.font.size = Pt(8.0)
@@ -1846,9 +1853,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         p_ref_dossier.paragraph_format.space_before = Pt(6)
         p_ref_dossier.paragraph_format.space_after = Pt(6)
         r_ref = p_ref_dossier.add_run(
-            "Note: A complete forensic evidence dossier—including line-by-line parameter inventories, shared JavaScript bundle hashes, "
-            "tracking IDs, API schemas, and mathematical scoring derivations—is compiled in the standalone Detailed Technical Similarity Report (.docx) "
-            "available for download from the investigation console."
+            "Note: Detailed line-by-line evidence matrices, shared code bundle hashes, tracking IDs, and mathematical scoring formulas are compiled in the dedicated Detailed Technical Similarity Report (.docx), available for direct download from the Similarity Check tab."
         )
         r_ref.italic = True
         r_ref.font.name = "Cambria"

@@ -73,8 +73,22 @@ export function SystemTaskManagerModal() {
 
   useEffect(() => {
     fetchStatus();
-    const interval = setInterval(fetchStatus, 4000);
-    return () => clearInterval(interval);
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      fetchStatus();
+    }, 4000);
+
+    const handleVisibilityChange = () => {
+      if (typeof document !== "undefined" && !document.hidden) {
+        fetchStatus();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
   }, []);
 
   const handleCancelTask = async (taskId: number) => {
@@ -183,13 +197,19 @@ export function SystemTaskManagerModal() {
                     FastAPI Engine (8000)
                   </span>
                   <div className="flex items-center gap-2">
-                    {isBackendHealthy ? (
+                    {isBackendHealthy === true ? (
                       <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                    ) : isBackendHealthy === null ? (
+                      <RotateCw className="w-4 h-4 text-slate-400 animate-spin" />
                     ) : (
                       <XCircle className="w-4 h-4 text-red-500" />
                     )}
                     <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                      {isBackendHealthy ? "Connected" : "Disconnected"}
+                      {isBackendHealthy === true
+                        ? "Connected"
+                        : isBackendHealthy === null
+                        ? "Checking..."
+                        : "Disconnected"}
                     </span>
                   </div>
                 </div>

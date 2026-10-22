@@ -332,7 +332,11 @@ export function DocxReportTab({
                       : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 text-slate-700 dark:text-slate-200"
                   }`}
                 >
-                  {sec.name.replace(/Mule Intel/i, "Payment Intel").replace(/Mule/i, "Payment")}
+                  {sec.name
+                    .replace(/3\.1\s*(Syndicate\s*&\s*Similarity|Syndicate Infrastructure\s*&\s*Similarity Analysis)/i, "3.1 Similarity Analysis")
+                    .replace(/3\.2\s*(Cashier\s*&\s*Payment Intel|Cashier Flow\s*&\s*Payment Account Intelligence)/i, "3.2 Payment Account Details")
+                    .replace(/Mule Intel/i, "Payment Account Details")
+                    .replace(/Mule/i, "Payment")}
                 </button>
               ))
             ) : (

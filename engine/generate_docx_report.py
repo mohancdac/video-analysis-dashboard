@@ -1051,10 +1051,10 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     ]
     curr_page = 5
     if similar_sites:
-        toc_items.append(("   3.1 Syndicate Infrastructure & Similarity Analysis", str(curr_page)))
+        toc_items.append(("   3.1 Similarity Analysis", str(curr_page)))
         curr_page += 1
     if has_cashier_intel:
-        toc_items.append(("   3.2 Cashier Flow & Payment Account Intelligence", str(curr_page)))
+        toc_items.append(("   3.2 Payment Account Details", str(curr_page)))
         curr_page += 1
     toc_items.append(("4. Screenshots", str(curr_page)))
     curr_page += 1
@@ -1579,7 +1579,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
 
     # -------------------------------------------------------------
     # -------------------------------------------------------------
-    # SECTION 3.1: RELATED WEBSITES (SIMILARITY & SYNDICATE ANALYSIS)
+    # SECTION 3.1: SIMILARITY ANALYSIS
     # -------------------------------------------------------------
     if similar_sites:
         p_sim_sep = doc.add_paragraph()
@@ -1589,7 +1589,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         h3_1 = doc.add_paragraph()
         h3_1.paragraph_format.space_before = Pt(6)
         h3_1.paragraph_format.space_after = Pt(6)
-        r_h3_1 = h3_1.add_run("3.1 Related Websites (Similarity Analysis)")
+        r_h3_1 = h3_1.add_run("3.1 Similarity Analysis")
         r_h3_1.bold = True
         r_h3_1.font.size = Pt(12)
         r_h3_1.font.name = "Cambria"
@@ -2161,7 +2161,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
             also_used_list = [s.get("domain", "") for s in similar_sites[:5] if s.get("domain") != target_domain]
             t_prov.rows[1].cells[0].paragraphs[0].text = platform_provider
             t_prov.rows[1].cells[1].paragraphs[0].text = "live-data server, login backend, CDN folder"
-            t_prov.rows[1].cells[2].paragraphs[0].text = ", ".join(also_used_list) if also_used_list else "Syndicate cluster nodes"
+            t_prov.rows[1].cells[2].paragraphs[0].text = ", ".join(also_used_list) if also_used_list else "Related network websites"
 
             for c_i, c in enumerate(t_prov.rows[1].cells):
                 c.width = t_prov_widths[c_i]
@@ -2266,7 +2266,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         p_note.paragraph_format.space_before = Pt(3)
         p_note.paragraph_format.space_after = Pt(8)
         r_n = p_note.add_run(
-            "Note: Ownership clues demonstrate shared administrative control and common syndicate operation. Software clues indicate platform sharing or white-label engine tenancy; software clues alone do not establish common beneficial ownership."
+            "Note: Ownership clues show shared management between websites. Software clues show that websites use the same platform or technical template."
         )
         r_n.italic = True
         r_n.font.name = "Cambria"
@@ -2276,7 +2276,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         p_post_sim.paragraph_format.space_after = Pt(8)
 
     # -------------------------------------------------------------
-    # SECTION 3.2: CASHIER FLOW & MULE FINANCIAL INTELLIGENCE
+    # SECTION 3.2: PAYMENT ACCOUNT DETAILS
     # -------------------------------------------------------------
     if has_cashier_intel:
         p_mule_sep = doc.add_paragraph()
@@ -2286,7 +2286,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         h3_2 = doc.add_paragraph()
         h3_2.paragraph_format.space_before = Pt(6)
         h3_2.paragraph_format.space_after = Pt(6)
-        r_h3_2 = h3_2.add_run("3.2 Cashier Flow & Payment Account Intelligence")
+        r_h3_2 = h3_2.add_run("3.2 Payment Account Details")
         r_h3_2.bold = True
         r_h3_2.font.size = Pt(12)
         r_h3_2.font.name = "Cambria"
@@ -2296,11 +2296,10 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         p_mule_desc.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         p_mule_desc.paragraph_format.space_after = Pt(8)
         r_mule_lead = p_mule_desc.add_run(
-            f"Forensic network inspection and cashier session telemetry identified structured peer-to-peer (P2P) banking intermediaries "
-            f"deployed by the operators of {target_domain}. Clandestine betting operations systematically circumvent regulated payment "
-            f"gateways and Merchant Category Codes (MCC 7995) by utilizing rotating mule accounts and unverified UPI virtual payment addresses. "
-            f"Players are instructed to deposit funds to third-party individual accounts and upload the 12-digit Unique Transaction Reference (UTR) "
-            f"number for manual transaction reconciliation, evidencing unauthorized money laundering and financial evasion."
+            f"Technical inspection and payment session monitoring identified payment channels and accounts used on {target_domain}. "
+            f"The platform accepts user deposits through payment accounts, UPI IDs, and direct bank transfers. "
+            f"Users are guided to send money directly to third-party accounts and share their payment reference (UTR) "
+            f"number for deposit verification."
         )
         r_mule_lead.font.name = "Cambria"
         r_mule_lead.font.size = Pt(10)
@@ -2308,13 +2307,13 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         # 2-Column Table of Forensic Financial Parameters
         mule_params = []
         if upis:
-            mule_params.append(("Primary Payment Mechanism", "Unified Payments Interface (UPI) / Peer-to-Peer IMPS"))
-            mule_params.append(("Identified Beneficiary VPA(s)", ", ".join(upis)))
+            mule_params.append(("Primary Payment Method", "Unified Payments Interface (UPI) / Direct Transfer"))
+            mule_params.append(("Identified UPI ID(s)", ", ".join(upis)))
         elif crypto_list:
-            mule_params.append(("Primary Payment Mechanism", "Cryptocurrency Asset Transfer"))
+            mule_params.append(("Primary Payment Method", "Cryptocurrency Asset Transfer"))
             mule_params.append(("Destination Crypto Wallet(s)", ", ".join(crypto_list)))
         else:
-            mule_params.append(("Primary Payment Mechanism", ", ".join(modes) if modes else "Integrated Web Cashier"))
+            mule_params.append(("Primary Payment Method", ", ".join(modes) if modes else "Online Payment Interface"))
 
         if mule.get("account_holder_name") and mule["account_holder_name"] != "N/A":
             mule_params.append(("Account Holder / Payee Name", mule["account_holder_name"]))
@@ -2322,42 +2321,42 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         vpa_handles = [u.split("@")[-1].lower() for u in upis if "@" in u]
         bank_derived = "N/A"
         if "oky" in vpa_handles:
-            bank_derived = "Yes Bank / Axis Bank (Google Pay PSP handle '@oky')"
+            bank_derived = "Yes Bank / Axis Bank (Google Pay handle '@oky')"
         elif "okaxis" in vpa_handles or "axis" in vpa_handles:
             bank_derived = "Axis Bank"
         elif "ybl" in vpa_handles or "ibl" in vpa_handles:
-            bank_derived = "Yes Bank (PhonePe PSP)"
+            bank_derived = "Yes Bank (PhonePe)"
         elif "paytm" in vpa_handles:
             bank_derived = "Paytm Payments Bank"
         elif mule.get("bank_name") and mule["bank_name"] != "N/A":
             bank_derived = mule["bank_name"]
 
         if bank_derived != "N/A":
-            mule_params.append(("Associated Banking Partner / PSP", bank_derived))
+            mule_params.append(("Bank / Payment Partner", bank_derived))
 
         slabs = mule.get("deposit_slabs", [])
         min_dep = mule.get("min_deposit")
         if slabs:
             min_dep_disp = str(min_dep) if min_dep and str(min_dep).strip() not in ("N/A", "None", "") else "N/A"
-            mule_params.append(("Captured Deposit Limits / Slabs", f"Minimum Entry: {min_dep_disp} | Detected Slabs: {', '.join(slabs)}"))
+            mule_params.append(("Deposit Limits / Amounts", f"Minimum Entry: {min_dep_disp} | Detected Amounts: {', '.join(slabs)}"))
         elif min_dep and str(min_dep).strip() not in ("N/A", "None", ""):
             mule_params.append(("Minimum Deposit Amount", str(min_dep)))
 
         if has_utr:
-            mule_params.append(("Transaction Reconciliation Protocol", "Mandatory submission of 12-digit Bank UTR / Payment Screenshot"))
+            mule_params.append(("Deposit Verification", "Submission of 12-digit UTR reference or payment receipt"))
 
         if was and was[0]:
-            mule_params.append(("Direct WhatsApp Support / Cashier Desk", str(was[0])))
+            mule_params.append(("Direct WhatsApp Support", str(was[0])))
 
         if apk_data.get("apk_discovered") and apk_data.get("apks") and apk_data["apks"][0].get("url"):
-            mule_params.append(("Mobile Client Distribution (APK)", str(apk_data["apks"][0]["url"])))
+            mule_params.append(("Mobile App Download (APK)", str(apk_data["apks"][0]["url"])))
 
         t_mule = doc.add_table(rows=len(mule_params) + 1, cols=2)
         t_mule.alignment = WD_TABLE_ALIGNMENT.CENTER
         _prevent_row_split(t_mule)
         _set_table_grid_borders(t_mule, "000000", sz="4")
 
-        mule_headers = ["Forensic Financial Parameter", "Captured Evidence & Operational Intelligence"]
+        mule_headers = ["Payment Parameter", "Detected Details"]
         t_m_widths = [Inches(2.5), Inches(4.2)]
         for m_i, m_h in enumerate(mule_headers):
             cell = t_mule.rows[0].cells[m_i]
@@ -2411,7 +2410,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
             p_qr_hdr = doc.add_paragraph()
             p_qr_hdr.paragraph_format.space_before = Pt(6)
             p_qr_hdr.paragraph_format.space_after = Pt(4)
-            r_qh = p_qr_hdr.add_run("Decoded Cashier Payment QR Evidence:")
+            r_qh = p_qr_hdr.add_run("Payment QR Code Details:")
             r_qh.bold = True
             r_qh.font.name = "Cambria"
             r_qh.font.size = Pt(11)
@@ -2658,7 +2657,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         if sim.get("tier") in ["likely_same_operator", "same_template"] and sim.get("operator_score", 0) >= 0.8:
             s_dom = sim.get("domain")
             if s_dom and s_dom != target_domain:
-                discovered_socials.append((f"Syndicate Mirror ({sim.get('tier', '').replace('_', ' ').title()})", f"https://{s_dom}"))
+                discovered_socials.append((f"Related Website ({sim.get('tier', '').replace('_', ' ').title()})", f"https://{s_dom}"))
 
     # Deduplicate platforms while preserving order
     seen_platforms = {target_url.lower().rstrip("/")}
@@ -2851,7 +2850,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     if red_dom:
         p_types.append("Exchange")
     for s_name, _ in unique_discovered_socials:
-        clean_s = s_name.split("(")[0].strip() if "Syndicate" in s_name else s_name
+        clean_s = s_name.split("(")[0].strip() if ("Syndicate" in s_name or "Related Website" in s_name) else s_name
         if clean_s not in p_types and len(p_types) < 4:
             p_types.append(clean_s)
     platforms_list_str = ", ".join(p_types)
@@ -3082,12 +3081,12 @@ def ensure_court_pdf_and_pages(output_dir: str, task_id: str = "N/A", complaint_
             if "3. Observations" not in seen and (re.search(r'3\.\s*Observations', txt, re.IGNORECASE) or re.search(r'deposit interface provides', txt, re.IGNORECASE)):
                 sections.append({"name": "3. Observations", "page": p})
                 seen.add("3. Observations")
-            if "3.1 Syndicate Analysis" not in seen and (re.search(r'3\.1\s*Syndicate', txt, re.IGNORECASE) or re.search(r'Similarity Analysis', txt, re.IGNORECASE)):
-                sections.append({"name": "3.1 Syndicate & Similarity", "page": p})
-                seen.add("3.1 Syndicate Analysis")
-            if "3.2 Cashier Intelligence" not in seen and (re.search(r'3\.2\s*Cashier', txt, re.IGNORECASE) or re.search(r'Payment Account|Mule Financial Intelligence', txt, re.IGNORECASE)):
-                sections.append({"name": "3.2 Cashier & Payment Intel", "page": p})
-                seen.add("3.2 Cashier Intelligence")
+            if "3.1 Similarity Analysis" not in seen and (re.search(r'3\.1\s*(Similarity|Syndicate)', txt, re.IGNORECASE) or re.search(r'Similarity Analysis', txt, re.IGNORECASE)):
+                sections.append({"name": "3.1 Similarity Analysis", "page": p})
+                seen.add("3.1 Similarity Analysis")
+            if "3.2 Payment Account Details" not in seen and (re.search(r'3\.2\s*(Payment|Cashier)', txt, re.IGNORECASE) or re.search(r'Payment Account', txt, re.IGNORECASE)):
+                sections.append({"name": "3.2 Payment Account Details", "page": p})
+                seen.add("3.2 Payment Account Details")
             if "4. Screenshots & QR" not in seen and re.search(r'4\.\s*Screenshots', txt, re.IGNORECASE):
                 sections.append({"name": "4. Screenshots & QR", "page": p})
                 seen.add("4. Screenshots & QR")

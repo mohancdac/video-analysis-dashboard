@@ -411,13 +411,13 @@ export function SimilarityTab({ taskId }: { taskId: string | null }) {
             <Share2 className="w-5 h-5 text-indigo-600" />
             <div>
               <div className="font-semibold text-slate-900 text-sm flex items-center gap-2">
-                Syndicate Infrastructure & Network Graph
+                Similarity & Network Graph
                 <span className="text-[11px] font-mono font-medium px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 border border-indigo-200">
                   {graphNodes.length} {graphNodes.length === 1 ? "Node" : "Nodes"} · {graphEdges.length} Links
                 </span>
               </div>
               <div className="text-[11px] text-slate-500">
-                Force-directed network connecting sister platforms, shared payment gateways, and syndicate infrastructure
+                Network graph showing connected websites, shared payment accounts, and technical links
               </div>
             </div>
           </div>

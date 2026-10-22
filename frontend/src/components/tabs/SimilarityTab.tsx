@@ -16,6 +16,8 @@ import {
   Table,
   Info,
   ExternalLink,
+  Download,
+  FileText,
   type LucideIcon,
 } from "lucide-react";
 
@@ -375,6 +377,34 @@ export function SimilarityTab({ taskId }: { taskId: string | null }) {
 
   return (
     <div className="space-y-8 font-['Inter']">
+      {/* Top Banner with Direct Standalone DOCX Download */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 rounded-xl bg-slate-900 text-white shadow-sm">
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-2">
+            <span className="px-2 py-0.5 rounded text-[10px] font-semibold tracking-wide uppercase bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+              Similarity & Infrastructure Check
+            </span>
+            <span className="text-xs text-slate-400">
+              Target: <strong className="text-slate-200">{report.site.domain}</strong>
+            </span>
+          </div>
+          <p className="text-xs text-slate-400">
+            Cross-compares DOM parameters, tracking IDs, shared payment accounts, and bundle hashes across {Math.max((report.sites_in_db || 1) - 1, 0)} reference websites.
+          </p>
+        </div>
+        <div className="flex items-center gap-2.5 shrink-0">
+          <a
+            href={`/api/tasks/${taskId}/report/similarity-docx`}
+            download
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-medium text-xs shadow-xs transition cursor-pointer"
+            title="Download Standalone Detailed Similarity Report (.docx) with complete evidence matrices"
+          >
+            <Download className="w-4 h-4" />
+            <span>Detailed Similarity Report (.docx)</span>
+          </a>
+        </div>
+      </div>
+
       {/* Stat Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <StatCard
@@ -561,12 +591,21 @@ export function SimilarityTab({ taskId }: { taskId: string | null }) {
             <div className="flex items-center gap-2">
               <Network className="w-4 h-4 text-slate-400" />
               <span>Similar websites list & evidence</span>
+              {shown.length > 0 && (
+                <span className="text-xs text-slate-500 font-normal ml-2">
+                  ({shown.length} {shown.length === 1 ? "match" : "matches"} found)
+                </span>
+              )}
             </div>
-            {shown.length > 0 && (
-              <span className="text-xs text-slate-500 font-normal">
-                {shown.length} {shown.length === 1 ? "match" : "matches"} found
-              </span>
-            )}
+            <a
+              href={`/api/tasks/${taskId}/report/similarity-docx`}
+              download
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 hover:border-indigo-300 bg-white hover:bg-indigo-50/50 text-indigo-700 text-xs font-medium shadow-2xs transition cursor-pointer"
+              title="Download Standalone Detailed Similarity Report (.docx)"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Detailed Report (.docx)</span>
+            </a>
           </div>
 
           {shown.length === 0 ? (

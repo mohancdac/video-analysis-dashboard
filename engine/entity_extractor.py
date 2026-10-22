@@ -349,6 +349,10 @@ def extract_forensic_intelligence(output_dir, video_path=None, task_id=None, com
                 if full_p not in candidate_frames:
                     candidate_frames.append(full_p)
 
+    # Cap candidate frames to prevent long delays if directory has hundreds of frames
+    if len(candidate_frames) > 30:
+        candidate_frames = candidate_frames[:30]
+
     # Scan frames for ALL unique QR codes
     for fpath in candidate_frames:
         frame_qrs = scan_all_qr_codes(fpath)
@@ -588,7 +592,7 @@ def extract_forensic_intelligence(output_dir, video_path=None, task_id=None, com
     official_tgs = list(dict.fromkeys(legal_intel.get("official_telegrams", []) + social_intel.get("telegrams", [])))
     official_was = list(dict.fromkeys(legal_intel.get("official_whatsapps", []) + social_intel.get("whatsapps", [])))
 
-    return {
+    intel_result = {
         "case_metadata": {
             "task_id": str(task_id or "N/A"),
             "complaint_id": str(complaint_id or "N/A"),

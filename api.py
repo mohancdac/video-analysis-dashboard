@@ -2038,6 +2038,52 @@ def get_analysis_report_alias(task_id: str, format: str = "html", db: Session = 
     return export_analysis_report(task_id=task_id, export_format=format, db=db)
 
 
+@app.get("/tasks/{task_id}/report/similarity-docx")
+@app.get("/api/tasks/{task_id}/report/similarity-docx")
+def get_detailed_similarity_docx(task_id: str, regenerate: bool = False, db: Session = Depends(get_db)):
+    """Generates and serves the dedicated Detailed Technical Similarity Report (.docx)."""
+    try:
+        task_id_int = int(task_id)
+    except ValueError:
+        return JSONResponse(status_code=400, content={"detail": "Invalid task ID format"})
+
+    task = db.query(VideoTask).filter(VideoTask.id == task_id_int).first()
+    if not task:
+        return JSONResponse(status_code=404, content={"detail": "Analysis task not found"})
+
+    output_dir = Path(f"outputs/{task_id}")
+    if not output_dir.exists():
+        return JSONResponse(status_code=404, content={"detail": f"Output directory outputs/{task_id} not found"})
+
+    docx_path = output_dir / "detailed_similarity_report.docx"
+    if regenerate or not docx_path.exists() or docx_path.stat().st_size < 1000:
+        try:
+            from engine.generate_similarity_docx import generate_detailed_similarity_report
+            generate_detailed_similarity_report(
+                str(output_dir),
+                task_id=str(task_id),
+                complaint_id=task.complaint_id or "N/A",
+                complaint_date=getattr(task, "complaint_date", None)
+            )
+        except Exception as e:
+            logger.error(f"Error generating detailed similarity report for task {task_id}: {e}")
+            return JSONResponse(status_code=500, content={"detail": f"Failed to generate similarity report: {e}"})
+
+    if not docx_path.exists():
+        return JSONResponse(status_code=500, content={"detail": "Detailed similarity report could not be found"})
+
+    dom = (task.target_url or task.original_filename or f"task_{task_id}").replace("https://", "").replace("http://", "").replace("www.", "").split("/")[0]
+    safe_dom = "".join(c for c in dom if c.isalnum() or c in "-_.")
+    file_stem = f"Detailed_Similarity_Report_Task_{task_id}_{safe_dom}.docx"
+
+    return FileResponse(
+        str(docx_path),
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        filename=file_stem,
+        headers={"Content-Disposition": f'attachment; filename="{file_stem}"'}
+    )
+
+
 @app.get("/tasks/{task_id}/report/docx-manifest")
 @app.get("/api/tasks/{task_id}/report/docx-manifest")
 def get_docx_report_manifest(task_id: str, regenerate: bool = False, db: Session = Depends(get_db)):

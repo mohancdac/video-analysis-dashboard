@@ -432,16 +432,30 @@ def categorize_all_tasks(force_refresh: bool = False) -> Dict[str, Any]:
     return payload
 
 
+_MEMORY_CACHE = None
+_MEMORY_CACHE_MTIME = 0
+
+def _get_cached_categories_data() -> dict:
+    global _MEMORY_CACHE, _MEMORY_CACHE_MTIME
+    if not CACHE_FILE.exists():
+        return {}
+    try:
+        current_mtime = CACHE_FILE.stat().st_mtime
+        if _MEMORY_CACHE is not None and current_mtime == _MEMORY_CACHE_MTIME:
+            return _MEMORY_CACHE
+        with open(CACHE_FILE, "r", encoding="utf-8") as f:
+            _MEMORY_CACHE = json.load(f)
+            _MEMORY_CACHE_MTIME = current_mtime
+            return _MEMORY_CACHE
+    except Exception:
+        return _MEMORY_CACHE or {}
+
+
 def get_task_category(task_id: int) -> Dict[str, Any]:
-    """Fast category lookup with cache fallback."""
-    if CACHE_FILE.exists():
-        try:
-            with open(CACHE_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                tid = str(task_id)
-                if tid in data.get("tasks", {}):
-                    return data["tasks"][tid]
-        except Exception:
-            pass
+    """Fast category lookup with in-memory cache fallback."""
+    data = _get_cached_categories_data()
+    tid = str(task_id)
+    if tid in data.get("tasks", {}):
+        return data["tasks"][tid]
 
     return categorize_task(task_id)

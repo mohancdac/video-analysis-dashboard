@@ -139,9 +139,21 @@ export function Sidebar() {
   useEffect(() => {
     fetchTasks();
     const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
       fetchTasks();
-    }, 5000);
-    return () => clearInterval(interval);
+    }, 7500);
+
+    const handleVisibilityChange = () => {
+      if (typeof document !== "undefined" && !document.hidden) {
+        fetchTasks();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
   }, []);
 
   // Dynamic filter for tasks

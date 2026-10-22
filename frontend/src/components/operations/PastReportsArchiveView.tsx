@@ -55,15 +55,23 @@ export function PastReportsArchiveView() {
   const [categoryFilter, setCategoryFilter] = useState("all");
 
   useEffect(() => {
+    let attempts = 0;
     const fetchTasks = async () => {
       try {
         const res = await axios.get("/api/analyses_detailed");
-        setTasks(res.data);
+        if (Array.isArray(res.data)) {
+          setTasks(res.data);
+          setIsLoading(false);
+        }
       } catch (err) {
         console.error("Failed to load analyses", err);
-        toast.error("Failed to load past analyses archive.");
-      } finally {
-        setIsLoading(false);
+        attempts += 1;
+        if (attempts <= 2) {
+          setTimeout(fetchTasks, 1500);
+        } else {
+          toast.error("Failed to load past analyses archive. Click to refresh.");
+          setIsLoading(false);
+        }
       }
     };
     fetchTasks();

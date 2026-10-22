@@ -1741,9 +1741,23 @@ def list_analyses(db: Session = Depends(get_db)):
     ]
 
 
+_ANALYSES_DETAILED_CACHE = None
+_ANALYSES_DETAILED_CACHE_TIME = 0.0
+
+def invalidate_analyses_cache():
+    global _ANALYSES_DETAILED_CACHE
+    _ANALYSES_DETAILED_CACHE = None
+
+
 @app.get("/analyses_detailed")
+@app.get("/api/analyses_detailed")
 def list_analyses_detailed(db: Session = Depends(get_db)):
     """Lists all analyses with detailed status and category tags for the React sidebar."""
+    global _ANALYSES_DETAILED_CACHE, _ANALYSES_DETAILED_CACHE_TIME
+    now = time.time()
+    if _ANALYSES_DETAILED_CACHE is not None and (now - _ANALYSES_DETAILED_CACHE_TIME) < 3.0:
+        return _ANALYSES_DETAILED_CACHE
+
     tasks = db.query(VideoTask).order_by(VideoTask.id.desc()).all()
     results = []
     for task in tasks:
@@ -1777,6 +1791,9 @@ def list_analyses_detailed(db: Session = Depends(get_db)):
             "processing_time_seconds": task.processing_time_seconds,
             "error_message": task.error_message
         })
+
+    _ANALYSES_DETAILED_CACHE = results
+    _ANALYSES_DETAILED_CACHE_TIME = now
     return results
 
 
@@ -1876,12 +1893,17 @@ def retry_callback_for_task(task_id: int, db: Session = Depends(get_db)):
     return result
 
 
+_REPORT_ID_CACHE: Dict[int, str] = {}
+
 def resolve_task_report_id(task, output_dir: Path) -> str:
     """
     Constructs standardized Report ID according to OG-PRATS specification:
     Web-complaint_id-YYYY-assigned_date(DDMMYYYY)-domain-completion_date(DDMonthNameYYYY)
     Example: Web-335-2026-05102026-winadda-5October2026
     """
+    if task and task.id and task.id in _REPORT_ID_CACHE:
+        return _REPORT_ID_CACHE[task.id]
+
     target_domain = None
     crawler_meta_path = output_dir / "crawler_forensics.json"
     if crawler_meta_path.exists():
@@ -1902,13 +1924,16 @@ def resolve_task_report_id(task, output_dir: Path) -> str:
     complaint_date = getattr(task, "complaint_date", None) if task else None
     comp_time = getattr(task, "completed_at", None) or getattr(task, "created_at", None) or datetime.now()
 
-    return build_report_id(
+    rep_id = build_report_id(
         task_id=task.id if task else None,
         complaint_id=complaint_id,
         complaint_date=complaint_date,
         target_domain=target_domain,
         completion_datetime=comp_time
     )
+    if task and task.id:
+        _REPORT_ID_CACHE[task.id] = rep_id
+    return rep_id
 
 
 @app.get("/analyses/{task_id}/summary")

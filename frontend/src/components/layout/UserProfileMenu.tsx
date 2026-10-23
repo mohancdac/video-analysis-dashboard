@@ -13,6 +13,7 @@ import {
   Shield,
   CheckCircle2,
   Bell,
+  Crown,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -63,7 +64,11 @@ export function UserProfileMenu() {
           className="flex items-center gap-2.5 py-1 px-1.5 rounded-lg hover:bg-slate-100/70 dark:hover:bg-slate-800/60 transition-colors cursor-pointer text-left"
         >
           {/* Circular avatar badge */}
-          <div className="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center font-bold text-xs shadow-2xs border border-slate-300 dark:border-slate-600">
+          <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shadow-2xs border ${
+            currentUser.role === "Super Admin" 
+              ? "bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700" 
+              : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600"
+          }`}>
             {currentUser.name.charAt(0).toUpperCase()}
           </div>
 
@@ -72,9 +77,16 @@ export function UserProfileMenu() {
             <span className="text-xs font-bold text-slate-900 dark:text-white">
               {currentUser.name}
             </span>
-            <span className="text-[10px] text-slate-400 font-medium">
-              {currentUser.role}
-            </span>
+            {currentUser.role === "Super Admin" ? (
+              <span className="text-[10px] text-amber-600 dark:text-amber-400 font-extrabold flex items-center gap-1">
+                <Crown className="w-2.5 h-2.5 text-amber-500 fill-amber-500" />
+                <span>Super Admin</span>
+              </span>
+            ) : (
+              <span className="text-[10px] text-slate-400 font-medium">
+                {currentUser.role}
+              </span>
+            )}
           </div>
         </button>
 
@@ -89,9 +101,16 @@ export function UserProfileMenu() {
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Signed in as
                   </span>
-                  <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300 border border-purple-200">
-                    {currentUser.role}
-                  </span>
+                  {currentUser.role === "Super Admin" ? (
+                    <span className="text-[9px] font-extrabold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300 flex items-center gap-1">
+                      <Crown className="w-2.5 h-2.5 text-amber-500 fill-amber-500" />
+                      <span>Super Admin</span>
+                    </span>
+                  ) : (
+                    <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300 border border-purple-200">
+                      {currentUser.role}
+                    </span>
+                  )}
                 </div>
                 <div className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
                   {currentUser.name}

@@ -4,7 +4,7 @@ import React, { createContext, useContext, useState, useEffect } from "react";
 import axios from "axios";
 import { toast } from "sonner";
 
-export type RoleType = "Admin" | "Analyst";
+export type RoleType = "Super Admin" | "Admin" | "Analyst";
 export type StatusType = "ACTIVE" | "DISABLED";
 
 export interface UserAccount {
@@ -27,7 +27,7 @@ const DEFAULT_USERS: UserAccount[] = [
     username: "satyam",
     email: "",
     password: "satyam123",
-    role: "Admin",
+    role: "Super Admin",
     status: "ACTIVE",
     joinedDate: "2026-01-10",
     lastLogin: "23/10/2026, 10:55:45 AM",
@@ -370,6 +370,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const editUser = (id: string, updates: Partial<UserAccount>): boolean => {
+    const target = users.find((u) => u.id === id);
+    if (!target) return false;
+
+    // 🛡️ Super Admin Protection: Cannot be demoted or disabled
+    if (target.role === "Super Admin" || target.id === "usr_satyam" || target.username.toLowerCase() === "satyam") {
+      if (updates.role && updates.role !== "Super Admin") {
+        toast.error("Security Protection: Super Admin role cannot be demoted!");
+        return false;
+      }
+      if (updates.status && updates.status !== "ACTIVE") {
+        toast.error("Security Protection: Super Admin account cannot be deactivated!");
+        return false;
+      }
+    }
+
     setUsers((prev) =>
       prev.map((u) => (u.id === id ? { ...u, ...updates } : u))
     );
@@ -435,10 +450,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const target = users.find((u) => u.id === id);
     if (!target) return;
 
+    // 🛡️ Super Admin Protection: Cannot be disabled
+    if (target.role === "Super Admin" || target.id === "usr_satyam" || target.username.toLowerCase() === "satyam") {
+      toast.error("Security Protection: Super Admin account cannot be disabled!");
+      return;
+    }
+
     // Safety lock: Cannot disable the last active Admin
     if (target.role === "Admin" && target.status === "ACTIVE") {
       const activeAdminCount = users.filter(
-        (u) => u.role === "Admin" && u.status === "ACTIVE"
+        (u) => (u.role === "Admin" || u.role === "Super Admin") && u.status === "ACTIVE"
       ).length;
       if (activeAdminCount <= 1) {
         toast.error("Security Protection: Cannot disable the last remaining Administrator!");
@@ -473,8 +494,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const target = users.find((u) => u.id === id);
     if (!target) return false;
 
+    // 🛡️ Super Admin Protection: Cannot be deleted by anyone
+    if (target.role === "Super Admin" || target.id === "usr_satyam" || target.username.toLowerCase() === "satyam") {
+      toast.error("Security Protection: Super Admin account cannot be deleted by anyone!");
+      return false;
+    }
+
     if (target.role === "Admin") {
-      const adminCount = users.filter((u) => u.role === "Admin").length;
+      const adminCount = users.filter((u) => u.role === "Admin" || u.role === "Super Admin").length;
       if (adminCount <= 1) {
         toast.error("Security Protection: Cannot delete the last remaining Administrator!");
         return false;

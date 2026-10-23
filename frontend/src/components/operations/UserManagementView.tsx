@@ -35,6 +35,7 @@ import {
   Check,
   X,
   ShieldAlert,
+  Crown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -64,7 +65,8 @@ export function UserManagementView() {
     deleteUser,
   } = useAuth();
 
-  const isAdmin = currentUser?.role === "Admin";
+  const isAdmin = currentUser?.role === "Admin" || currentUser?.role === "Super Admin";
+  const isSuperAdmin = currentUser?.role === "Super Admin" || currentUser?.username?.toLowerCase() === "satyam";
 
   // Section view: "users" (OG-PRATS table) vs "performance" (Scorecard)
   const [activeTab, setActiveTab] = useState<"users" | "performance">("users");
@@ -114,7 +116,7 @@ export function UserManagementView() {
   }, []);
 
   // Compute authentic performance metrics based strictly on assigned analysis tasks in the database
-  const analystsList = users.filter((u) => u.role === "Analyst" || u.role === "Admin");
+  const analystsList = users.filter((u) => u.role === "Analyst" || u.role === "Admin" || u.role === "Super Admin");
 
   const analystMetrics: AnalystStats[] = analystsList.map((analyst) => {
     const aUsername = (analyst.username || "").toLowerCase().trim();
@@ -228,6 +230,11 @@ export function UserManagementView() {
       toast.error("Permission Denied: Only Administrators can edit user accounts.");
       return;
     }
+    const isTargetSuper = user.role === "Super Admin" || user.id === "usr_satyam" || user.username.toLowerCase() === "satyam";
+    if (isTargetSuper && !isSuperAdmin) {
+      toast.error("Permission Denied: Standard Administrators cannot modify the Super Admin profile.");
+      return;
+    }
     setEditTarget(user);
     setEditName(user.name);
     setEditUsername(user.username);
@@ -258,6 +265,11 @@ export function UserManagementView() {
   const openResetPasswordModal = (user: UserAccount) => {
     if (!isAdmin) {
       toast.error("Permission Denied: Only Administrators can reset passwords.");
+      return;
+    }
+    const isTargetSuper = user.role === "Super Admin" || user.id === "usr_satyam" || user.username.toLowerCase() === "satyam";
+    if (isTargetSuper && !isSuperAdmin) {
+      toast.error("Permission Denied: Standard Administrators cannot reset the Super Admin's password.");
       return;
     }
     setResetPasswordTarget(user);
@@ -293,6 +305,11 @@ export function UserManagementView() {
       return;
     }
 
+    if (user.role === "Super Admin" || user.id === "usr_satyam" || user.username.toLowerCase() === "satyam") {
+      toast.error("Security Protection: Super Admin account cannot be disabled!");
+      return;
+    }
+
     if (user.status === "ACTIVE") {
       if (
         !window.confirm(
@@ -310,6 +327,11 @@ export function UserManagementView() {
   const handleDeleteUser = (user: UserAccount) => {
     if (!isAdmin) {
       toast.error("Permission Denied: Only Administrators can delete accounts.");
+      return;
+    }
+
+    if (user.role === "Super Admin" || user.id === "usr_satyam" || user.username.toLowerCase() === "satyam") {
+      toast.error("Security Protection: Super Admin account is permanently protected and cannot be deleted by anyone!");
       return;
     }
 
@@ -527,8 +549,23 @@ export function UserManagementView() {
                           </td>
 
                           {/* ROLE */}
-                          <td className="py-3.5 px-4 text-slate-800 dark:text-slate-200 whitespace-nowrap font-medium">
-                            {user.role}
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            {user.role === "Super Admin" ? (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-600/60 bg-amber-50 dark:bg-amber-950/50 shadow-2xs">
+                                <Crown className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                                <span>Super Admin</span>
+                              </span>
+                            ) : user.role === "Admin" ? (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-700/60 bg-blue-50 dark:bg-blue-950/40">
+                                <ShieldCheck className="w-3.5 h-3.5 text-blue-500" />
+                                <span>Admin</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40">
+                                <User className="w-3 h-3 text-slate-400" />
+                                <span>Analyst</span>
+                              </span>
+                            )}
                           </td>
 
                           {/* STATUS */}
@@ -551,59 +588,101 @@ export function UserManagementView() {
                             {user.lastLogin}
                           </td>
 
-                          {/* ACTIONS matching Screenshot */}
+                          {/* ACTIONS */}
                           <td className="py-3.5 px-4 whitespace-nowrap">
-                            <div className="flex items-center gap-3 text-xs">
-                              {/* 1. Disable / Enable */}
-                              {user.status === "ACTIVE" ? (
-                                <button
-                                  onClick={() => handleToggleStatus(user)}
-                                  className="text-rose-600 hover:text-rose-700 font-medium flex items-center gap-1 cursor-pointer transition-colors"
-                                  title="Disable this account"
-                                >
-                                  <span className="text-[13px] leading-none">⊘</span>
-                                  <span>Disable</span>
-                                </button>
-                              ) : (
-                                <button
-                                  onClick={() => handleToggleStatus(user)}
-                                  className="text-emerald-600 hover:text-emerald-700 font-medium flex items-center gap-1 cursor-pointer transition-colors"
-                                  title="Re-enable this account"
-                                >
-                                  <span className="text-[13px] leading-none">✓</span>
-                                  <span>Enable</span>
-                                </button>
-                              )}
+                            {(() => {
+                              const isTargetSuper = user.role === "Super Admin" || user.id === "usr_satyam" || user.username.toLowerCase() === "satyam";
+                              return (
+                                <div className="flex items-center gap-3 text-xs">
+                                  {/* 1. Disable / Enable */}
+                                  {isTargetSuper ? (
+                                    <span
+                                      className="text-slate-400 dark:text-slate-500 font-medium flex items-center gap-1 cursor-not-allowed select-none opacity-60"
+                                      title="Protected: Super Admin cannot be disabled"
+                                    >
+                                      <ShieldAlert className="w-3 h-3 text-amber-500" />
+                                      <span>Immutable</span>
+                                    </span>
+                                  ) : user.status === "ACTIVE" ? (
+                                    <button
+                                      onClick={() => handleToggleStatus(user)}
+                                      className="text-rose-600 hover:text-rose-700 font-medium flex items-center gap-1 cursor-pointer transition-colors"
+                                      title="Disable this account"
+                                    >
+                                      <span className="text-[13px] leading-none">⊘</span>
+                                      <span>Disable</span>
+                                    </button>
+                                  ) : (
+                                    <button
+                                      onClick={() => handleToggleStatus(user)}
+                                      className="text-emerald-600 hover:text-emerald-700 font-medium flex items-center gap-1 cursor-pointer transition-colors"
+                                      title="Re-enable this account"
+                                    >
+                                      <span className="text-[13px] leading-none">✓</span>
+                                      <span>Enable</span>
+                                    </button>
+                                  )}
 
-                              {/* 2. Reset Password */}
-                              <button
-                                onClick={() => openResetPasswordModal(user)}
-                                className="text-blue-600 hover:text-blue-700 font-medium cursor-pointer transition-colors"
-                                title="Reset account password"
-                              >
-                                Reset Password
-                              </button>
+                                  {/* 2. Reset Password */}
+                                  {isTargetSuper && !isSuperAdmin ? (
+                                    <span
+                                      className="text-slate-400 dark:text-slate-500 font-medium cursor-not-allowed select-none opacity-50"
+                                      title="Only Super Admin can reset their password"
+                                    >
+                                      Reset Password
+                                    </span>
+                                  ) : (
+                                    <button
+                                      onClick={() => openResetPasswordModal(user)}
+                                      className="text-blue-600 hover:text-blue-700 font-medium cursor-pointer transition-colors"
+                                      title="Reset account password"
+                                    >
+                                      Reset Password
+                                    </button>
+                                  )}
 
-                              {/* 3. Edit */}
-                              <button
-                                onClick={() => openEditModal(user)}
-                                className="text-blue-600 hover:text-blue-700 font-medium flex items-center gap-1 cursor-pointer transition-colors"
-                                title="Edit user profile"
-                              >
-                                <span className="text-[11px]">✏️</span>
-                                <span>Edit</span>
-                              </button>
+                                  {/* 3. Edit */}
+                                  {isTargetSuper && !isSuperAdmin ? (
+                                    <span
+                                      className="text-slate-400 dark:text-slate-500 font-medium flex items-center gap-1 cursor-not-allowed select-none opacity-50"
+                                      title="Standard Admins cannot edit Super Admin"
+                                    >
+                                      <Lock className="w-3 h-3 text-amber-500" />
+                                      <span>Edit</span>
+                                    </span>
+                                  ) : (
+                                    <button
+                                      onClick={() => openEditModal(user)}
+                                      className="text-blue-600 hover:text-blue-700 font-medium flex items-center gap-1 cursor-pointer transition-colors"
+                                      title="Edit user profile"
+                                    >
+                                      <span className="text-[11px]">✏️</span>
+                                      <span>Edit</span>
+                                    </button>
+                                  )}
 
-                              {/* 4. Delete */}
-                              <button
-                                onClick={() => handleDeleteUser(user)}
-                                className="text-rose-600 hover:text-rose-700 font-medium flex items-center gap-1 cursor-pointer transition-colors"
-                                title="Permanently delete user"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                                <span>Delete</span>
-                              </button>
-                            </div>
+                                  {/* 4. Delete */}
+                                  {isTargetSuper ? (
+                                    <span
+                                      className="text-amber-700 dark:text-amber-300 font-bold flex items-center gap-1 cursor-not-allowed select-none bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded border border-amber-300/80 dark:border-amber-600/40 text-[10px]"
+                                      title="Security Protection: Super Admin account cannot be deleted by anyone"
+                                    >
+                                      <Lock className="w-3 h-3 text-amber-500" />
+                                      <span>Protected</span>
+                                    </span>
+                                  ) : (
+                                    <button
+                                      onClick={() => handleDeleteUser(user)}
+                                      className="text-rose-600 hover:text-rose-700 font-medium flex items-center gap-1 cursor-pointer transition-colors"
+                                      title="Permanently delete user"
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                      <span>Delete</span>
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </td>
                         </tr>
                       );
@@ -920,9 +999,13 @@ export function UserManagementView() {
                   </label>
                   <select
                     value={editRole}
+                    disabled={editTarget?.role === "Super Admin"}
                     onChange={(e) => setEditRole(e.target.value as RoleType)}
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-blue-500 cursor-pointer"
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-blue-500 cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed font-medium"
                   >
+                    {editTarget?.role === "Super Admin" && (
+                      <option value="Super Admin">👑 Super Admin (Root)</option>
+                    )}
                     <option value="Admin">Admin</option>
                     <option value="Analyst">Analyst</option>
                   </select>
@@ -934,33 +1017,43 @@ export function UserManagementView() {
                   </label>
                   <select
                     value={editStatus}
+                    disabled={editTarget?.role === "Super Admin"}
                     onChange={(e) => setEditStatus(e.target.value as StatusType)}
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-blue-500 cursor-pointer"
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-blue-500 cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed font-medium"
                   >
                     <option value="ACTIVE">ACTIVE</option>
-                    <option value="DISABLED">DISABLED</option>
+                    {editTarget?.role !== "Super Admin" && (
+                      <option value="DISABLED">DISABLED</option>
+                    )}
                   </select>
                 </div>
               </div>
 
               <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        `Permanently delete account @${editTarget.username} (${editTarget.name})? This action cannot be undone.`
-                      )
-                    ) {
-                      deleteUser(editTarget.id);
-                      setEditTarget(null);
-                    }
-                  }}
-                  className="text-rose-600 hover:text-rose-700 text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Delete User</span>
-                </button>
+                {editTarget.role === "Super Admin" ? (
+                  <span className="text-amber-700 dark:text-amber-400 text-xs font-bold flex items-center gap-1.5 select-none bg-amber-50 dark:bg-amber-950/60 px-2.5 py-1 rounded border border-amber-300/80 dark:border-amber-600/40">
+                    <Lock className="w-3.5 h-3.5 text-amber-500" />
+                    <span>Super Admin Protected</span>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          `Permanently delete account @${editTarget.username} (${editTarget.name})? This action cannot be undone.`
+                        )
+                      ) {
+                        deleteUser(editTarget.id);
+                        setEditTarget(null);
+                      }
+                    }}
+                    className="text-rose-600 hover:text-rose-700 text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete User</span>
+                  </button>
+                )}
 
                 <div className="flex items-center gap-2">
                   <Button

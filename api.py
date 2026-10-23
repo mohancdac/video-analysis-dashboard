@@ -2359,7 +2359,7 @@ class UserLoginRequest(BaseModel):
     password: Optional[str] = ""
 
 DEFAULT_SEED_USERS = [
-    {"id": "usr_satyam", "name": "Satyam", "username": "satyam", "email": "", "password": "satyam123", "role": "Admin", "status": "ACTIVE", "joined_date": "2026-01-10", "last_login": "23/10/2026, 10:55:45 AM"},
+    {"id": "usr_satyam", "name": "Satyam", "username": "satyam", "email": "", "password": "satyam123", "role": "Super Admin", "status": "ACTIVE", "joined_date": "2026-01-10", "last_login": "23/10/2026, 10:55:45 AM"},
     {"id": "usr_ajay_madmin", "name": "Ajay", "username": "cdac", "email": "ajayreddi901@gmail.com", "password": "ajay123", "role": "Admin", "status": "ACTIVE", "joined_date": "2025-11-01", "last_login": "22/10/2026, 5:35:52 PM"},
     {"id": "usr_ajay_kumar", "name": "Ajay Kumar", "username": "ajay", "email": "", "password": "ajay123", "role": "Analyst", "status": "ACTIVE", "joined_date": "2026-02-14", "last_login": "23/10/2026, 10:48:26 AM"},
     {"id": "usr_akshata", "name": "Akshata", "username": "Akshata12", "email": "", "password": "akshata123", "role": "Analyst", "status": "ACTIVE", "joined_date": "2026-02-20", "last_login": "23/10/2026, 9:06:29 AM"},
@@ -2443,6 +2443,14 @@ def update_user(user_id: str, req: UserUpdateRequest, db: Session = Depends(get_
     user = db.query(UserAccount).filter(UserAccount.id == user_id).first()
     if not user:
         return JSONResponse(status_code=404, content={"detail": "User not found."})
+    
+    # 🛡️ Super Admin Protection
+    if user.role == "Super Admin" or user.id == "usr_satyam" or user.username.lower() == "satyam":
+        if req.role is not None and req.role != "Super Admin":
+            return JSONResponse(status_code=403, content={"detail": "Access Denied: Super Admin role is protected and cannot be altered or demoted."})
+        if req.status is not None and req.status != "ACTIVE":
+            return JSONResponse(status_code=403, content={"detail": "Access Denied: Super Admin account cannot be deactivated."})
+
     if req.name is not None:
         user.name = req.name.strip()
     if req.username is not None:
@@ -2482,6 +2490,11 @@ def toggle_user_status(user_id: str, db: Session = Depends(get_db)):
     user = db.query(UserAccount).filter(UserAccount.id == user_id).first()
     if not user:
         return JSONResponse(status_code=404, content={"detail": "User not found."})
+    
+    # 🛡️ Super Admin Protection: Cannot be disabled
+    if user.role == "Super Admin" or user.id == "usr_satyam" or user.username.lower() == "satyam":
+        return JSONResponse(status_code=403, content={"detail": "Access Denied: Super Admin account cannot be disabled."})
+
     user.status = "DISABLED" if user.status == "ACTIVE" else "ACTIVE"
     db.commit()
     db.refresh(user)
@@ -2493,6 +2506,11 @@ def delete_user(user_id: str, db: Session = Depends(get_db)):
     user = db.query(UserAccount).filter(UserAccount.id == user_id).first()
     if not user:
         return JSONResponse(status_code=404, content={"detail": "User not found."})
+    
+    # 🛡️ Super Admin Protection: Cannot be deleted by anyone
+    if user.role == "Super Admin" or user.id == "usr_satyam" or user.username.lower() == "satyam":
+        return JSONResponse(status_code=403, content={"detail": "Access Denied: Super Admin account is permanently protected and cannot be deleted by anyone."})
+
     db.delete(user)
     db.commit()
     return {"message": f"User @{user.username} deleted successfully."}

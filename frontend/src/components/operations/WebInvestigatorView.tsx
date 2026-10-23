@@ -7,9 +7,11 @@ import { Globe, Bot, Loader2, RefreshCw, FileText, CheckCircle2, AlertCircle, Se
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { toast } from "sonner";
+import { useAuth } from "@/context/AuthContext";
 
 export function WebInvestigatorView() {
   const router = useRouter();
+  const { currentUser } = useAuth();
   const [crawlMode, setCrawlMode] = useState<"single" | "batch" | "sync">("single");
 
   // Single URL state
@@ -147,7 +149,9 @@ export function WebInvestigatorView() {
     try {
       const res = await axios.post("/api/crawl", {
         url,
-        duration: Number(duration)
+        duration: Number(duration),
+        investigator_name: currentUser?.name || "Satyam",
+        investigator_username: currentUser?.username || "satyam"
       });
       const taskId = res.data.task_id;
       toast.success(`Autonomous crawl started! Task #${taskId}`);
@@ -246,6 +250,13 @@ export function WebInvestigatorView() {
         <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
           Stealth headless browser recording with automatic splash screen bypass and OTP intercept.
         </p>
+        <div className="pt-1">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-800/60 text-xs text-blue-700 dark:text-blue-300 font-medium">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span>Investigator on Duty: <strong>{currentUser?.name || "Satyam"}</strong></span>
+            <span className="text-[10px] text-blue-500/80 font-mono">(@{currentUser?.username || "satyam"})</span>
+          </span>
+        </div>
       </div>
 
       <div className="flex justify-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl max-w-md mx-auto">

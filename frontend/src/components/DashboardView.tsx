@@ -29,7 +29,9 @@ import { ManualUploadView } from "./operations/ManualUploadView";
 import { OgPratsMonitorView } from "./operations/OgPratsMonitorView";
 import { PastReportsArchiveView } from "./operations/PastReportsArchiveView";
 import { BenchmarkView } from "./operations/BenchmarkView";
+import { UserManagementView } from "./operations/UserManagementView";
 import { ActiveInvestigationHUD } from "./investigation/ActiveInvestigationHUD";
+import { useAuth } from "@/context/AuthContext";
 
 export default function DashboardView() {
   const router = useRouter();
@@ -37,6 +39,7 @@ export default function DashboardView() {
   const taskId = searchParams.get("task");
   const activeView = searchParams.get("view") || "crawler";
   const currentTab = searchParams.get("tab") || "overview";
+  const { users } = useAuth();
 
   const handleTabChange = (val: string) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -301,6 +304,7 @@ export default function DashboardView() {
         {activeView === "og_prats" && <OgPratsMonitorView />}
         {activeView === "reports" && <PastReportsArchiveView />}
         {activeView === "benchmark" && <BenchmarkView />}
+        {activeView === "users" && <UserManagementView />}
       </div>
     );
   }

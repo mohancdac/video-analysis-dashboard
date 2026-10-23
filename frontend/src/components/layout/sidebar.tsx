@@ -24,6 +24,7 @@ import {
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { useAuth } from "@/context/AuthContext";
 
 interface AnalysisTask {
   id: string;
@@ -43,6 +44,9 @@ export function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { users } = useAuth();
+
+
   const activeTaskId = searchParams.get("task");
   const currentTab = searchParams.get("tab");
   const tabParam = currentTab ? `&tab=${currentTab}` : "";
@@ -261,6 +265,10 @@ export function Sidebar() {
 
   const activeView = searchParams.get("view") || "crawler";
 
+  if (pathname === "/login") {
+    return null;
+  }
+
   return (
     <div className="w-72 border-r border-slate-200 bg-white h-screen overflow-y-auto flex-shrink-0 pt-5 px-4 hidden md:block z-10 relative">
       
@@ -343,6 +351,24 @@ export function Sidebar() {
             }}
           >
             <span className="mr-2">📋</span> Past Reports Library
+          </Button>
+
+          <Button
+            variant={!activeTaskId && activeView === "users" ? "default" : "outline"}
+            className={cn(
+              "w-full justify-start text-xs font-semibold h-9 transition-colors truncate",
+              !activeTaskId && activeView === "users" 
+                ? "bg-slate-900 text-white hover:bg-slate-800" 
+                : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+            )}
+            onClick={() => {
+              router.push("/?view=users");
+            }}
+          >
+            <span className="mr-2">👥</span> Users &amp; Team
+            <span className="ml-auto text-[10px] px-1.5 py-0.2 rounded-full font-bold bg-slate-200 text-slate-700">
+              {users.length}
+            </span>
           </Button>
         </div>
       </div>

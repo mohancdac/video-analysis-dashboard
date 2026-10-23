@@ -21,7 +21,8 @@ import {
   RotateCcw,
   Square,
   Trash2,
-  Zap
+  Zap,
+  User
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,8 @@ interface TaskItem {
   progress: number;
   complaint_id?: string | null;
   complaint_date?: string | null;
+  investigator_name?: string | null;
+  investigator_username?: string | null;
   report_id?: string | null;
   created_at?: string | null;
   completed_at?: string | null;
@@ -53,6 +56,11 @@ export function PastReportsArchiveView() {
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [investigatorFilter, setInvestigatorFilter] = useState("all");
+
+  const uniqueInvestigators = Array.from(
+    new Set(tasks.map((t) => t.investigator_name).filter(Boolean))
+  ) as string[];
 
   useEffect(() => {
     let attempts = 0;
@@ -180,9 +188,11 @@ export function PastReportsArchiveView() {
     const vname = (task.video_name || "").toLowerCase();
     const tid = (task.id || "").toLowerCase();
     const cid = (task.complaint_id || "").toLowerCase();
+    const inv = (task.investigator_name || "").toLowerCase();
+    const invUser = (task.investigator_username || "").toLowerCase();
     const q = searchQuery.toLowerCase().trim();
 
-    const matchesSearch = !q || vname.includes(q) || tid.includes(q) || cid.includes(q);
+    const matchesSearch = !q || vname.includes(q) || tid.includes(q) || cid.includes(q) || inv.includes(q) || invUser.includes(q);
 
     let matchesCategory = true;
     if (categoryFilter === "qr") {
@@ -212,7 +222,12 @@ export function PastReportsArchiveView() {
       matchesSiteCategory = (task.category || "other") === siteCategoryFilter;
     }
 
-    return matchesSearch && matchesCategory && matchesSiteCategory;
+    let matchesInvestigator = true;
+    if (investigatorFilter !== "all") {
+      matchesInvestigator = task.investigator_name === investigatorFilter;
+    }
+
+    return matchesSearch && matchesCategory && matchesSiteCategory && matchesInvestigator;
   });
 
   const qrCasesCount = completedTasks.filter(
@@ -312,18 +327,32 @@ export function PastReportsArchiveView() {
           </div>
 
           {/* 🏷️ Filter Cases By Type (Category Selector) */}
-          <div className="relative w-full sm:w-64">
+          <div className="relative w-full sm:w-60">
             <select
               value={siteCategoryFilter}
               onChange={(e) => setSiteCategoryFilter(e.target.value)}
               className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl h-9 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer shadow-xs"
             >
-              <option value="all">🏷️ All Types / Categories ({completedTasks.length})</option>
+              <option value="all">🏷️ All Categories ({completedTasks.length})</option>
               <option value="gambling">🎰 Online Gaming / Betting ({gamblingCount})</option>
               <option value="crypto_gambling">🪙 Crypto Gambling ({cryptoGamblingCount})</option>
               <option value="crypto">⛓️ Pure Crypto / Web3 ({cryptoCount})</option>
               <option value="affiliate_gateway">📢 Affiliate / Gateway ({affiliateCount})</option>
               <option value="other">🌐 Other / Inconclusive ({otherCount})</option>
+            </select>
+          </div>
+
+          {/* 👤 Filter Cases By Investigator */}
+          <div className="relative w-full sm:w-52">
+            <select
+              value={investigatorFilter}
+              onChange={(e) => setInvestigatorFilter(e.target.value)}
+              className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl h-9 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer shadow-xs"
+            >
+              <option value="all">👤 All Investigators ({completedTasks.length})</option>
+              {uniqueInvestigators.map((inv) => (
+                <option key={inv} value={inv}>👤 {inv}</option>
+              ))}
             </select>
           </div>
         </div>
@@ -393,6 +422,7 @@ export function PastReportsArchiveView() {
                   <th className="p-3.5 whitespace-nowrap">Task #</th>
                   <th className="p-3.5">Target Investigation</th>
                   <th className="p-3.5">Complaint ID</th>
+                  <th className="p-3.5">Investigator</th>
                   <th className="p-3.5">Analysis Badges</th>
                   <th className="p-3.5 text-center">View Report</th>
                   <th className="p-3.5 text-center">Quick Downloads</th>
@@ -453,6 +483,22 @@ export function PastReportsArchiveView() {
                         ) : (
                           <span className="text-slate-400 text-[11px]">—</span>
                         )}
+                      </td>
+
+                      <td className="p-3.5 whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          <div className="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 font-bold text-[10px] flex items-center justify-center border border-blue-200 dark:border-blue-800 shrink-0">
+                            {(task.investigator_name || "S").charAt(0).toUpperCase()}
+                          </div>
+                          <div>
+                            <div className="font-semibold text-slate-900 dark:text-slate-100 text-xs leading-tight">
+                              {task.investigator_name || "Satyam"}
+                            </div>
+                            <div className="text-[10px] text-slate-400 font-mono">
+                              @{task.investigator_username || "satyam"}
+                            </div>
+                          </div>
+                        </div>
                       </td>
 
                       <td className="p-3.5 whitespace-nowrap">

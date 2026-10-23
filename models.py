@@ -29,6 +29,8 @@ class VideoTask(Base):
     target_id = Column(String, index=True, nullable=True)
     complaint_date = Column(String, nullable=True)
     target_url = Column(String, nullable=True)
+    investigator_name = Column(String, nullable=True, default="Satyam")
+    investigator_username = Column(String, nullable=True, default="satyam")
     
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     completed_at = Column(DateTime(timezone=True), nullable=True)
@@ -75,3 +77,18 @@ class VideoSegment(Base):
 
     # Back-reference to the task
     task = relationship("VideoTask", back_populates="video_segments")
+
+
+class UserAccount(Base):
+    __tablename__ = "users"
+
+    id = Column(String, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    username = Column(String, unique=True, index=True, nullable=False)
+    email = Column(String, nullable=True, default="")
+    password = Column(String, nullable=False, default="")
+    role = Column(String, nullable=False, default="Analyst")  # Admin, Analyst
+    status = Column(String, nullable=False, default="ACTIVE") # ACTIVE, DISABLED
+    joined_date = Column(String, nullable=True)
+    last_login = Column(String, nullable=True)
+

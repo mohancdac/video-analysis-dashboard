@@ -5,7 +5,7 @@ import tempfile
 import json
 import time
 from pathlib import Path
-from fastapi import FastAPI, UploadFile, File, BackgroundTasks, Depends, Request
+from fastapi import FastAPI, UploadFile, File, Form, BackgroundTasks, Depends, Request
 from fastapi.responses import JSONResponse, FileResponse, HTMLResponse
 import re
 from engine.generate_html_report import generate_html_report
@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 
 from extractframes import extractFrames
 from database import SessionLocal, get_db
-from models import VideoTask, AnalysisSummary, VideoSegment
+from models import VideoTask, AnalysisSummary, VideoSegment, UserAccount
 from pydantic import BaseModel
 from typing import Optional, List, Union, Any, Dict
 from crawler import crawl_and_record
@@ -394,12 +394,20 @@ async def test_vision(image_file: UploadFile = File(...)):
 
 
 @app.post("/analyze")
-async def analyze_video(background_tasks: BackgroundTasks, file: UploadFile = File(...), db: Session = Depends(get_db)):
+async def analyze_video(
+    background_tasks: BackgroundTasks, 
+    file: UploadFile = File(...), 
+    investigator_name: Optional[str] = Form(None),
+    investigator_username: Optional[str] = Form(None),
+    db: Session = Depends(get_db)
+):
     """Uploads a video, creates a DB task, and starts background analysis."""
     # Save uploaded file to the permanent uploads directory immediately
     # We must first create the DB task to get its ID for the filename
     new_task = VideoTask(
         original_filename=file.filename,
+        investigator_name=investigator_name or "Satyam",
+        investigator_username=investigator_username or "satyam",
         status="processing",
         progress=0.0
     )
@@ -424,6 +432,8 @@ async def analyze_video(background_tasks: BackgroundTasks, file: UploadFile = Fi
 class CrawlRequest(BaseModel):
     url: str
     duration: Optional[int] = 180
+    investigator_name: Optional[str] = "Satyam"
+    investigator_username: Optional[str] = "satyam"
 
 class SyncSheetRequest(BaseModel):
     sheet_url: Optional[str] = None
@@ -725,6 +735,8 @@ async def start_crawl(req: CrawlRequest, background_tasks: BackgroundTasks, db: 
     new_task = VideoTask(
         original_filename=f"{clean_domain}.webm",
         target_url=raw_url,
+        investigator_name=req.investigator_name or "Satyam",
+        investigator_username=req.investigator_username or "satyam",
         status="processing",
         progress=0.0
     )
@@ -736,6 +748,8 @@ async def start_crawl(req: CrawlRequest, background_tasks: BackgroundTasks, db: 
     CRAWLER_STATES[new_task.id] = {
         "status": "running",
         "otp_code": None,
+        "investigator_name": req.investigator_name or "Satyam",
+        "investigator_username": req.investigator_username or "satyam",
         "event": asyncio.Event()
     }
 
@@ -839,6 +853,8 @@ async def retry_task_processing(
 async def reinvestigate_as_new_task(
     task_id: int, 
     background_tasks: BackgroundTasks, 
+    investigator_name: Optional[str] = None,
+    investigator_username: Optional[str] = None,
     db: Session = Depends(get_db)
 ):
     """
@@ -862,6 +878,8 @@ async def reinvestigate_as_new_task(
         target_url=target_url,
         complaint_id=old_task.complaint_id,
         complaint_date=old_task.complaint_date,
+        investigator_name=investigator_name or getattr(old_task, "investigator_name", None) or "Satyam",
+        investigator_username=investigator_username or getattr(old_task, "investigator_username", None) or "satyam",
         status="processing",
         progress=0.0
     )
@@ -872,6 +890,8 @@ async def reinvestigate_as_new_task(
     CRAWLER_STATES[new_task.id] = {
         "status": "running",
         "otp_code": None,
+        "investigator_name": new_task.investigator_name,
+        "investigator_username": new_task.investigator_username,
         "event": asyncio.Event()
     }
 
@@ -1592,6 +1612,8 @@ def get_active_tasks(db: Session = Depends(get_db)):
             "progress": c_state.get("progress", t.progress),
             "crawler_state": c_state.get("crawler_state") or c_state.get("status"),
             "current_phase": c_state.get("current_phase", "running"),
+            "investigator_name": getattr(t, "investigator_name", None) or c_state.get("investigator_name") or "Satyam",
+            "investigator_username": getattr(t, "investigator_username", None) or c_state.get("investigator_username") or "satyam",
             "created_at": t.created_at.isoformat() if t.created_at else None
         })
     return result
@@ -1785,6 +1807,8 @@ def list_analyses_detailed(db: Session = Depends(get_db)):
             "complaint_date": getattr(task, "complaint_date", None),
             "job_id": getattr(task, "job_id", None),
             "target_id": getattr(task, "target_id", None),
+            "investigator_name": getattr(task, "investigator_name", None) or "Satyam",
+            "investigator_username": getattr(task, "investigator_username", None) or "satyam",
             "report_id": report_id,
             "created_at": task.created_at.isoformat() if task.created_at else None,
             "completed_at": task.completed_at.isoformat() if task.completed_at else None,
@@ -2307,6 +2331,202 @@ def get_seed_benchmark_html():
     if not report_path.exists():
         return JSONResponse(status_code=404, content={"detail": "Benchmark report not found. Run a benchmark first."})
     return FileResponse(str(report_path), media_type="text/html")
+
+
+# ==============================================================
+# USER MANAGEMENT & AUTHENTICATION ENDPOINTS (DATABASE SYNC)
+# ==============================================================
+
+class UserCreateRequest(BaseModel):
+    name: str
+    username: str
+    password: str
+    role: Optional[str] = "Analyst"
+    email: Optional[str] = ""
+
+class UserUpdateRequest(BaseModel):
+    name: Optional[str] = None
+    username: Optional[str] = None
+    email: Optional[str] = None
+    role: Optional[str] = None
+    status: Optional[str] = None
+
+class PasswordResetRequest(BaseModel):
+    new_password: str
+
+class UserLoginRequest(BaseModel):
+    username: str
+    password: Optional[str] = ""
+
+DEFAULT_SEED_USERS = [
+    {"id": "usr_satyam", "name": "Satyam", "username": "satyam", "email": "", "password": "satyam123", "role": "Admin", "status": "ACTIVE", "joined_date": "2026-01-10", "last_login": "23/10/2026, 10:55:45 AM"},
+    {"id": "usr_ajay_madmin", "name": "Ajay", "username": "cdac", "email": "ajayreddi901@gmail.com", "password": "ajay123", "role": "Admin", "status": "ACTIVE", "joined_date": "2025-11-01", "last_login": "22/10/2026, 5:35:52 PM"},
+    {"id": "usr_ajay_kumar", "name": "Ajay Kumar", "username": "ajay", "email": "", "password": "ajay123", "role": "Analyst", "status": "ACTIVE", "joined_date": "2026-02-14", "last_login": "23/10/2026, 10:48:26 AM"},
+    {"id": "usr_akshata", "name": "Akshata", "username": "Akshata12", "email": "", "password": "akshata123", "role": "Analyst", "status": "ACTIVE", "joined_date": "2026-02-20", "last_login": "23/10/2026, 9:06:29 AM"},
+]
+
+def ensure_seed_users(db: Session):
+    count = db.query(UserAccount).count()
+    if count == 0:
+        for u in DEFAULT_SEED_USERS:
+            db.add(UserAccount(
+                id=u["id"],
+                name=u["name"],
+                username=u["username"],
+                email=u.get("email", ""),
+                password=u.get("password", "1234"),
+                role=u.get("role", "Analyst"),
+                status=u.get("status", "ACTIVE"),
+                joined_date=u.get("joined_date", "2026-01-01"),
+                last_login=u.get("last_login", "Never")
+            ))
+        db.commit()
+
+@app.get("/users")
+@app.get("/api/users")
+def get_all_users(db: Session = Depends(get_db)):
+    ensure_seed_users(db)
+    users = db.query(UserAccount).all()
+    return [
+        {
+            "id": u.id,
+            "name": u.name,
+            "username": u.username,
+            "email": u.email or "",
+            "password": u.password or "",
+            "role": u.role or "Analyst",
+            "status": u.status or "ACTIVE",
+            "joinedDate": u.joined_date or "2026-01-01",
+            "lastLogin": u.last_login or "Never"
+        }
+        for u in users
+    ]
+
+@app.post("/users")
+@app.post("/api/users")
+def create_user(req: UserCreateRequest, db: Session = Depends(get_db)):
+    clean_username = req.username.strip().lower()
+    existing = db.query(UserAccount).filter(UserAccount.username.ilike(clean_username)).first()
+    if existing:
+        return JSONResponse(status_code=400, content={"detail": f"Username '{clean_username}' already exists."})
+    
+    user_id = f"usr_{int(time.time() * 1000)}"
+    new_user = UserAccount(
+        id=user_id,
+        name=req.name.strip(),
+        username=clean_username,
+        email=req.email.strip() if req.email else "",
+        password=req.password.strip(),
+        role=req.role or "Analyst",
+        status="ACTIVE",
+        joined_date=datetime.now().strftime("%Y-%m-%d"),
+        last_login="Never"
+    )
+    db.add(new_user)
+    db.commit()
+    db.refresh(new_user)
+    return {
+        "id": new_user.id,
+        "name": new_user.name,
+        "username": new_user.username,
+        "email": new_user.email,
+        "password": new_user.password,
+        "role": new_user.role,
+        "status": new_user.status,
+        "joinedDate": new_user.joined_date,
+        "lastLogin": new_user.last_login
+    }
+
+@app.put("/users/{user_id}")
+@app.put("/api/users/{user_id}")
+def update_user(user_id: str, req: UserUpdateRequest, db: Session = Depends(get_db)):
+    user = db.query(UserAccount).filter(UserAccount.id == user_id).first()
+    if not user:
+        return JSONResponse(status_code=404, content={"detail": "User not found."})
+    if req.name is not None:
+        user.name = req.name.strip()
+    if req.username is not None:
+        user.username = req.username.strip().lower()
+    if req.email is not None:
+        user.email = req.email.strip()
+    if req.role is not None:
+        user.role = req.role
+    if req.status is not None:
+        user.status = req.status
+    db.commit()
+    db.refresh(user)
+    return {
+        "id": user.id,
+        "name": user.name,
+        "username": user.username,
+        "email": user.email,
+        "role": user.role,
+        "status": user.status,
+        "joinedDate": user.joined_date,
+        "lastLogin": user.last_login
+    }
+
+@app.post("/users/{user_id}/reset-password")
+@app.post("/api/users/{user_id}/reset-password")
+def reset_user_password(user_id: str, req: PasswordResetRequest, db: Session = Depends(get_db)):
+    user = db.query(UserAccount).filter(UserAccount.id == user_id).first()
+    if not user:
+        return JSONResponse(status_code=404, content={"detail": "User not found."})
+    user.password = req.new_password.strip()
+    db.commit()
+    return {"message": f"Password reset successfully for @{user.username}."}
+
+@app.post("/users/{user_id}/toggle-status")
+@app.post("/api/users/{user_id}/toggle-status")
+def toggle_user_status(user_id: str, db: Session = Depends(get_db)):
+    user = db.query(UserAccount).filter(UserAccount.id == user_id).first()
+    if not user:
+        return JSONResponse(status_code=404, content={"detail": "User not found."})
+    user.status = "DISABLED" if user.status == "ACTIVE" else "ACTIVE"
+    db.commit()
+    db.refresh(user)
+    return {"status": user.status, "username": user.username}
+
+@app.delete("/users/{user_id}")
+@app.delete("/api/users/{user_id}")
+def delete_user(user_id: str, db: Session = Depends(get_db)):
+    user = db.query(UserAccount).filter(UserAccount.id == user_id).first()
+    if not user:
+        return JSONResponse(status_code=404, content={"detail": "User not found."})
+    db.delete(user)
+    db.commit()
+    return {"message": f"User @{user.username} deleted successfully."}
+
+@app.post("/users/login")
+@app.post("/api/users/login")
+def login_user(req: UserLoginRequest, db: Session = Depends(get_db)):
+    ensure_seed_users(db)
+    clean_username = req.username.strip().lower()
+    user = db.query(UserAccount).filter(UserAccount.username.ilike(clean_username)).first()
+    if not user:
+        return JSONResponse(status_code=404, content={"detail": f"User '{clean_username}' not found."})
+    if user.status == "DISABLED":
+        return JSONResponse(status_code=403, content={"detail": f"Account '{user.username}' is disabled."})
+    if user.password and req.password:
+        if user.password != req.password.strip():
+            return JSONResponse(status_code=401, content={"detail": "Invalid password."})
+    
+    # Update last login
+    now_str = datetime.now().strftime("%d/%m/%Y, %I:%M:%S %p")
+    user.last_login = now_str
+    db.commit()
+    db.refresh(user)
+    return {
+        "id": user.id,
+        "name": user.name,
+        "username": user.username,
+        "email": user.email,
+        "role": user.role,
+        "status": user.status,
+        "joinedDate": user.joined_date,
+        "lastLogin": user.last_login
+    }
+
 
 
 

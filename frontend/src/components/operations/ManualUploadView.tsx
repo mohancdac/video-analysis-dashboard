@@ -7,9 +7,11 @@ import { UploadCloud, Loader2, FileVideo } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { toast } from "sonner";
+import { useAuth } from "@/context/AuthContext";
 
 export function ManualUploadView() {
   const router = useRouter();
+  const { currentUser } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -29,6 +31,8 @@ export function ManualUploadView() {
 
     const formData = new FormData();
     formData.append("file", selectedFile);
+    formData.append("investigator_name", currentUser?.name || "Satyam");
+    formData.append("investigator_username", currentUser?.username || "satyam");
 
     try {
       const res = await axios.post("/api/analyze", formData, {

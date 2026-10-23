@@ -32,7 +32,8 @@ import {
   History,
   Square,
   Sparkles,
-  Smartphone
+  Smartphone,
+  User
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDurationMinSec } from "@/lib/utils";
@@ -361,6 +362,11 @@ export function ActiveInvestigationHUD({
                 </span>
                 <span className="hidden sm:inline-flex text-[11px] px-2.5 py-0.5 rounded-md font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                   Playwright Stealth V2
+                </span>
+                <span className="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-md font-semibold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/60">
+                  <User className="w-3 h-3 text-blue-500" />
+                  <span>Investigator: <strong>{taskData?.investigator_name || "Satyam"}</strong></span>
+                  <span className="text-[10px] text-blue-500/80 font-mono">(@{taskData?.investigator_username || "satyam"})</span>
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5 truncate max-w-md sm:max-w-xl">

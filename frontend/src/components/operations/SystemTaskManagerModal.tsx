@@ -13,7 +13,8 @@ import {
   AlertTriangle,
   Play,
   StopCircle,
-  ExternalLink
+  ExternalLink,
+  User
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -26,6 +27,8 @@ export interface ActiveTask {
   progress: number;
   crawler_state?: string;
   current_phase?: string;
+  investigator_name?: string;
+  investigator_username?: string;
   created_at?: string;
 }
 
@@ -285,7 +288,7 @@ export function SystemTaskManagerModal() {
                         className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm flex flex-col gap-3"
                       >
                         <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2.5">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                               #{t.id}
                             </span>
@@ -303,6 +306,11 @@ export function SystemTaskManagerModal() {
                             >
                               {t.crawler_state || t.status}
                             </Badge>
+                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-700 dark:text-slate-300 bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-800/60 px-2 py-0.5 rounded-full">
+                              <User className="w-2.5 h-2.5 text-blue-600 dark:text-blue-400" />
+                              <span>{t.investigator_name || "Satyam"}</span>
+                              <span className="text-[9px] text-slate-400 font-mono">@{t.investigator_username || "satyam"}</span>
+                            </span>
                           </div>
                           <button
                             onClick={() => handleCancelTask(t.id)}

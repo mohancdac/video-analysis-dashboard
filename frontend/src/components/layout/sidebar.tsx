@@ -18,7 +18,17 @@ import {
   Search,
   RotateCcw,
   Square,
-  Trash2
+  Trash2,
+  ShieldCheck,
+  Radio,
+  ClipboardList,
+  Users,
+  Folder,
+  FolderSearch,
+  Sparkles,
+  Layers,
+  ListFilter,
+  Film
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -270,121 +280,126 @@ export function Sidebar() {
   }
 
   return (
-    <div className="w-72 border-r border-slate-200 bg-white h-screen overflow-y-auto flex-shrink-0 pt-5 px-4 hidden md:block z-10 relative">
+    <div className="w-72 border-r border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0f172a] h-screen overflow-y-auto flex-shrink-0 pt-5 px-3.5 hidden md:block z-10 relative">
       
-      {/* 🤖 BRAND HEADER */}
+      {/* BRAND HEADER */}
       <div className="flex items-center gap-3 mb-6 px-1">
-        <div className="bg-slate-900 text-white w-9 h-9 flex items-center justify-center rounded-xl shadow-sm text-lg font-bold">
-          🤖
+        <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white flex items-center justify-center shadow-xs">
+          <ShieldCheck className="w-5 h-5 text-white" />
         </div>
         <div className="flex flex-col justify-center">
-          <span className="font-extrabold text-[16px] text-slate-900 leading-tight tracking-tight">
+          <span className="font-extrabold text-[15px] text-slate-900 dark:text-white leading-tight tracking-tight">
             Command Center
           </span>
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest leading-none mt-1">
-            Crawler
+          <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-widest leading-none mt-1 font-mono">
+            Forensic Crawler
           </span>
         </div>
       </div>
 
       {/* OPERATIONS SECTION */}
       <div className="mb-5 px-1">
-        <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+        <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2 font-mono">
           OPERATIONS
         </div>
         <div className="space-y-1.5">
           <Button
             variant={!activeTaskId && activeView === "crawler" ? "default" : "outline"}
             className={cn(
-              "w-full justify-start text-xs font-semibold h-9 transition-colors",
+              "w-full justify-start text-xs font-semibold h-9 transition-all cursor-pointer",
               !activeTaskId && activeView === "crawler" 
-                ? "bg-slate-900 text-white hover:bg-slate-800" 
-                : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                ? "bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs border-transparent dark:bg-blue-600 dark:hover:bg-blue-500" 
+                : "bg-white dark:bg-slate-900/50 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
             )}
             onClick={() => {
               router.push("/?view=crawler");
             }}
           >
-            <span className="mr-2">🌐</span> Web Investigator
+            <Globe className="w-3.5 h-3.5 mr-2 text-blue-500 dark:text-blue-400 shrink-0" />
+            <span className="truncate">Web Investigator</span>
           </Button>
 
           <Button
             variant={!activeTaskId && activeView === "upload" ? "default" : "outline"}
             className={cn(
-              "w-full justify-start text-xs font-semibold h-9 transition-colors",
+              "w-full justify-start text-xs font-semibold h-9 transition-all cursor-pointer",
               !activeTaskId && activeView === "upload" 
-                ? "bg-slate-900 text-white hover:bg-slate-800" 
-                : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                ? "bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs border-transparent dark:bg-blue-600 dark:hover:bg-blue-500" 
+                : "bg-white dark:bg-slate-900/50 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
             )}
             onClick={() => {
               router.push("/?view=upload");
             }}
           >
-            <span className="mr-2">📂</span> Manual Evidence Upload
+            <UploadCloud className="w-3.5 h-3.5 mr-2 text-amber-500 dark:text-amber-400 shrink-0" />
+            <span className="truncate">Manual Evidence Upload</span>
           </Button>
 
           <Button
             variant={!activeTaskId && activeView === "og_prats" ? "default" : "outline"}
             className={cn(
-              "w-full justify-start text-xs font-semibold h-9 transition-colors truncate",
+              "w-full justify-start text-xs font-semibold h-9 transition-all truncate cursor-pointer",
               !activeTaskId && activeView === "og_prats" 
-                ? "bg-slate-900 text-white hover:bg-slate-800" 
-                : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                ? "bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs border-transparent dark:bg-blue-600 dark:hover:bg-blue-500" 
+                : "bg-white dark:bg-slate-900/50 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
             )}
             onClick={() => {
               router.push("/?view=og_prats");
             }}
           >
-            <span className="mr-2">📡</span> OG-PRATS Web Monitor
+            <Radio className="w-3.5 h-3.5 mr-2 text-cyan-500 dark:text-cyan-400 shrink-0" />
+            <span className="truncate">OG-PRATS Web Monitor</span>
           </Button>
 
           <Button
             variant={!activeTaskId && activeView === "reports" ? "default" : "outline"}
             className={cn(
-              "w-full justify-start text-xs font-semibold h-9 transition-colors truncate",
+              "w-full justify-start text-xs font-semibold h-9 transition-all truncate cursor-pointer",
               !activeTaskId && activeView === "reports" 
-                ? "bg-slate-900 text-white hover:bg-slate-800" 
-                : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                ? "bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs border-transparent dark:bg-blue-600 dark:hover:bg-blue-500" 
+                : "bg-white dark:bg-slate-900/50 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
             )}
             onClick={() => {
               router.push("/?view=reports");
             }}
           >
-            <span className="mr-2">📋</span> Past Reports Library
+            <ClipboardList className="w-3.5 h-3.5 mr-2 text-emerald-500 dark:text-emerald-400 shrink-0" />
+            <span className="truncate">Past Reports Library</span>
           </Button>
 
           <Button
             variant={!activeTaskId && activeView === "users" ? "default" : "outline"}
             className={cn(
-              "w-full justify-start text-xs font-semibold h-9 transition-colors truncate",
+              "w-full justify-start text-xs font-semibold h-9 transition-all truncate cursor-pointer",
               !activeTaskId && activeView === "users" 
-                ? "bg-slate-900 text-white hover:bg-slate-800" 
-                : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                ? "bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs border-transparent dark:bg-blue-600 dark:hover:bg-blue-500" 
+                : "bg-white dark:bg-slate-900/50 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
             )}
             onClick={() => {
               router.push("/?view=users");
             }}
           >
-            <span className="mr-2">👥</span> Users &amp; Team
-            <span className="ml-auto text-[10px] px-1.5 py-0.2 rounded-full font-bold bg-slate-200 text-slate-700">
+            <Users className="w-3.5 h-3.5 mr-2 text-indigo-500 dark:text-indigo-400 shrink-0" />
+            <span className="truncate">Users &amp; Team</span>
+            <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80">
               {users.length}
             </span>
           </Button>
         </div>
       </div>
 
-      <hr className="my-4 border-slate-200" />
+      <hr className="my-4 border-slate-200/80 dark:border-slate-800" />
 
-      {/* 📂 SELECT EXISTING ANALYSIS SECTION */}
+      {/* SELECT EXISTING ANALYSIS SECTION */}
       <div className="mb-6 px-1">
-        <h3 className="text-xs font-bold text-slate-800 tracking-tight flex items-center gap-1.5 mb-3">
-          <span>📂</span> Select Existing Analysis
+        <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 tracking-tight flex items-center gap-1.5 mb-3 font-mono">
+          <Folder className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" /> Select Existing Analysis
         </h3>
 
-        {/* 🔍 PROMINENT SEARCH BAR */}
+        {/* PROMINENT SEARCH BAR */}
         <div className="mb-3">
-          <label className="text-[11px] font-bold text-sky-600 block mb-1">
-            🔍 Search Analysis (Domain, Task #, UPI):
+          <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 flex items-center gap-1 mb-1">
+            <Search className="w-3 h-3 text-blue-600 dark:text-blue-400" /> Search Analysis:
           </label>
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
@@ -393,12 +408,12 @@ export function Sidebar() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Type domain (e.g. kixo9, gameexch)..."
-              className="w-full bg-slate-50 border border-slate-200 rounded-md h-8 pl-8 pr-7 text-xs focus:outline-none focus:ring-1 focus:ring-sky-500 font-mono"
+              className="w-full bg-slate-50 dark:bg-slate-900/80 border border-slate-200/90 dark:border-slate-800 rounded-lg h-8.5 pl-8 pr-7 text-xs text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 font-mono transition-all placeholder:text-slate-400"
             />
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery("")}
-                className="absolute right-2 top-2 text-xs text-slate-400 hover:text-slate-600 font-bold"
+                className="absolute right-2 top-2 text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 font-bold cursor-pointer"
               >
                 ✕
               </button>
@@ -406,28 +421,27 @@ export function Sidebar() {
           </div>
         </div>
 
-
-        {/* ⭐ SUGGESTED QUICK SELECT PILLS */}
+        {/* SUGGESTED QUICK SELECT PILLS */}
         {filteredTasks.length > 0 && (
           <div className="mb-3">
-            <label className="text-[11px] font-bold text-amber-500 block mb-1">
-              ⭐ Suggested Quick Select:
+            <label className="text-[11px] font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1 mb-1">
+              <Sparkles className="w-3 h-3" /> Quick Cases:
             </label>
             <div className="grid grid-cols-3 gap-1">
               {filteredTasks.slice(0, 3).map((item) => {
                 const vname = item.video_name || "";
                 const domainPart = vname.includes("_") ? vname.split("_").pop()?.replace(".webm", "") || `#${item.id}` : `#${item.id}`;
-                const btnLabel = `${item.category_icon || "🎰"} #${item.id} ${domainPart.slice(0, 7)}`;
+                const btnLabel = `#${item.id} ${domainPart.slice(0, 7)}`;
                 const isActive = activeTaskId === item.id.toString();
                 return (
                   <button
                     key={item.id}
                     onClick={() => router.push(`/?task=${item.id}${tabParam}`)}
                     className={cn(
-                      "text-[10px] font-mono px-1 py-1 rounded border text-center truncate transition-colors",
+                      "text-[10px] font-mono px-1 py-1 rounded-md border text-center truncate transition-all cursor-pointer",
                       isActive
-                        ? "bg-amber-500 text-white border-amber-600 font-bold"
-                        : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-amber-50 hover:border-amber-300"
+                        ? "bg-blue-600 text-white border-blue-600 font-bold shadow-xs"
+                        : "bg-slate-100/80 dark:bg-slate-900/80 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/40 hover:text-blue-700 dark:hover:text-blue-300 hover:border-blue-300 dark:hover:border-blue-800"
                     )}
                   >
                     {btnLabel}
@@ -438,10 +452,10 @@ export function Sidebar() {
           </div>
         )}
 
-        {/* 📂 CASE SELECTION DROPDOWN */}
+        {/* CASE SELECTION DROPDOWN */}
         <div className="mb-3">
-          <label className="text-[11px] font-bold text-slate-500 block mb-1">
-            📂 Case Selection Dropdown:
+          <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1 mb-1">
+            <Layers className="w-3 h-3" /> Case Selection Dropdown:
           </label>
           <select
             value={activeTaskId || ""}
@@ -450,30 +464,29 @@ export function Sidebar() {
                 router.push(`/?task=${e.target.value}${tabParam}`);
               }
             }}
-            className="w-full bg-slate-50 border border-slate-200 rounded-md h-8 px-2 text-xs text-slate-700 font-mono font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500 truncate"
+            className="w-full bg-slate-50 dark:bg-slate-900/80 border border-slate-200/90 dark:border-slate-800 rounded-lg h-8.5 px-2.5 text-xs text-slate-800 dark:text-slate-200 font-mono font-medium focus:outline-hidden focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 truncate cursor-pointer transition-all"
           >
             <option value="">--- Select Case to Inspect ---</option>
             {filteredTasks.map((task) => {
               const cid = task.complaint_id;
-              const prefix = cid ? `📁 [${cid}] ` : `Task #${task.id}: `;
+              const prefix = cid ? `[${cid}] ` : `Task #${task.id}: `;
               const isKixo = task.video_name.includes("kixo9");
               const isGameexch = task.video_name.includes("gameexch");
-              const star = isKixo || isGameexch ? "⭐ " : "";
+              const star = isKixo || isGameexch ? "★ " : "";
               const tag = isKixo ? " (Merchant QR)" : isGameexch ? " (Verified Auth)" : "";
-              const catIcon = task.category_icon ? `${task.category_icon} ` : "";
               return (
                 <option key={task.id} value={task.id}>
-                  {catIcon}{star}{prefix}{task.video_name}{tag}
+                  {star}{prefix}{task.video_name}{tag}
                 </option>
               );
             })}
           </select>
         </div>
 
-        {/* 📂 CASE SELECTION LIST */}
+        {/* CASE SELECTION LIST */}
         <div>
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
-            📂 Case Selection List ({filteredTasks.length}):
+          <h3 className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2 font-mono flex items-center gap-1.5">
+            <ListFilter className="w-3 h-3" /> Case Selection List ({filteredTasks.length}):
           </h3>
           <div className="space-y-1 max-h-[300px] overflow-y-auto pr-1">
             {filteredTasks.length === 0 ? (
@@ -482,7 +495,7 @@ export function Sidebar() {
               filteredTasks.map((task) => {
                 const isActive = activeTaskId === task.id.toString();
                 const cid = task.complaint_id;
-                const prefix = cid ? `📁 [${cid}] ` : `Task #${task.id}: `;
+                const prefix = cid ? `[${cid}] ` : `Task #${task.id}: `;
                 const isKixo = task.video_name.includes("kixo9");
                 const isGameexch = task.video_name.includes("gameexch");
 
@@ -491,10 +504,10 @@ export function Sidebar() {
                     key={task.id}
                     href={`/?task=${task.id}${tabParam}`}
                     className={cn(
-                      "flex flex-col gap-1 px-3 py-2 rounded-md text-xs transition-colors border",
+                      "flex flex-col gap-1 px-3 py-2 rounded-lg text-xs transition-all border",
                       isActive
-                        ? "bg-slate-900 text-white border-slate-900 font-semibold shadow-sm"
-                        : "text-slate-700 hover:text-slate-900 hover:bg-slate-50 border-slate-100"
+                        ? "bg-blue-50/90 text-blue-950 border-blue-200 font-semibold shadow-xs border-l-4 border-l-blue-600 dark:bg-blue-950/50 dark:text-blue-100 dark:border-blue-800/80 dark:border-l-blue-500"
+                        : "text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60 border-slate-200/60 dark:border-slate-800/50"
                     )}
                   >
                     <div className="flex items-center justify-between w-full">

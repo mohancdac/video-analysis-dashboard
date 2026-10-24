@@ -103,8 +103,8 @@ export function OverviewTab({ metrics, summaryData }: { metrics: any, summaryDat
         </div>
         
         <div className="md:col-span-6">
-          <div className="section-header flex items-center gap-2"><ShieldAlert className="w-4 h-4 text-slate-400" /> Signal Coverage</div>
-          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-5">
+          <div className="section-header flex items-center gap-2 font-mono"><ShieldAlert className="w-4 h-4 text-slate-400" /> Signal Coverage</div>
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-5">
             <SignalBar label="Banking Context" count={metrics.bankingSegs.length} total={metrics.segmentCount} colorHex="#0891B2" />
             <SignalBar label="Crypto Context" count={metrics.cryptoSegs.length} total={metrics.segmentCount} colorHex="#7C3AED" />
             <SignalBar label="Transaction Likely" count={metrics.txLikelySegs.length} total={metrics.segmentCount} colorHex="#DC2626" />
@@ -116,11 +116,11 @@ export function OverviewTab({ metrics, summaryData }: { metrics: any, summaryDat
       </div>
 
       <div>
-        <div className="section-header flex items-center gap-2"><Activity className="w-4 h-4 text-slate-400" /> Signal Strength Over Time</div>
-        <div className="text-[0.79rem] text-[#64748B] mb-3">
+        <div className="section-header flex items-center gap-2 font-mono"><Activity className="w-4 h-4 text-slate-400" /> Signal Strength Over Time</div>
+        <div className="text-[0.79rem] text-slate-500 dark:text-slate-400 mb-3">
           Continuous tracking of banking, crypto, and transaction intent across the video duration.
         </div>
-        <div className="border border-slate-200 rounded-lg bg-white p-4 h-[300px] shadow-sm">
+        <div className="border border-slate-200/90 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900 p-4 h-[300px] shadow-xs">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={metrics.verdicts.map((v: any) => ({ time: parseFloat(v.start_time.toFixed(1)), banking: v.banking_context || 0, crypto: v.crypto_context || 0, transaction: v.transaction_likely || 0 }))} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
               <defs>
@@ -141,7 +141,7 @@ export function OverviewTab({ metrics, summaryData }: { metrics: any, summaryDat
               <YAxis tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
               <Tooltip 
-                contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)', fontSize: '12px' }}
+                contentStyle={{ borderRadius: '12px', border: '1px solid #E2E8F0', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)', fontSize: '12px' }}
                 labelFormatter={(val) => `Time: ${val}s`}
               />
               <Area type="monotone" dataKey="banking" name="Banking" stroke="#0891B2" strokeWidth={2} fillOpacity={1} fill="url(#colorBanking)" />
@@ -153,11 +153,11 @@ export function OverviewTab({ metrics, summaryData }: { metrics: any, summaryDat
       </div>
 
       <div>
-        <div className="section-header">Video Event Timeline — Full Duration Overview</div>
-        <div className="text-[0.79rem] text-[#64748B] mb-3">
+        <div className="section-header font-mono">Video Event Timeline — Full Duration Overview</div>
+        <div className="text-[0.79rem] text-slate-500 dark:text-slate-400 mb-3">
           Six signal lanes plotted across the full video. Hover each bar for exact timestamps and context scores.
         </div>
-        <div className="border border-slate-200 rounded-lg bg-white p-2">
+        <div className="border border-slate-200/90 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900 p-3 shadow-xs">
            <ReactECharts option={buildGanttData()} style={{ height: '310px', width: '100%' }} />
         </div>
         <div className="flex gap-4 flex-wrap text-[0.71rem] text-[#64748B] mt-2">
@@ -217,22 +217,26 @@ function AlertBox({ title, items, empty, type }: any) {
 
 function MetricCard({ title, value, sub, highlight, Icon }: any) {
   return (
-    <div className={`p-4 rounded-xl border shadow-sm transition-all hover:shadow-md ${highlight ? 'bg-[#1E293B] text-white border-[#1E293B]' : 'bg-white border-slate-200'}`}>
+    <div className={`p-4 rounded-2xl border transition-all duration-200 hover:-translate-y-0.5 ${
+      highlight 
+        ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-900/60 shadow-xs' 
+        : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md'
+    }`}>
       <div className="flex items-center justify-between mb-2">
-        <div className={`text-xs font-semibold uppercase tracking-wider ${highlight ? 'text-slate-400' : 'text-slate-500'}`}>{title}</div>
-        {Icon && <Icon className={`w-4 h-4 ${highlight ? 'text-slate-400' : 'text-slate-400'}`} />}
+        <div className={`text-[10px] font-bold uppercase tracking-wider font-mono ${highlight ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400 dark:text-slate-500'}`}>{title}</div>
+        {Icon && <Icon className={`w-4 h-4 ${highlight ? 'text-rose-500' : 'text-slate-400 dark:text-slate-500'}`} />}
       </div>
-      <div className={`text-3xl font-bold font-['JetBrains_Mono'] ${highlight ? 'text-white' : 'text-slate-800'}`}>{value}</div>
-      <div className={`text-[11px] font-['Inter'] mt-1 font-medium ${highlight ? 'text-slate-400' : 'text-slate-500'}`}>{sub}</div>
+      <div className={`text-2xl lg:text-3xl font-extrabold font-['JetBrains_Mono'] tracking-tight ${highlight ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'}`}>{value}</div>
+      <div className={`text-[11px] mt-1 font-medium font-mono ${highlight ? 'text-rose-500 dark:text-rose-400/80' : 'text-slate-500 dark:text-slate-400'}`}>{sub}</div>
     </div>
   );
 }
 
 function ExecCard({ label, value }: { label: string, value: string }) {
   return (
-    <div className="flex flex-col p-3 bg-slate-50 rounded-lg border border-slate-100">
-      <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">{label}</span>
-      <span className="font-['JetBrains_Mono'] text-sm font-bold text-slate-800">{value}</span>
+    <div className="flex flex-col p-3.5 bg-slate-50/90 dark:bg-slate-900/80 rounded-xl border border-slate-200/80 dark:border-slate-800 transition-all">
+      <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider font-mono mb-1">{label}</span>
+      <span className="font-['JetBrains_Mono'] text-sm font-bold text-slate-900 dark:text-slate-100">{value}</span>
     </div>
   );
 }
@@ -242,17 +246,17 @@ function SignalBar({ label, count, total, colorHex }: { label: string; count: nu
   return (
     <div className="space-y-1.5">
       <div className="flex justify-between text-sm items-center">
-        <span className="font-semibold text-slate-700">{label}</span>
+        <span className="font-semibold text-slate-800 dark:text-slate-200">{label}</span>
         <div className="flex items-center gap-2">
-          <span className="text-xs text-slate-500">{count} / {total}</span>
-          <span className="font-['JetBrains_Mono'] text-xs font-bold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded">
+          <span className="text-xs text-slate-400 dark:text-slate-500 font-mono">{count} / {total}</span>
+          <span className="font-['JetBrains_Mono'] text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md border border-slate-200/60 dark:border-slate-700/60">
             {pct.toFixed(1)}%
           </span>
         </div>
       </div>
-      <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+      <div className="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
         <div
-          className="h-full rounded-full transition-all duration-500"
+          className="h-full rounded-full transition-all duration-500 shadow-xs"
           style={{ width: `${pct}%`, backgroundColor: colorHex }}
         />
       </div>

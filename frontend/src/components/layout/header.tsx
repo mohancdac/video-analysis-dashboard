@@ -19,17 +19,17 @@ export function Header() {
   }
 
   return (
-    <header className="h-14 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between px-6 shrink-0 z-20 relative">
+    <header className="h-14 border-b border-slate-200/90 dark:border-slate-800 bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-md flex items-center justify-between px-6 shrink-0 z-20 relative">
       <div className="flex items-center gap-2.5">
-        <div className="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+        <div className="w-8 h-8 rounded-lg bg-blue-600/10 dark:bg-blue-500/15 flex items-center justify-center text-blue-600 dark:text-blue-400 shadow-2xs">
           {mounted ? (
             <Video className="w-4 h-4" />
           ) : (
             <div className="w-4 h-4" />
           )}
         </div>
-        <h1 className="text-sm font-bold text-slate-800 dark:text-slate-100 tracking-tight">
-          Video Evidence & Intel Dashboard
+        <h1 className="text-sm font-bold text-slate-900 dark:text-slate-100 tracking-tight font-sans">
+          Video Evidence &amp; Intel Dashboard
         </h1>
       </div>
       <div className="flex items-center gap-3">

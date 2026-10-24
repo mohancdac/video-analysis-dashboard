@@ -19,7 +19,11 @@ import {
   Layers,
   Activity,
   CreditCard,
-  Eye
+  Eye,
+  BarChart3,
+  QrCode,
+  Landmark,
+  Target
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -215,17 +219,17 @@ export function ReportsTab({ summaryData, taskId }: { summaryData: any; taskId?:
           </div>
           <h2 className="text-lg font-black tracking-tight">{verdictTitle}</h2>
           <div className="flex flex-wrap items-center gap-2 pt-1 text-xs font-medium opacity-90">
-            <span className="px-2 py-0.5 rounded bg-white/70 dark:bg-black/30 font-mono text-[11px]">
-              📊 {verdicts.length} segments analyzed
+            <span className="px-2 py-0.5 rounded bg-white/70 dark:bg-black/30 font-mono text-[11px] inline-flex items-center gap-1.5">
+              <BarChart3 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" /> {verdicts.length} segments analyzed
             </span>
-            <span className="px-2 py-0.5 rounded bg-white/70 dark:bg-black/30 font-mono text-[11px]">
-              ⬛ {qrSegments.length} QR codes detected
+            <span className="px-2 py-0.5 rounded bg-white/70 dark:bg-black/30 font-mono text-[11px] inline-flex items-center gap-1.5">
+              <QrCode className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" /> {qrSegments.length} QR codes detected
             </span>
-            <span className="px-2 py-0.5 rounded bg-white/70 dark:bg-black/30 font-mono text-[11px]">
-              🏦 {bankingSegs.length} financial UI windows
+            <span className="px-2 py-0.5 rounded bg-white/70 dark:bg-black/30 font-mono text-[11px] inline-flex items-center gap-1.5">
+              <Landmark className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" /> {bankingSegs.length} financial UI windows
             </span>
-            <span className="px-2 py-0.5 rounded bg-white/70 dark:bg-black/30 font-mono text-[11px]">
-              🎯 {hasBetting ? "Gambling Keywords Confirmed" : "No High-Confidence Wagering"}
+            <span className="px-2 py-0.5 rounded bg-white/70 dark:bg-black/30 font-mono text-[11px] inline-flex items-center gap-1.5">
+              <Target className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> {hasBetting ? "Gambling Keywords Confirmed" : "No High-Confidence Wagering"}
             </span>
           </div>
         </div>
@@ -557,7 +561,8 @@ export function ReportsTab({ summaryData, taskId }: { summaryData: any; taskId?:
             <Card className="border-slate-200 dark:border-slate-800 shadow-xs">
               <CardHeader className="pb-2">
                 <CardTitle className="text-base font-bold flex items-center gap-2 text-slate-900 dark:text-slate-100 font-mono">
-                  📥 Download Complete Evidence Package
+                  <Download className="w-4 h-4 text-blue-600" />
+                  Download Complete Evidence Package
                 </CardTitle>
                 <p className="text-xs text-slate-500">
                   Export official assessment reports featuring AI screenshot summaries, segment timelines, and transaction attributions.

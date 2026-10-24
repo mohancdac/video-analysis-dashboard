@@ -4,9 +4,33 @@ import { useEffect, useState, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import axios from "axios";
 import { Badge } from "@/components/ui/badge";
-import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, Video, BarChart2, Clock, Target, CreditCard, Search, FileText, Sun, Moon, RotateCcw, UploadCloud, Square, Trash2, Zap, Globe, Smartphone, Landmark } from "lucide-react";
+import {
+  Loader2,
+  Video,
+  BarChart2,
+  Clock,
+  Target,
+  CreditCard,
+  Search,
+  FileText,
+  Sun,
+  Moon,
+  RotateCcw,
+  UploadCloud,
+  Square,
+  Trash2,
+  Zap,
+  Globe,
+  Smartphone,
+  Landmark,
+  Film,
+  Radio,
+  Layers,
+  QrCode,
+  AlertTriangle,
+  Sparkles
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { formatDurationMinSec } from "@/lib/utils";
@@ -228,68 +252,73 @@ export default function DashboardView() {
     });
   };
 
-  // Top Section Switcher Component (Streamlit radio matching style)
+  // Top Section Switcher Component (Enterprise segmented pills)
   const TopSectionSwitcher = () => (
-    <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200 mb-6">
-      <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-xl">
+    <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200/90 dark:border-slate-800 mb-6">
+      <div className="flex items-center gap-1.5 bg-slate-200/60 dark:bg-slate-900/80 p-1 rounded-xl border border-slate-200/80 dark:border-slate-800">
         <button
           onClick={() => router.push("/?view=crawler")}
-          className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
+          className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
             !taskId && activeView === "crawler"
-              ? "bg-white text-slate-900 shadow-sm"
-              : "text-slate-600 hover:text-slate-900"
+              ? "bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-xs font-bold"
+              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/50 dark:hover:bg-slate-800/40"
           }`}
         >
-          🌐 Web Investigator
+          <Globe className="w-3.5 h-3.5" />
+          <span>Web Investigator</span>
         </button>
         <button
           onClick={() => router.push("/?view=upload")}
-          className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
+          className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
             !taskId && activeView === "upload"
-              ? "bg-white text-slate-900 shadow-sm"
-              : "text-slate-600 hover:text-slate-900"
+              ? "bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-xs font-bold"
+              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/50 dark:hover:bg-slate-800/40"
           }`}
         >
-          📂 Manual Evidence Upload
+          <UploadCloud className="w-3.5 h-3.5" />
+          <span>Manual Evidence Upload</span>
         </button>
         <button
           onClick={() => router.push("/?view=og_prats")}
-          className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
+          className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
             !taskId && activeView === "og_prats"
-              ? "bg-white text-slate-900 shadow-sm"
-              : "text-slate-600 hover:text-slate-900"
+              ? "bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-xs font-bold"
+              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/50 dark:hover:bg-slate-800/40"
           }`}
         >
-          📡 OG-PRATS Web Monitor
+          <Radio className="w-3.5 h-3.5" />
+          <span>OG-PRATS Web Monitor</span>
         </button>
         <button
           onClick={() => router.push("/?view=reports")}
-          className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
+          className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
             !taskId && activeView === "reports"
-              ? "bg-white text-slate-900 shadow-sm"
-              : "text-slate-600 hover:text-slate-900"
+              ? "bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-xs font-bold"
+              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/50 dark:hover:bg-slate-800/40"
           }`}
         >
-          📋 Past Reports Library
+          <FileText className="w-3.5 h-3.5" />
+          <span>Past Reports Library</span>
         </button>
         <button
           onClick={() => router.push("/?view=benchmark")}
-          className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
+          className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
             !taskId && activeView === "benchmark"
-              ? "bg-white text-slate-900 shadow-sm"
-              : "text-slate-600 hover:text-slate-900"
+              ? "bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-xs font-bold"
+              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/50 dark:hover:bg-slate-800/40"
           }`}
         >
-          🧪 Seed Benchmark Suite
+          <Sparkles className="w-3.5 h-3.5" />
+          <span>Seed Benchmark Suite</span>
         </button>
       </div>
 
       <button
         onClick={toggleDarkMode}
-        className="px-4 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-semibold shadow-sm hover:bg-slate-50 transition-colors flex items-center gap-2"
+        className="px-3.5 py-1.5 rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900/90 text-slate-700 dark:text-slate-300 text-xs font-semibold shadow-2xs hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center gap-2 cursor-pointer"
       >
-        {isDarkMode ? <Sun size={14} /> : <Moon size={14} />}
-        {isDarkMode ? "Light Mode" : "Dark Mode"}
+        {isDarkMode ? <Sun size={14} className="text-amber-500" /> : <Moon size={14} className="text-blue-500" />}
+        <span>{isDarkMode ? "Light Mode" : "Dark Mode"}</span>
       </button>
     </div>
   );
@@ -314,7 +343,7 @@ export default function DashboardView() {
       <div className="space-y-6 pb-20 font-sans">
         <TopSectionSwitcher />
         <div className="flex items-center justify-center h-[50vh]">
-          <Loader2 className="w-8 h-8 animate-spin text-emerald-600" />
+          <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
         </div>
       </div>
     );
@@ -327,13 +356,13 @@ export default function DashboardView() {
     <div className="space-y-6 pb-20 font-sans">
       <TopSectionSwitcher />
 
-      <div className="mb-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 rounded-2xl shadow-sm space-y-3">
+      <div className="mb-6 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800/90 p-5 rounded-2xl shadow-xs space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <h1 className="font-extrabold text-2xl tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
-              <span className="text-blue-600 dark:text-blue-400">🎬</span> Video Analysis
+              <Film className="w-5 h-5 text-blue-600 dark:text-blue-400" /> Video Analysis
             </h1>
-            <span className="font-mono text-xs text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/60 px-3 py-1 rounded-full border border-cyan-200 dark:border-cyan-800 font-bold">
+            <span className="font-mono text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 px-3 py-1 rounded-full border border-blue-200 dark:border-blue-800 font-bold">
               Task #{taskData?.id || taskId || "unknown"}
             </span>
             {isProcessing && (
@@ -352,7 +381,7 @@ export default function DashboardView() {
               <button
                 disabled={isStopping}
                 onClick={handleStopTask}
-                className="bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+                className="bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-bold text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
                 title="Halt active crawler / processing worker"
               >
                 {isStopping ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Square className="w-3.5 h-3.5 fill-current" />}
@@ -365,17 +394,18 @@ export default function DashboardView() {
                 <button
                   disabled={isReinvestigating}
                   onClick={handleReinvestigate}
-                  className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+                  className="bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/80 font-semibold text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer"
                   title="Spawn fresh investigation Case # for this target while keeping current report"
                 >
-                  {isReinvestigating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5 text-amber-300 fill-amber-300" />}
+                  {isReinvestigating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />}
                   <span>Re-investigate (New Case)</span>
                 </button>
                 <button
                   onClick={() => handleTabChange("reports")}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+                  className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 transition-all shadow-xs hover:shadow-md cursor-pointer"
                 >
-                  <FileText className="w-3.5 h-3.5" /> Jump to Assessment Report
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Jump to Assessment Report</span>
                 </button>
               </>
             )}
@@ -383,10 +413,10 @@ export default function DashboardView() {
             <button
               disabled={isDeleting}
               onClick={handleDeleteTask}
-              className="bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-bold text-xs px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+              className="bg-transparent hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-600 border border-transparent hover:border-rose-200 dark:hover:border-rose-900/60 font-medium text-xs px-3 py-2 rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
               title="Permanently remove case and all analysis files"
             >
-              {isDeleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />}
+              {isDeleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
               <span>Delete Case</span>
             </button>
           </div>
@@ -394,29 +424,33 @@ export default function DashboardView() {
 
         {!isProcessing && metrics && (
           <div className="flex flex-wrap items-center gap-2 text-xs font-medium pt-1">
-            <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 px-3 py-1 rounded-lg font-mono text-[11px]">
-              <span className="text-slate-400">📄</span>
+            <div className="flex items-center gap-1.5 bg-slate-100/90 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200 px-3 py-1 rounded-lg font-mono text-[11px] border border-slate-200/60 dark:border-slate-700/60">
+              <FileText className="w-3.5 h-3.5 text-slate-400" />
               <span className="font-bold">{taskData?.original_filename || summaryData?.original_filename || "Video File"}</span>
             </div>
-            <div className="flex items-center gap-1 bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 px-2.5 py-1 rounded-lg border border-slate-200/60 dark:border-slate-700/60 text-[11px]">
-              <span>📊</span> {metrics.segmentCount} {metrics.segmentCount === 1 ? "segment" : "segments"}
+            <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 px-2.5 py-1 rounded-lg border border-slate-200/60 dark:border-slate-700/60 text-[11px] font-mono">
+              <Layers className="w-3.5 h-3.5 text-slate-400" />
+              <span>{metrics.segmentCount} {metrics.segmentCount === 1 ? "segment" : "segments"}</span>
             </div>
-            <div className="flex items-center gap-1 bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 px-2.5 py-1 rounded-lg border border-slate-200/60 dark:border-slate-700/60 text-[11px]">
-              <span>⏱️</span> {formatDurationMinSec(metrics.totalDuration)} duration
+            <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 px-2.5 py-1 rounded-lg border border-slate-200/60 dark:border-slate-700/60 text-[11px] font-mono">
+              <Clock className="w-3.5 h-3.5 text-slate-400" />
+              <span>{formatDurationMinSec(metrics.totalDuration)} duration</span>
             </div>
-            <div className={`flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] ${
+            <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-mono ${
               metrics.totalQrCodes > 0 
                 ? "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800" 
                 : "bg-slate-50 text-slate-600 border-slate-200/60 dark:bg-slate-800/60 dark:text-slate-300 dark:border-slate-700/60"
             }`}>
-              <span>📱</span> {metrics.totalQrCodes} QR {metrics.totalQrCodes === 1 ? "detection" : "detections"}
+              <QrCode className="w-3.5 h-3.5" />
+              <span>{metrics.totalQrCodes} QR {metrics.totalQrCodes === 1 ? "detection" : "detections"}</span>
             </div>
-            <div className={`flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] ${
+            <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-mono ${
               metrics.failedTxTimes.length > 0 
                 ? "bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800" 
                 : "bg-slate-50 text-slate-600 border-slate-200/60 dark:bg-slate-800/60 dark:text-slate-300 dark:border-slate-700/60"
             }`}>
-              <span>🚨</span> {metrics.failedTxTimes.length} failed {metrics.failedTxTimes.length === 1 ? "transaction" : "transactions"}
+              <AlertTriangle className="w-3.5 h-3.5" />
+              <span>{metrics.failedTxTimes.length} failed {metrics.failedTxTimes.length === 1 ? "transaction" : "transactions"}</span>
             </div>
           </div>
         )}
@@ -544,46 +578,46 @@ export default function DashboardView() {
       {!isProcessing && (metrics || taskData) && (
         <Tabs value={currentTab} onValueChange={handleTabChange} className="w-full">
           <TabsList className="w-full flex justify-start bg-transparent border-b border-slate-200 dark:border-slate-800 p-0 h-10 mb-6 overflow-x-auto gap-4">
-            <TabsTrigger value="overview" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
+            <TabsTrigger value="overview" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:font-semibold data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               Overview
             </TabsTrigger>
-            <TabsTrigger value="explorer" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
+            <TabsTrigger value="explorer" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:font-semibold data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               Segment Explorer
             </TabsTrigger>
-            <TabsTrigger value="reports" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
+            <TabsTrigger value="reports" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:font-semibold data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               Reports
             </TabsTrigger>
-            <TabsTrigger value="court_report" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-700 dark:data-[state=active]:text-blue-300 data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
-              <FileText className="w-3.5 h-3.5 text-blue-600" />
+            <TabsTrigger value="court_report" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:font-semibold data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
+              <FileText className="w-3.5 h-3.5" />
               Assessment Report (DOCX)
             </TabsTrigger>
-            <TabsTrigger value="similarity" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
+            <TabsTrigger value="similarity" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:font-semibold data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               Similar Sites
             </TabsTrigger>
-            <TabsTrigger value="security" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
+            <TabsTrigger value="security" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:font-semibold data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               Security Checks
             </TabsTrigger>
-            <TabsTrigger value="endpoints" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
+            <TabsTrigger value="endpoints" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:font-semibold data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               API Capture
             </TabsTrigger>
-            <TabsTrigger value="osint" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
-              <Globe className="w-3.5 h-3.5 text-blue-500" />
+            <TabsTrigger value="osint" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:font-semibold data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
+              <Globe className="w-3.5 h-3.5" />
               OSINT & Social
             </TabsTrigger>
-            <TabsTrigger value="apks" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
-              <Smartphone className="w-3.5 h-3.5 text-emerald-500" />
+            <TabsTrigger value="apks" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:font-semibold data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
+              <Smartphone className="w-3.5 h-3.5" />
               APK Analysis
             </TabsTrigger>
-            <TabsTrigger value="banking_intel" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
-              <Landmark className="w-3.5 h-3.5 text-indigo-500" />
+            <TabsTrigger value="banking_intel" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:font-semibold data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
+              <Landmark className="w-3.5 h-3.5" />
               Banking & Payment Intel
             </TabsTrigger>
-            <TabsTrigger value="ocr_search" className="data-[state=active]:bg-transparent data-[state=active]:border-slate-800 dark:data-[state=active]:border-slate-200 data-[state=active]:text-slate-900 dark:data-[state=active]:text-white data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
-              <Search className="w-3.5 h-3.5 text-amber-500" />
+            <TabsTrigger value="ocr_search" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:font-semibold data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
+              <Search className="w-3.5 h-3.5" />
               OCR Transcript Search
             </TabsTrigger>
-            <TabsTrigger value="timing" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-700 dark:data-[state=active]:text-blue-300 data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
-              <Clock className="w-3.5 h-3.5 text-blue-600" />
+            <TabsTrigger value="timing" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:font-semibold data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
+              <Clock className="w-3.5 h-3.5" />
               Execution Timing
             </TabsTrigger>
           </TabsList>

@@ -312,14 +312,6 @@ export default function DashboardView() {
           <span>Seed Benchmark Suite</span>
         </button>
       </div>
-
-      <button
-        onClick={toggleDarkMode}
-        className="px-3.5 py-1.5 rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900/90 text-slate-700 dark:text-slate-300 text-xs font-semibold shadow-2xs hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center gap-2 cursor-pointer"
-      >
-        {isDarkMode ? <Sun size={14} className="text-amber-500" /> : <Moon size={14} className="text-blue-500" />}
-        <span>{isDarkMode ? "Light Mode" : "Dark Mode"}</span>
-      </button>
     </div>
   );
 

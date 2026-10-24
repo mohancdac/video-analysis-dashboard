@@ -155,13 +155,20 @@ export function BankingIntelligenceTab({ taskId }: { taskId: string | null }) {
           </div>
           <div className="mt-3">
             <span
-              className={`text-base font-bold px-2.5 py-0.5 rounded-full inline-block ${
+              className={`text-base font-bold px-2.5 py-0.5 rounded-full inline-flex items-center gap-1.5 ${
                 data.bank_details_detected
                   ? "bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300"
                   : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
               }`}
             >
-              {data.bank_details_detected ? "🚨 Account Detected" : "Not Intercepted"}
+              {data.bank_details_detected ? (
+                <>
+                  <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                  <span>Account Detected</span>
+                </>
+              ) : (
+                "Not Intercepted"
+              )}
             </span>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">

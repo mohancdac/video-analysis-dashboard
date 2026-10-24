@@ -18,6 +18,8 @@ import {
   ExternalLink,
   Download,
   FileText,
+  User,
+  Cpu,
   type LucideIcon,
 } from "lucide-react";
 
@@ -674,11 +676,21 @@ export function SimilarityTab({ taskId }: { taskId: string | null }) {
                               {s.evidence.map((e, i) => (
                                 <div key={i} className="flex items-start gap-3 text-xs py-0.5">
                                   <span
-                                    className={`shrink-0 w-20 font-semibold ${
-                                      e.group === "operator" ? "text-red-700" : "text-sky-700"
+                                    className={`shrink-0 w-20 font-semibold inline-flex items-center gap-1 ${
+                                      e.group === "operator" ? "text-red-700 dark:text-red-400" : "text-sky-700 dark:text-sky-400"
                                     }`}
                                   >
-                                    {e.group === "operator" ? "👤 Owner" : "⚙️ Software"}
+                                    {e.group === "operator" ? (
+                                      <>
+                                        <User className="w-3 h-3" />
+                                        <span>Owner</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Cpu className="w-3 h-3" />
+                                        <span>Software</span>
+                                      </>
+                                    )}
                                   </span>
                                   <span className="shrink-0 w-24 font-mono text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded text-[11px]">
                                     {e.kind}

@@ -3,7 +3,29 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import axios from "axios";
-import { Globe, Bot, Loader2, RefreshCw, FileText, CheckCircle2, AlertCircle, Search, ExternalLink, ShieldCheck, Key, Play, Cookie, Upload, Trash2, X, FileCode } from "lucide-react";
+import { 
+  Globe, 
+  Bot, 
+  Loader2, 
+  RefreshCw, 
+  FileText, 
+  CheckCircle2, 
+  AlertCircle, 
+  Search, 
+  ExternalLink, 
+  ShieldCheck, 
+  Key, 
+  Play, 
+  Cookie, 
+  Upload, 
+  Trash2, 
+  X, 
+  FileCode,
+  Layers,
+  Zap,
+  BarChart3,
+  Sparkles
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { toast } from "sonner";
@@ -244,8 +266,9 @@ export function WebInvestigatorView() {
   return (
     <div className="max-w-4xl mx-auto py-6 space-y-6 font-sans">
       <div className="text-center space-y-2">
-        <h2 className="text-2xl font-extrabold text-slate-900 dark:text-white flex items-center justify-center gap-2">
-          <span>🌐</span> Web Investigator
+        <h2 className="text-2xl font-black text-slate-900 dark:text-white flex items-center justify-center gap-2.5">
+          <Globe className="w-6 h-6 text-blue-600 dark:text-blue-400" />
+          <span>Web Investigator</span>
         </h2>
         <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
           Stealth headless browser recording with automatic splash screen bypass and OTP intercept.
@@ -262,7 +285,7 @@ export function WebInvestigatorView() {
       <div className="flex justify-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl max-w-md mx-auto">
         <button
           onClick={() => setCrawlMode("single")}
-          className={`flex-1 py-1.5 px-3 text-xs font-semibold rounded-lg transition-colors ${
+          className={`flex-1 py-1.5 px-3 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
             crawlMode === "single"
               ? "bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white"
               : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
@@ -272,7 +295,7 @@ export function WebInvestigatorView() {
         </button>
         <button
           onClick={() => setCrawlMode("batch")}
-          className={`flex-1 py-1.5 px-3 text-xs font-semibold rounded-lg transition-colors ${
+          className={`flex-1 py-1.5 px-3 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
             crawlMode === "batch"
               ? "bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white"
               : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
@@ -282,13 +305,14 @@ export function WebInvestigatorView() {
         </button>
         <button
           onClick={() => setCrawlMode("sync")}
-          className={`flex-1 py-1.5 px-3 text-xs font-semibold rounded-lg transition-colors ${
+          className={`flex-1 py-1.5 px-3 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
             crawlMode === "sync"
               ? "bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white"
               : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
           }`}
         >
-          📊 Seed Sync & Directory
+          <Layers className="w-3.5 h-3.5 mr-1.5 inline text-blue-600 dark:text-blue-400" />
+          <span>Seed Sync & Directory</span>
         </button>
       </div>
 
@@ -347,24 +371,34 @@ export function WebInvestigatorView() {
                 variant="outline"
                 size="sm"
                 onClick={() => setShowCookieModal(true)}
-                className="text-xs h-8 px-3 font-medium border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50"
+                className="text-xs h-8 px-3 font-medium border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 cursor-pointer"
               >
-                {ytCookies.has_cookies ? "Manage Cookies" : "🍪 Add cookies.txt"}
+                {ytCookies.has_cookies ? (
+                  "Manage Cookies"
+                ) : (
+                  <span className="flex items-center gap-1.5">
+                    <Cookie className="w-3.5 h-3.5 text-amber-500" />
+                    <span>Add cookies.txt</span>
+                  </span>
+                )}
               </Button>
             </div>
 
             <Button
               onClick={handleStartCrawl}
               disabled={isCrawling || !url}
-              className="w-full bg-slate-900 hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-700 text-white font-bold h-11 rounded-lg"
+              className="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-bold h-11 rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
               {isCrawling ? (
                 <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Investigating Target...
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Investigating Target...</span>
                 </>
               ) : (
-                "🔍 Start Investigation (Web / YouTube)"
+                <>
+                  <Search className="w-4 h-4" />
+                  <span>Start Investigation (Web / YouTube)</span>
+                </>
               )}
             </Button>
           </CardContent>
@@ -381,7 +415,7 @@ export function WebInvestigatorView() {
                 value={complaintId}
                 onChange={(e) => setComplaintId(e.target.value)}
                 placeholder="e.g. 194"
-                className="w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 dark:bg-slate-900 dark:text-white font-mono"
+                className="w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-slate-900 dark:text-white font-mono"
               />
             </div>
 
@@ -392,22 +426,25 @@ export function WebInvestigatorView() {
                 onChange={(e) => setBatchUrls(e.target.value)}
                 placeholder={"https://url1.com\nhttps://url2.com"}
                 rows={5}
-                className="w-full border border-slate-200 dark:border-slate-700 rounded-lg p-3 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 dark:bg-slate-900 dark:text-white font-mono"
+                className="w-full border border-slate-200 dark:border-slate-700 rounded-lg p-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-slate-900 dark:text-white font-mono"
               />
             </div>
 
             <Button
               onClick={handleStartBatch}
               disabled={isBatchCrawling || !complaintId || !batchUrls}
-              className="w-full bg-slate-900 hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-700 text-white font-bold h-11 rounded-lg"
+              className="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-bold h-11 rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
               {isBatchCrawling ? (
                 <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Queueing Batch Crawl...
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Queueing Batch Crawl...</span>
                 </>
               ) : (
-                "⚡ Start Batch Investigation"
+                <>
+                  <Zap className="w-4 h-4" />
+                  <span>Start Batch Investigation</span>
+                </>
               )}
             </Button>
           </CardContent>
@@ -420,7 +457,8 @@ export function WebInvestigatorView() {
           <Card className="border-slate-200 dark:border-slate-800 shadow-sm">
             <CardHeader className="pb-3">
               <CardTitle className="text-base font-bold flex items-center gap-2 text-slate-900 dark:text-white">
-                <span>📊</span> Google Sheets Seed Account Sync
+                <Layers className="w-4 h-4 text-emerald-600" />
+                <span>Google Sheets Seed Account Sync</span>
               </CardTitle>
               <CardDescription className="text-xs text-slate-500 dark:text-slate-400">
                 Link an online Google Sheet CSV export to dynamically sync seed login credentials without redeploying.

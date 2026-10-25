@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { NotificationCenter } from "@/components/layout/NotificationCenter";
+
 export function UserProfileMenu() {
   const router = useRouter();
   const { currentUser, users, logout, isAuthenticated } = useAuth();
@@ -43,19 +45,8 @@ export function UserProfileMenu() {
 
   return (
     <div className="flex items-center gap-3">
-      {/* Notifications bell with badge (as in OG-PRATS header) */}
-      <div className="relative">
-        <button
-          onClick={() => toast.info("No unread security alerts")}
-          className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors relative"
-          title="Security Notifications"
-        >
-          <Bell className="w-4 h-4" />
-          <span className="absolute -top-1 -right-1 w-4 h-4 bg-rose-500 text-white rounded-full text-[9px] font-extrabold flex items-center justify-center">
-            4
-          </span>
-        </button>
-      </div>
+      {/* Interactive Security & Investigation Notifications Drawer */}
+      <NotificationCenter />
 
       {/* User Avatar & Info matching screenshot */}
       <div className="relative">

@@ -2,8 +2,8 @@
   "sheet_url": "https://docs.google.com/spreadsheets/d/1NatooqPuekAXoUEsAVE28Od6_Qd0-c4DeZwAUSY9vmU/edit?usp=sharing",
   "auto_sync": true,
   "interval_hours": 4,
-  "last_sync_time": "2026-10-24 17:49:21",
-  "last_sync_hash": "7a9743d946117e321bd9cd3b13560a384c3363d79b5ea640ce7c820939584667",
-  "last_sync_status": "Active (Up to date)",
-  "account_count": 199
+  "last_sync_time": "2026-10-25 02:51:02",
+  "last_sync_hash": "bfcb04923b1568440d4e630fb9baa41270e424ddc3d6cd0f9bf81e9a2584b0d9",
+  "last_sync_status": "Success (200 accounts)",
+  "account_count": 200
 }

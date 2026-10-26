@@ -1630,6 +1630,30 @@ def get_task_timing_endpoint(task_id: int):
         return JSONResponse(status_code=503, content={"status": "unavailable", "detail": str(e)})
 
 
+@app.get("/tasks/{task_id}/affiliate-radar")
+@app.get("/api/tasks/{task_id}/affiliate-radar")
+def get_task_affiliate_radar_endpoint(task_id: int):
+    """Autonomous Acquisition & Affiliate Promoter Tracer (Fresh Component #1)."""
+    try:
+        from engine.affiliate_radar import analyze_affiliate_intelligence
+        return analyze_affiliate_intelligence(task_id)
+    except Exception as e:
+        logger.warning(f"Affiliate radar for task {task_id} unavailable: {e}")
+        return JSONResponse(status_code=500, content={"status": "error", "detail": str(e)})
+
+
+@app.get("/tasks/{task_id}/mirror-radar")
+@app.get("/api/tasks/{task_id}/mirror-radar")
+def get_task_mirror_radar_endpoint(task_id: int):
+    """Automated Mirror Fleet Radar & Domain Permutation Watcher (Fresh Component #4)."""
+    try:
+        from engine.mirror_fleet_radar import analyze_mirror_fleet
+        return analyze_mirror_fleet(task_id)
+    except Exception as e:
+        logger.warning(f"Mirror fleet radar for task {task_id} unavailable: {e}")
+        return JSONResponse(status_code=500, content={"status": "error", "detail": str(e)})
+
+
 class OTPRequest(BaseModel):
     otp: str
 

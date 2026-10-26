@@ -30,7 +30,9 @@ import {
   QrCode,
   AlertTriangle,
   Sparkles,
-  User
+  User,
+  Share2,
+  Radar
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -48,6 +50,8 @@ import { ApkTab } from "./tabs/ApkTab";
 import { BankingIntelligenceTab } from "./tabs/BankingIntelligenceTab";
 import { OcrSearchTab } from "./tabs/OcrSearchTab";
 import { TimingMetricsTab } from "./tabs/TimingMetricsTab";
+import { AffiliateRadarTab } from "./tabs/AffiliateRadarTab";
+import { MirrorRadarTab } from "./tabs/MirrorRadarTab";
 
 import { WebInvestigatorView } from "./operations/WebInvestigatorView";
 import { ManualUploadView } from "./operations/ManualUploadView";
@@ -613,6 +617,14 @@ export default function DashboardView() {
               <Search className="w-3.5 h-3.5" />
               OCR Transcript Search
             </TabsTrigger>
+            <TabsTrigger value="affiliate_radar" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:font-semibold data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
+              <Share2 className="w-3.5 h-3.5" />
+              Affiliate Radar
+            </TabsTrigger>
+            <TabsTrigger value="mirror_radar" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:font-semibold data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
+              <Radar className="w-3.5 h-3.5" />
+              Mirror Radar
+            </TabsTrigger>
             <TabsTrigger value="timing" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:font-semibold data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               <Clock className="w-3.5 h-3.5" />
               Execution Timing
@@ -664,6 +676,12 @@ export default function DashboardView() {
           </TabsContent>
           <TabsContent value="ocr_search">
             <OcrSearchTab taskId={taskId} />
+          </TabsContent>
+          <TabsContent value="affiliate_radar">
+            <AffiliateRadarTab taskId={taskId} />
+          </TabsContent>
+          <TabsContent value="mirror_radar">
+            <MirrorRadarTab taskId={taskId} />
           </TabsContent>
           <TabsContent value="timing">
             <TimingMetricsTab

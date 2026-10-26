@@ -295,7 +295,7 @@ export function Sidebar() {
             Command Center
           </span>
           <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-widest leading-none mt-1 font-mono">
-            Forensic Crawler
+            Web Crawler
           </span>
         </div>
       </div>

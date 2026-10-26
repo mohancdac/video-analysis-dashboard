@@ -223,7 +223,7 @@ export function ApkTab({ taskId }: { taskId: string | null }) {
   const totalSizeBytes = apks.reduce((acc, curr) => acc + (curr.size_bytes || 0), 0);
   const totalSizeMb = (totalSizeBytes / (1024 * 1024)).toFixed(1);
 
-  // Aggregated forensic metrics across all APKs
+  // Aggregated security metrics across all APKs
   const totalDangerousPerms = apks.reduce((acc, a) => acc + (a.analysis?.dangerous_permissions?.length || 0), 0);
   const totalEndpoints = apks.reduce((acc, a) => acc + (a.analysis?.extracted_endpoints?.length || 0), 0);
   const totalRedFlags = apks.reduce((acc, a) => acc + (a.analysis?.forensic_red_flags?.length || 0), 0);
@@ -488,7 +488,7 @@ export function ApkTab({ taskId }: { taskId: string | null }) {
                       </div>
                     </div>
 
-                    {/* Quick Forensic Attribution Strip */}
+                    {/* Quick Attribution Strip */}
                     <div className="mt-4 pt-4 border-t border-slate-200/60 dark:border-slate-800/60 grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
                       <div>
                         <span className="text-[11px] text-slate-400 block">SHA-256 Checksum</span>

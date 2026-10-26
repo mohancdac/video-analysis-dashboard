@@ -35,7 +35,7 @@ export function Header() {
           </h1>
           <div className="hidden lg:flex items-center gap-1.5 pl-2.5 border-l border-slate-200 dark:border-slate-800 text-[11px] text-slate-400 dark:text-slate-500 font-medium">
             <ShieldCheck className="w-3.5 h-3.5 text-blue-500/80" />
-            <span>e-Security Division · C-DAC</span>
+            <span>Investigation Operations</span>
           </div>
         </div>
       </div>

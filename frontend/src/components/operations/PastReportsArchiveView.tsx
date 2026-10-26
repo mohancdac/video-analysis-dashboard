@@ -577,7 +577,7 @@ export function PastReportsArchiveView() {
                             </button>
                           )}
 
-                          {/* Quick Forensic Tabs Navigation */}
+                          {/* Quick Tabs Navigation */}
                           <div className="flex items-center gap-1 text-[10px] text-slate-500 font-mono">
                             <button
                               onClick={() => router.push(`/?task=${task.id}&tab=osint`)}

@@ -109,7 +109,7 @@ export function OgPratsMonitorView() {
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <div className="text-[11px] font-extrabold uppercase tracking-widest text-slate-400">
-              C-DAC Central Incident Integration Architecture
+              Central Incident Integration Architecture
             </div>
             <h2 className="text-2xl font-black text-white mt-1 flex items-center gap-2">
               <span>📡</span> OG-PRATS Web Investigator Monitor
@@ -146,7 +146,7 @@ export function OgPratsMonitorView() {
         <div className="bg-white border border-slate-200 rounded-xl p-4 text-center shadow-sm">
           <div className="text-[11px] font-bold text-slate-500 uppercase">Callbacks Delivered</div>
           <div className="text-2xl font-black text-slate-900 font-mono my-1">{successfulCallbacksCount}</div>
-          <div className="text-[11px] font-semibold text-emerald-600">To C-DAC Portal</div>
+          <div className="text-[11px] font-semibold text-emerald-600">To Central Portal</div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-4 text-center shadow-sm">

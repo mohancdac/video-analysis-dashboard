@@ -223,7 +223,7 @@ export function DocxReportTab({
                 )}
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Exact 1:1 assessment report preview with authentic MeitY &amp; C-DAC running headers, confidential markings, dot-leader table of contents, and official annexures.
+                Exact 1:1 assessment report preview with standardized running headers, confidential markings, dot-leader table of contents, and annexures.
               </p>
             </div>
           </div>
@@ -425,7 +425,7 @@ export function DocxReportTab({
               {isRegenerating ? "Re-Compiling Official Report & Pages..." : "Loading Official A4 Document Pages..."}
             </div>
             <div className="text-xs text-slate-400 mt-1">
-              Rendering authentic MeitY / C-DAC paper sheets, tables, and official annexures
+              Rendering standardized paper sheets, tables, and annexures
             </div>
           </div>
         )}
@@ -491,7 +491,7 @@ export function DocxReportTab({
                   >
                     {/* Top page metadata label */}
                     <div className="w-full flex items-center justify-between text-[11px] font-semibold tracking-wider text-slate-500 mb-1.5 px-1 uppercase">
-                      <span>OFFICIAL MEITY &amp; C-DAC ASSESSMENT REPORT</span>
+                      <span>ASSESSMENT REPORT</span>
                       <span className="font-mono text-slate-400">
                         PAGE {p.page_number} OF {manifest.total_pages}
                       </span>
@@ -539,7 +539,7 @@ export function DocxReportTab({
       {/* Document Information Footer */}
       <div className="flex flex-wrap items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-2 py-0.5 shrink-0">
         <div className="flex items-center gap-2">
-          <span>Official MeitY &amp; C-DAC Template</span>
+          <span>Standardized Assessment Template</span>
           <span>·</span>
           <span>Exact 1:1 Page Layout</span>
           <span>·</span>

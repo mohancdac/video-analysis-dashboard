@@ -10,7 +10,7 @@ const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "Video Evidence & Intel Dashboard",
-  description: "Automated Video Analysis, Forensic Extraction & Investigation Platform",
+  description: "Automated Video Analysis, Evidence Extraction & Investigation Platform",
 };
 
 export default function RootLayout({

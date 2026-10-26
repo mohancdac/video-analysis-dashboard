@@ -94,11 +94,11 @@ const MILESTONE_STAGES = [
     id: 4,
     shortName: "Summary Report",
     title: "05. Official Assessment Dossier",
-    desc: "Synthesizes official MeitY & C-DAC certified Word DOCX and 300-DPI assessment PDF reports with Section 65B certificates.",
+    desc: "Synthesizes standardized Word DOCX and 300-DPI assessment PDF reports with Section 65B certificates.",
     subtasks: [
       "Automated AI executive summary and segment narrative generation",
       "Section 65B Indian Evidence Act chain of custody certificate synthesis",
-      "Official C-DAC Word DOCX & high-DPI PDF synthesis"
+      "Standardized Word DOCX & high-DPI PDF synthesis"
     ]
   }
 ];
@@ -743,7 +743,7 @@ export function ActiveInvestigationHUD({
 
       </div>
 
-      {/* 3. 5-STAGE FORENSIC PIPELINE ROADMAP */}
+      {/* 3. 5-STAGE PIPELINE ROADMAP */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 mb-4">
           <div className="flex items-center gap-2">

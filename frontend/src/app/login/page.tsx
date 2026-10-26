@@ -101,15 +101,15 @@ export default function LoginPage() {
           </div>
           <div>
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/80 mb-1.5">
-              <span>National Cyber Defense</span>
+              <span>Investigation Intelligence</span>
               <span>•</span>
-              <span>e-Security</span>
+              <span>Evidence Suite</span>
             </div>
             <h1 className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
               Video Evidence &amp; Intel Dashboard
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
-              Automated Forensic Extraction, Financial Attribution &amp; Cyber Investigation Suite
+              Automated Evidence Extraction, Financial Attribution &amp; Investigation Suite
             </p>
           </div>
         </div>
@@ -309,7 +309,7 @@ export default function LoginPage() {
           <div className="flex items-center justify-center gap-3 text-[10px] text-slate-400 dark:text-slate-500 pt-1 font-mono">
             <span>🔒 256-Bit TLS End-to-End Encrypted</span>
             <span>•</span>
-            <span>C-DAC Cyber Forensics</span>
+            <span>Secured Investigation Platform</span>
             <span>•</span>
             <span>v4.2</span>
           </div>

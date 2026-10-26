@@ -23,7 +23,7 @@ from pydantic import BaseModel
 from typing import Optional, List, Union, Any, Dict
 from crawler import crawl_and_record
 from engine.youtube_investigator import is_youtube_url, download_and_analyze_youtube_video
-from integration import push_evidence_to_cms, send_web_investigator_callback, get_callback_history
+from integration import push_evidence_to_cms, send_web_investigator_callback, get_callback_history, resolve_og_prats_analyst
 import collections
 import contextvars
 from datetime import datetime, timezone
@@ -938,6 +938,10 @@ class TargetItem(BaseModel):
     resolved_url: Optional[str] = None
     link: Optional[str] = None
     target_id: Optional[str] = None
+    investigator_name: Optional[str] = None
+    investigator_username: Optional[str] = None
+    analyst_name: Optional[str] = None
+    analyst_username: Optional[str] = None
 
     def get_url(self) -> str:
         return (self.resolved_url or self.channel or self.url or self.link or "").strip()
@@ -949,6 +953,10 @@ class InvestigateRequest(BaseModel):
     job_id: Optional[str] = None
     complaint_date: Optional[str] = None
     assigned_date: Optional[str] = None
+    investigator_name: Optional[str] = None
+    investigator_username: Optional[str] = None
+    analyst_name: Optional[str] = None
+    analyst_username: Optional[str] = None
     
     # Single target support
     channel: Optional[str] = None
@@ -987,6 +995,21 @@ async def run_sequential_investigations(
             continue
             
         logger.info(f"[{idx}/{total}] Processing target: {target_url} (Target ID: {target_id})")
+
+        # Dynamically resolve assigned investigator from OG-PRATS if not provided
+        inv_name = item.get("investigator_name")
+        inv_user = item.get("investigator_username")
+        
+        if not inv_name or str(inv_name).strip().lower() in ("satyam", "system", "unassigned", "none"):
+            og_name, og_user = resolve_og_prats_analyst(complaint_number, target_url)
+            if og_name:
+                inv_name = og_name
+                inv_user = og_user or inv_user
+        
+        # Fallback if no mapping exists
+        if not inv_name:
+            inv_name = "Satyam"
+            inv_user = inv_user or "satyam"
         
         norm_url = target_url if target_url.startswith(("http://", "https://")) else f"https://{target_url}"
         parsed_url = urlparse(norm_url)
@@ -1002,7 +1025,9 @@ async def run_sequential_investigations(
             complaint_id=complaint_number,
             job_id=job_id,
             target_id=target_id,
-            complaint_date=complaint_date
+            complaint_date=complaint_date,
+            investigator_name=inv_name,
+            investigator_username=inv_user
         )
         db_session.add(new_task)
         db_session.commit()
@@ -1159,15 +1184,30 @@ async def start_investigation(
         for t in req.targets:
             u = t.get_url()
             if u:
-                target_items.append({"url": u, "target_id": t.target_id})
+                target_items.append({
+                    "url": u, 
+                    "target_id": t.target_id,
+                    "investigator_name": t.investigator_name or t.analyst_name or req.investigator_name or req.analyst_name,
+                    "investigator_username": t.investigator_username or t.analyst_username or req.investigator_username or req.analyst_username
+                })
     elif req.urls:
         for u in req.urls:
             if u and u.strip():
-                target_items.append({"url": u.strip(), "target_id": None})
+                target_items.append({
+                    "url": u.strip(), 
+                    "target_id": None,
+                    "investigator_name": req.investigator_name or req.analyst_name,
+                    "investigator_username": req.investigator_username or req.analyst_username
+                })
     else:
         single_url = (req.channel or req.url or "").strip()
         if single_url:
-            target_items.append({"url": single_url, "target_id": req.target_id})
+            target_items.append({
+                "url": single_url, 
+                "target_id": req.target_id,
+                "investigator_name": req.investigator_name or req.analyst_name,
+                "investigator_username": req.investigator_username or req.analyst_username
+            })
             
     if not target_items:
         return JSONResponse(status_code=400, content={"error": "No valid targets/URLs provided in request."})
@@ -1198,6 +1238,8 @@ async def start_investigation(
 class BatchCrawlRequest(BaseModel):
     complaint_id: str
     urls: list[str]
+    investigator_name: Optional[str] = None
+    investigator_username: Optional[str] = None
 
 
 @app.post("/crawl_batch")
@@ -1206,7 +1248,12 @@ async def start_batch_crawl(
     background_tasks: BackgroundTasks
 ):
     """Legacy alias for backward compatibility; delegates to sequential runner."""
-    target_items = [{"url": u.strip(), "target_id": None} for u in req.urls if u.strip()]
+    target_items = [{
+        "url": u.strip(), 
+        "target_id": None,
+        "investigator_name": req.investigator_name,
+        "investigator_username": req.investigator_username
+    } for u in req.urls if u.strip()]
     background_tasks.add_task(
         run_sequential_investigations,
         req.complaint_id,

@@ -227,7 +227,9 @@ export function WebInvestigatorView() {
     try {
       const res = await axios.post("/api/crawl_batch", {
         complaint_id: complaintId,
-        urls: urlList
+        urls: urlList,
+        investigator_name: currentUser?.name || "Satyam",
+        investigator_username: currentUser?.username || "satyam"
       });
       toast.success(`Batch Queued: ${urlList.length} URLs under Complaint ${complaintId}`);
       setBatchUrls("");

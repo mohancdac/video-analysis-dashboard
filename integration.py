@@ -192,3 +192,59 @@ def send_web_investigator_callback(
 def push_evidence_to_cms(complaint_id: str, report_data: dict):
     """Legacy helper preserved for backward compatibility."""
     logger.info(f"push_evidence_to_cms called for complaint {complaint_id}.")
+
+
+_OG_PRATS_ANALYSTS_CACHE = {}
+_OG_PRATS_ANALYSTS_CACHE_TIME = 0
+
+def resolve_og_prats_analyst(complaint_number: str, target_url: str) -> tuple:
+    """
+    Looks up the assigned analyst from OG-PRATS performance work-items.
+    Returns (analyst_name, analyst_username) or (None, None).
+    """
+    global _OG_PRATS_ANALYSTS_CACHE, _OG_PRATS_ANALYSTS_CACHE_TIME
+    try:
+        now = time.time()
+        # Cache mapping for 60 seconds
+        if not _OG_PRATS_ANALYSTS_CACHE or (now - _OG_PRATS_ANALYSTS_CACHE_TIME) > 60:
+            base_url = "http://10.244.0.148:8000/api/v1"
+            login_res = requests.post(
+                f"{base_url}/auth/login",
+                json={"username_or_email": "satyam", "password": "satyam12"},
+                timeout=3
+            )
+            if login_res.status_code == 200:
+                token = login_res.json().get("data", {}).get("access_token")
+                headers = {"Authorization": f"Bearer {token}"}
+                users_res = requests.get(f"{base_url}/users", headers=headers, timeout=3)
+                users_map = {u["id"]: u for u in users_res.json().get("data", [])} if users_res.status_code == 200 else {}
+                
+                perf_res = requests.get(f"{base_url}/dashboard/analyst-report-performance", headers=headers, timeout=3)
+                work_items = perf_res.json().get("data", {}).get("work_items", []) if perf_res.status_code == 200 else []
+                
+                mapping = {}
+                for it in work_items:
+                    c = str(it.get("complaint_number", "")).strip()
+                    u = str(it.get("target_name", "")).strip().rstrip("/")
+                    clean_u = u.replace("https://", "").replace("http://", "").replace("www.", "")
+                    analyst = users_map.get(it.get("analyst_id"), {})
+                    if analyst:
+                        a_name = analyst.get("full_name") or analyst.get("username")
+                        a_user = analyst.get("username")
+                        mapping[(c, clean_u)] = (a_name, a_user)
+                        domain = clean_u.split("/")[0]
+                        mapping[(c, domain)] = (a_name, a_user)
+                _OG_PRATS_ANALYSTS_CACHE = mapping
+                _OG_PRATS_ANALYSTS_CACHE_TIME = now
+
+        c_key = str(complaint_number or "").strip()
+        t_clean = str(target_url or "").strip().rstrip("/").replace("https://", "").replace("http://", "").replace("www.", "")
+        t_domain = t_clean.split("/")[0]
+        
+        match = _OG_PRATS_ANALYSTS_CACHE.get((c_key, t_clean)) or _OG_PRATS_ANALYSTS_CACHE.get((c_key, t_domain))
+        if match:
+            return match
+    except Exception as e:
+        logger.warning(f"Could not resolve analyst from OG-PRATS for {complaint_number} / {target_url}: {e}")
+    return (None, None)
+

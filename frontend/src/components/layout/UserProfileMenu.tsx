@@ -11,9 +11,9 @@ import {
   LogIn,
   Users,
   Shield,
+  ShieldCheck,
   CheckCircle2,
   Bell,
-  Crown,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -57,7 +57,7 @@ export function UserProfileMenu() {
           {/* Circular avatar badge */}
           <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shadow-2xs border ${
             currentUser.role === "Super Admin" 
-              ? "bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700" 
+              ? "bg-blue-100 dark:bg-blue-950 text-blue-900 dark:text-blue-200 border-blue-300 dark:border-blue-700 ring-1 ring-blue-500/20" 
               : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600"
           }`}>
             {currentUser.name.charAt(0).toUpperCase()}
@@ -69,8 +69,8 @@ export function UserProfileMenu() {
               {currentUser.name}
             </span>
             {currentUser.role === "Super Admin" ? (
-              <span className="text-[10px] text-amber-600 dark:text-amber-400 font-extrabold flex items-center gap-1">
-                <Crown className="w-2.5 h-2.5 text-amber-500 fill-amber-500" />
+              <span className="text-[10px] text-blue-700 dark:text-blue-400 font-extrabold flex items-center gap-1">
+                <ShieldCheck className="w-2.5 h-2.5 text-blue-600 dark:text-blue-400" />
                 <span>Super Admin</span>
               </span>
             ) : (
@@ -93,12 +93,12 @@ export function UserProfileMenu() {
                     Signed in as
                   </span>
                   {currentUser.role === "Super Admin" ? (
-                    <span className="text-[9px] font-extrabold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300 flex items-center gap-1">
-                      <Crown className="w-2.5 h-2.5 text-amber-500 fill-amber-500" />
+                    <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-900 dark:bg-blue-950/80 dark:text-blue-200 border border-blue-300 dark:border-blue-700/80 flex items-center gap-1 shadow-2xs">
+                      <ShieldCheck className="w-2.5 h-2.5 text-blue-600 dark:text-blue-400" />
                       <span>Super Admin</span>
                     </span>
                   ) : (
-                    <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300 border border-purple-200">
+                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300 border border-purple-200">
                       {currentUser.role}
                     </span>
                   )}

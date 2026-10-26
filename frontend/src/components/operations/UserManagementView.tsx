@@ -35,7 +35,6 @@ import {
   Check,
   X,
   ShieldAlert,
-  Crown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -551,13 +550,13 @@ export function UserManagementView() {
                           {/* ROLE */}
                           <td className="py-3.5 px-4 whitespace-nowrap">
                             {user.role === "Super Admin" ? (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-600/60 bg-amber-50 dark:bg-amber-950/50 shadow-2xs">
-                                <Crown className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold text-blue-900 dark:text-blue-200 border border-blue-300 dark:border-blue-700/80 bg-blue-100 dark:bg-blue-950/80 shadow-2xs">
+                                <ShieldCheck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                                 <span>Super Admin</span>
                               </span>
                             ) : user.role === "Admin" ? (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-700/60 bg-blue-50 dark:bg-blue-950/40">
-                                <ShieldCheck className="w-3.5 h-3.5 text-blue-500" />
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-700/60 bg-purple-50 dark:bg-purple-950/40">
+                                <Shield className="w-3.5 h-3.5 text-purple-500" />
                                 <span>Admin</span>
                               </span>
                             ) : (
@@ -1004,7 +1003,7 @@ export function UserManagementView() {
                     className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-blue-500 cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed font-medium"
                   >
                     {editTarget?.role === "Super Admin" && (
-                      <option value="Super Admin">👑 Super Admin (Root)</option>
+                      <option value="Super Admin">🛡️ Super Admin (Root)</option>
                     )}
                     <option value="Admin">Admin</option>
                     <option value="Analyst">Analyst</option>
@@ -1031,8 +1030,8 @@ export function UserManagementView() {
 
               <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
                 {editTarget.role === "Super Admin" ? (
-                  <span className="text-amber-700 dark:text-amber-400 text-xs font-bold flex items-center gap-1.5 select-none bg-amber-50 dark:bg-amber-950/60 px-2.5 py-1 rounded border border-amber-300/80 dark:border-amber-600/40">
-                    <Lock className="w-3.5 h-3.5 text-amber-500" />
+                  <span className="text-blue-800 dark:text-blue-300 text-xs font-bold flex items-center gap-1.5 select-none bg-blue-50 dark:bg-blue-950/60 px-2.5 py-1 rounded border border-blue-300/80 dark:border-blue-700/60">
+                    <ShieldCheck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                     <span>Super Admin Protected</span>
                   </span>
                 ) : (

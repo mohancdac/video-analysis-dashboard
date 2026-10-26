@@ -1429,6 +1429,8 @@ def get_status(task_id: str, db: Session = Depends(get_db)):
 
     return {
         "status": task.status,
+        "investigator_name": getattr(task, "investigator_name", None) or "Satyam",
+        "investigator_username": getattr(task, "investigator_username", None) or "satyam",
         "crawler_state": crawler_state.get("crawler_state") or crawler_state.get("status"),
         "current_phase": cur_phase,
         "current_stage": current_stage,
@@ -1995,8 +1997,13 @@ def get_analysis_summary(task_id: str, db: Session = Depends(get_db)):
     report_id = resolve_task_report_id(task, output_dir)
         
     return {
+        "id": task.id,
+        "task_id": str(task.id),
         "original_filename": task.original_filename,
         "report_id": report_id,
+        "investigator_name": getattr(task, "investigator_name", None) or "Satyam",
+        "investigator_username": getattr(task, "investigator_username", None) or "satyam",
+        "status": task.status,
         "segment_verdicts": segment_verdicts,
         "final_summary": meta_dict.get("final_summary"),
         "betting_segment_scores": summary.betting_segment_scores if summary else None,
@@ -2159,6 +2166,8 @@ def get_docx_report_manifest(task_id: str, regenerate: bool = False, db: Session
             force_rebuild=regenerate
         )
         manifest["report_id"] = resolve_task_report_id(task, output_dir)
+        manifest["investigator_name"] = getattr(task, "investigator_name", None) or "Satyam"
+        manifest["investigator_username"] = getattr(task, "investigator_username", None) or "satyam"
         return JSONResponse(content=manifest)
     except Exception as e:
         logger.error(f"Failed to generate docx manifest for task {task_id}: {e}", exc_info=True)

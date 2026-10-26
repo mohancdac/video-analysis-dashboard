@@ -28,7 +28,8 @@ import {
   Sparkles,
   Layers,
   ListFilter,
-  Film
+  Film,
+  User
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -48,6 +49,8 @@ interface AnalysisTask {
   category_label?: string;
   category_icon?: string;
   category_badge_color?: string;
+  investigator_name?: string;
+  investigator_username?: string;
 }
 
 export function Sidebar() {
@@ -566,14 +569,18 @@ export function Sidebar() {
                         {getStatusIcon(task.status)}
                       </div>
                     </div>
-                    <div className="text-[10px] text-slate-400 flex justify-between pl-5">
-                      <span>
+                    <div className="text-[10px] text-slate-400 flex items-center justify-between pl-5 mt-0.5">
+                      <div className="flex items-center gap-1.5 truncate">
+                        <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1 font-medium">
+                          <User className="w-2.5 h-2.5 text-blue-500" />
+                          <span className="truncate max-w-[90px]">{task.investigator_name || "Satyam"}</span>
+                        </span>
                         {isKixo && <span className="text-amber-500 font-bold">⭐ Merchant QR</span>}
                         {isGameexch && <span className="text-blue-500 font-bold">⭐ Verified Auth</span>}
                         {task.status === "error" && (
-                          <span className="text-rose-500 font-medium">Failed • Click 🔄 to retry</span>
+                          <span className="text-rose-500 font-medium">Failed • Click 🔄</span>
                         )}
-                      </span>
+                      </div>
                       {task.status === "processing" && (
                         <span className="text-blue-500 font-bold">{Math.round(task.progress * 100)}%</span>
                       )}

@@ -25,6 +25,7 @@ official updated MeitY/OGAI template specification (e.g., Telegram-OGAI/2026/...
 
 import os
 import sys
+import time
 import json
 import logging
 import hashlib

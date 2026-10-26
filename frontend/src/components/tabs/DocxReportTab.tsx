@@ -24,6 +24,7 @@ import {
   CheckCircle2,
   PanelLeftClose,
   PanelLeftOpen,
+  User,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -42,6 +43,8 @@ interface DocxSection {
 interface DocxManifest {
   task_id: string;
   report_id?: string;
+  investigator_name?: string;
+  investigator_username?: string;
   total_pages: number;
   pdf_filename: string;
   docx_filename: string;
@@ -208,6 +211,10 @@ export function DocxReportTab({
                 </span>
                 <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-medium">
                   {reportId}
+                </span>
+                <span className="text-[11px] font-sans px-2.5 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-semibold flex items-center gap-1.5 shadow-2xs">
+                  <User className="w-3 h-3 text-blue-600 dark:text-blue-400" />
+                  <span>Investigator: <strong className="text-slate-900 dark:text-white font-bold">{manifest?.investigator_name || summaryData?.investigator_name || "Satyam"}</strong></span>
                 </span>
                 {manifest && (
                   <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-medium">

@@ -2,7 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import ReactECharts from "echarts-for-react";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
-import { Film, QrCode, Building, Bitcoin, Target, XOctagon, CheckCircle2, ShieldAlert, Timer, Activity } from "lucide-react";
+import { Film, QrCode, Building, Bitcoin, Target, XOctagon, CheckCircle2, ShieldAlert, Timer, Activity, User } from "lucide-react";
 import { formatDurationMinSec, formatTimeWindowMinSec } from "@/lib/utils";
 
 export function OverviewTab({ metrics, summaryData }: { metrics: any, summaryData: any }) {
@@ -87,7 +87,15 @@ export function OverviewTab({ metrics, summaryData }: { metrics: any, summaryDat
 
       <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
         <div className="md:col-span-6">
-          <div className="section-header flex items-center gap-2"><Target className="w-4 h-4 text-slate-400" /> Executive Summary</div>
+          <div className="section-header flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Target className="w-4 h-4 text-slate-400" /> Executive Summary
+            </div>
+            <span className="text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800/80 px-2.5 py-0.5 rounded-md flex items-center gap-1.5 font-sans">
+              <User className="w-3.5 h-3.5 text-blue-500" />
+              <span>Investigator: <strong className="text-slate-900 dark:text-white">{summaryData?.investigator_name || "Satyam"}</strong></span>
+            </span>
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <ExecCard label="Betting Coverage" value={`${metrics.bettingPct}%`} />
             <ExecCard label="Max Betting Score" value={`${metrics.maxBetScore.toFixed(1)} / 100`} />

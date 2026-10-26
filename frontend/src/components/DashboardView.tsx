@@ -29,7 +29,8 @@ import {
   Layers,
   QrCode,
   AlertTriangle,
-  Sparkles
+  Sparkles,
+  User
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -356,6 +357,10 @@ export default function DashboardView() {
             </h1>
             <span className="font-mono text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 px-3 py-1 rounded-full border border-blue-200 dark:border-blue-800 font-bold">
               Task #{taskData?.id || taskId || "unknown"}
+            </span>
+            <span className="font-sans text-xs text-blue-800 dark:text-blue-200 bg-blue-50 dark:bg-blue-950/70 px-3 py-1 rounded-full border border-blue-200 dark:border-blue-800 font-semibold flex items-center gap-1.5 shadow-2xs">
+              <User className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+              <span>Investigator: <strong className="text-slate-900 dark:text-white font-bold">{taskData?.investigator_name || summaryData?.investigator_name || "Satyam"}</strong></span>
             </span>
             {isProcessing && (
               <span className="font-mono text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 px-3 py-1 rounded-full border border-blue-200 dark:border-blue-800 font-bold animate-pulse">

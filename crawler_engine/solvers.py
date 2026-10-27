@@ -10,6 +10,7 @@ import cv2
 import numpy as np
 import pytesseract
 from PIL import Image as PILImage
+from urllib.parse import urlparse
 from playwright.async_api import Page
 
 async def solve_slider_puzzle(page: Page, search_scope=None, max_wait_sec: float = 4.0) -> bool:
@@ -565,6 +566,31 @@ async def close_popups(page: Page):
                 loc = locs.nth(i)
                 if await loc.is_visible():
                     try:
+                        # 1. Skip external help/support anchor links disguised as close/OK buttons
+                        is_external_link = await loc.evaluate("""(el) => {
+                            if (el.tagName.toLowerCase() !== 'a') return false;
+                            const href = (el.getAttribute('href') || '').toLowerCase();
+                            const target = (el.getAttribute('target') || '').toLowerCase();
+                            if (target === '_blank') return true;
+                            if (href.includes('support.microsoft') || href.includes('google.com') || href.includes('mozilla.org') || href.includes('apple.com') || href.includes('help')) {
+                                return true;
+                            }
+                            if (href.startsWith('http://') || href.startsWith('https://')) {
+                                const currentHost = window.location.hostname.replace('www.', '');
+                                try {
+                                    const linkHost = new URL(href).hostname.replace('www.', '');
+                                    if (currentHost && linkHost && currentHost !== linkHost) {
+                                        return true;
+                                    }
+                                } catch (e) {
+                                    return true;
+                                }
+                            }
+                            return false;
+                        }""")
+                        if is_external_link:
+                            continue
+
                         inside_login = await loc.evaluate("""(el) => {
                             const modal = el.closest('.loginModal, [class*="loginModal"], [class*="login-modal"], form, .modal, [role="dialog"]');
                             if (modal && modal.querySelector('input[type="password"], input#username, input#password')) {

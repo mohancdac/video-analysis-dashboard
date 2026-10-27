@@ -195,22 +195,66 @@ async def switch_from_register_to_login(page: Page) -> bool:
     Detects if the page landed on a registration form and clicks the link to switch to login.
     """
     try:
-        current_url = page.url
+        current_url = page.url.lower()
         if "#/register" in current_url:
             logging.info("Current URL has #/register. Navigating to #/login...")
-            new_url = current_url.replace("#/register", "#/login")
+            new_url = page.url.replace("#/register", "#/login")
             await page.goto(new_url, wait_until="domcontentloaded", timeout=10000)
             await page.wait_for_timeout(1000)
             return True
 
-        switch_patterns = re.compile(r"(already have an account|已有账号|已有账号，去登录)", re.IGNORECASE)
-        switch_links = page.locator("a, button, span, [role='button']").filter(has_text=switch_patterns)
+        if "#/signup" in current_url:
+            logging.info("Current URL has #/signup. Navigating to #/login...")
+            new_url = page.url.replace("#/signup", "#/login")
+            await page.goto(new_url, wait_until="domcontentloaded", timeout=10000)
+            await page.wait_for_timeout(1000)
+            return True
+
+        is_on_reg_route = any(k in current_url for k in ["/registration", "/register", "/signup", "/sign-up", "type=full_reg"])
+
+        # Look for explicit switch-to-login links or headers
+        switch_patterns = re.compile(
+            r"^\s*(already have an account\??|have an account\??|already registered\??|already a member\??|log\s*in|login|sign\s*in|已有账号|已有账号，去登录|已有账号去登录)\s*$",
+            re.IGNORECASE
+        )
+
+        # 1. Search inside registration forms or containers first if on a registration route
+        if is_on_reg_route:
+            reg_switches = page.locator("form, [class*='register'], [class*='registration']").locator("a, button, span, [role='button']").filter(has_text=switch_patterns)
+            if await reg_switches.count() > 0:
+                for i in range(await reg_switches.count()):
+                    link = reg_switches.nth(i)
+                    if await link.is_visible():
+                        text = (await link.inner_text()).strip()
+                        logging.info(f"Found in-form switch-to-login link on registration route: '{text}'. Clicking...")
+                        await link.click()
+                        await page.wait_for_timeout(1500)
+                        return True
+
+            # Also check header/navigation for dedicated Login trigger
+            header_logins = page.locator("header, .header, [class*='nav']").locator("a, button, [role='button']").filter(
+                has_text=re.compile(r"^\s*(log\s*in|login|sign\s*in)\s*$", re.IGNORECASE)
+            )
+            if await header_logins.count() > 0:
+                for i in range(await header_logins.count()):
+                    hl = header_logins.nth(i)
+                    if await hl.is_visible():
+                        htxt = (await hl.inner_text()).strip()
+                        logging.info(f"Triggering header login link from registration route: '{htxt}'. Clicking...")
+                        await hl.click()
+                        await page.wait_for_timeout(1500)
+                        return True
+
+        # 2. General page-wide switch links
+        switch_links = page.locator("a, button, span, [role='button']").filter(
+            has_text=re.compile(r"(already have an account|have an account|already registered|已有账号|已有账号，去登录)", re.IGNORECASE)
+        )
         count = await switch_links.count()
         for i in range(count):
             link = switch_links.nth(i)
             if await link.is_visible():
                 text = (await link.inner_text()).strip()
-                if len(text) < 45 and ("register" not in text.lower() or "already" in text.lower()):
+                if len(text) < 45 and ("register" not in text.lower() or "already" in text.lower() or "have" in text.lower()):
                     logging.info(f"Found switch-to-login link: '{text}'. Clicking...")
                     await link.click()
                     await page.wait_for_timeout(1000)
@@ -299,8 +343,25 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                     cand = cands.nth(i)
                     if await cand.is_visible():
                         btn_text = (await cand.inner_text()).strip()
-                        if "register" in btn_text.lower() and "login" in btn_text.lower():
-                            continue  # Skip composite parent wrapper
+                        btn_txt_lower = btn_text.lower()
+
+                        # Check for composite parent containers (containing both register and login)
+                        has_reg = any(r in btn_txt_lower for r in ["register", "regist", "signup", "sign up", "join"])
+                        has_log = any(l in btn_txt_lower for l in ["login", "log in", "signin", "sign in"])
+                        if has_reg and has_log:
+                            # Target the specific child login button inside the composite container
+                            try:
+                                child_login = cand.locator("a, button, span, div, [role='button']").filter(
+                                    has_text=re.compile(r"^\s*(log\s*in|login|sign\s*in)\s*$", re.IGNORECASE)
+                                ).first
+                                if await child_login.count() > 0 and await child_login.is_visible():
+                                    cand = child_login
+                                    btn_text = (await cand.inner_text()).strip()
+                                else:
+                                    continue
+                            except Exception:
+                                continue
+
                         # Prioritize real seed credentials over demo login when creds are available
                         if "demo" in btn_text.lower() and (creds.get("username") or creds.get("username_val") or creds.get("mobile")):
                             continue
@@ -401,7 +462,13 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
         if email_val:
             email_val = re.sub(r"\s*\(.*?\)", "", str(email_val)).strip()
         if mobile_val:
-            mobile_val = str(mobile_val).strip()
+            raw_m = str(mobile_val).strip()
+            if raw_m.lower() in ["na", "n/a", "none", "null", "-", "no", "nan", "nil", "undefined", "0"]:
+                mobile_val = None
+            elif len(re.sub(r"\D", "", raw_m)) < 7:
+                mobile_val = None
+            else:
+                mobile_val = raw_m
 
         is_internal_member_code = bool(account_id_val and re.match(r"^member\w+", str(account_id_val), re.IGNORECASE))
 
@@ -527,13 +594,13 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                 # Explicit Compound / Split Phone Input Sibling Fallback
                 if is_mobile_attempt and not user_input:
                     split_selectors = [
-                        ".country-select ~ input, [class*='country'] ~ input, [class*='prefix'] ~ input, [class*='dial'] ~ input",
-                        "div:has(span:has-text('+91')) input:not([value*='+91'])",
-                        "div:has(div:has-text('+91')) input:not([value*='+91'])",
-                        "div:has(span:has-text('+')) input:not([value*='+']):not([readonly])",
-                        ".van-field:has(.van-field__left-icon) input",
-                        "div[class*='phone'] input:not([readonly])",
-                        "div[class*='mobile'] input:not([readonly])"
+                        ".country-select ~ input:not([type='checkbox']):not([type='radio']):not([type='hidden']), [class*='country'] ~ input:not([type='checkbox']):not([type='radio']):not([type='hidden']), [class*='prefix'] ~ input:not([type='checkbox']):not([type='radio']):not([type='hidden']), [class*='dial'] ~ input:not([type='checkbox']):not([type='radio']):not([type='hidden'])",
+                        "div:has(span:has-text('+91')) input:not([value*='+91']):not([type='checkbox']):not([type='radio']):not([type='hidden'])",
+                        "div:has(div:has-text('+91')) input:not([value*='+91']):not([type='checkbox']):not([type='radio']):not([type='hidden'])",
+                        "div:has(span:has-text('+')) input:not([value*='+']):not([readonly]):not([type='checkbox']):not([type='radio']):not([type='hidden'])",
+                        ".van-field:has(.van-field__left-icon) input:not([type='checkbox']):not([type='radio']):not([type='hidden'])",
+                        "div[class*='phone'] input:not([readonly]):not([type='checkbox']):not([type='radio']):not([type='hidden'])",
+                        "div[class*='mobile'] input:not([readonly]):not([type='checkbox']):not([type='radio']):not([type='hidden'])"
                     ]
                     for s_sel in split_selectors:
                         try:
@@ -542,6 +609,9 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                             for s_i in range(s_count):
                                 s_cand = s_locs.nth(s_i)
                                 if await s_cand.is_visible() and (await s_cand.get_attribute("readonly")) is None:
+                                    cand_type = ((await s_cand.get_attribute("type")) or "text").lower()
+                                    if cand_type in ["checkbox", "radio", "hidden", "submit", "button", "file"]:
+                                        continue
                                     logging.info(f"✔ [Compound Phone Resolver] Found subscriber number input via split selector: {s_sel}")
                                     user_input = s_cand
                                     break
@@ -900,15 +970,17 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
         mobile_candidates = []
         if mobile_val:
             raw_mob = str(mobile_val).strip()
-            clean_10 = re.sub(r"^\+?91", "", raw_mob).strip()
-            if len(clean_10) == 10 and clean_10.isdigit():
-                mobile_candidates = [
-                    (clean_10, "10-digit clean"),
-                    ("91" + clean_10, "12-digit with 91"),
-                    ("+91" + clean_10, "12-digit with +91")
-                ]
-            else:
-                mobile_candidates = [(raw_mob, "raw mobile")]
+            clean_digits = re.sub(r"\D", "", raw_mob)
+            if raw_mob.lower() not in ["na", "n/a", "none", "null", "-", "no", "nan", "nil", "undefined"] and len(clean_digits) >= 7:
+                clean_10 = re.sub(r"^91", "", clean_digits).strip() if len(clean_digits) == 12 and clean_digits.startswith("91") else clean_digits
+                if len(clean_10) == 10:
+                    mobile_candidates = [
+                        (clean_10, "10-digit clean"),
+                        ("91" + clean_10, "12-digit with 91"),
+                        ("+91" + clean_10, "12-digit with +91")
+                    ]
+                else:
+                    mobile_candidates = [(raw_mob, "raw mobile")]
 
         # Dynamic Field Inspection: Check if the visible login field expects Username or Mobile
         field_prefers_username = False

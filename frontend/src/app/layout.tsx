@@ -9,8 +9,8 @@ import { AppShell } from "@/components/layout/AppShell";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Video Evidence & Intel Dashboard",
-  description: "Automated Video Analysis, Evidence Extraction & Investigation Platform",
+  title: "Gaming Website Analysis & Intel Dashboard",
+  description: "Automated Gaming Platform UX Profiling, Evidence Extraction & Behavioral Analysis",
 };
 
 export default function RootLayout({

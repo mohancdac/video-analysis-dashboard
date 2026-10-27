@@ -95,7 +95,9 @@ def analyze_affiliate_intelligence(task_id: int) -> Dict[str, Any]:
             break
 
     # 3. Promoter Ingress Channels & Vectors
-    domain = (task.original_filename if task else "") or urlparse(target_url).netloc
+    domain = urlparse(target_url).netloc or (task.original_filename.replace(".webm", "").replace(".mp4", "") if task and task.original_filename else "")
+    if "/" in domain:
+        domain = domain.split("/")[0]
     promoter_channels = []
 
     # Check social intelligence from task
@@ -202,8 +204,13 @@ def estimate_audience_traffic_profile(domain: str, target_url: str = "") -> Dict
     and engagement telemetry (duration, pages/visit, bounce rate).
     """
     import hashlib
+    import re
 
     dom_clean = domain.lower().replace("www.", "").strip()
+    dom_clean = re.sub(r"^\d+_", "", dom_clean)
+    for ext in [".webm", ".mp4", ".mov", ".avi"]:
+        if dom_clean.endswith(ext):
+            dom_clean = dom_clean[:-len(ext)]
     if "/" in dom_clean:
         dom_clean = dom_clean.split("/")[0]
     if ":" in dom_clean:

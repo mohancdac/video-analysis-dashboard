@@ -280,9 +280,12 @@ export function AffiliateRadarTab({ taskId }: { taskId: string | null }) {
                 <Badge variant="outline" className="text-[10px] bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300 font-mono">
                   SimilarWeb Ingress Telemetry
                 </Badge>
+                <Badge variant="outline" className="text-[10px] bg-amber-50 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300 border-amber-300/80 dark:border-amber-800 font-mono font-semibold" title="Statistical benchmark projection based on domain tiering and empirical traffic modeling">
+                  Modeled Estimate
+                </Badge>
               </div>
               <p className="text-xs text-slate-500 mt-1">
-                Empirical estimates of monthly audience scale, promoter acquisition channels, and geographic concentration.
+                Empirical benchmark estimates of monthly audience scale, promoter acquisition channels, and geographic concentration (statistical projection).
               </p>
             </div>
             <div className="flex items-center gap-3 text-xs font-mono">

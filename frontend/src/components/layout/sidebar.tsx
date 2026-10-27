@@ -63,14 +63,14 @@ export function Sidebar() {
   const activeTaskId = searchParams.get("task");
   const currentTab = searchParams.get("tab");
   const tabParam = currentTab ? `&tab=${currentTab}` : "";
-  
+
   const [tasks, setTasks] = useState<AnalysisTask[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [evidenceFilter, setEvidenceFilter] = useState("All Completed Cases 📁");
   const [retryingTaskId, setRetryingTaskId] = useState<string | null>(null);
   const [stoppingTaskId, setStoppingTaskId] = useState<string | null>(null);
   const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null);
-  
+
   // Upload State
   const [activeTab, setActiveTab] = useState<"upload" | "crawl">("upload");
   const [isUploading, setIsUploading] = useState(false);
@@ -224,11 +224,11 @@ export function Sidebar() {
         }
       });
       const newTaskId = res.data.task_id;
-      
+
       // Refresh list and navigate to new task
       await fetchTasks();
       router.push(`/?task=${newTaskId}`);
-      
+
     } catch (err) {
       console.error("Upload failed", err);
       toast.error("Video upload failed. Please try again.");
@@ -284,7 +284,7 @@ export function Sidebar() {
 
   return (
     <div className="w-72 border-r border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0f172a] h-screen overflow-y-auto flex-shrink-0 pt-5 px-3.5 hidden md:block z-10 relative">
-      
+
       {/* BRAND HEADER */}
       <div className="flex items-center gap-3 mb-6 px-1">
         <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white flex items-center justify-center shadow-xs">
@@ -295,7 +295,7 @@ export function Sidebar() {
             Command Center
           </span>
           <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-widest leading-none mt-1 font-mono">
-            Web Crawler
+            Web Investigator
           </span>
         </div>
       </div>
@@ -310,8 +310,8 @@ export function Sidebar() {
             variant={!activeTaskId && activeView === "crawler" ? "default" : "outline"}
             className={cn(
               "w-full justify-start text-xs font-semibold h-9 transition-all cursor-pointer",
-              !activeTaskId && activeView === "crawler" 
-                ? "bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs border-transparent dark:bg-blue-600 dark:hover:bg-blue-500" 
+              !activeTaskId && activeView === "crawler"
+                ? "bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs border-transparent dark:bg-blue-600 dark:hover:bg-blue-500"
                 : "bg-white dark:bg-slate-900/50 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
             )}
             onClick={() => {
@@ -326,8 +326,8 @@ export function Sidebar() {
             variant={!activeTaskId && activeView === "upload" ? "default" : "outline"}
             className={cn(
               "w-full justify-start text-xs font-semibold h-9 transition-all cursor-pointer",
-              !activeTaskId && activeView === "upload" 
-                ? "bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs border-transparent dark:bg-blue-600 dark:hover:bg-blue-500" 
+              !activeTaskId && activeView === "upload"
+                ? "bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs border-transparent dark:bg-blue-600 dark:hover:bg-blue-500"
                 : "bg-white dark:bg-slate-900/50 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
             )}
             onClick={() => {
@@ -342,8 +342,8 @@ export function Sidebar() {
             variant={!activeTaskId && activeView === "og_prats" ? "default" : "outline"}
             className={cn(
               "w-full justify-start text-xs font-semibold h-9 transition-all truncate cursor-pointer",
-              !activeTaskId && activeView === "og_prats" 
-                ? "bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs border-transparent dark:bg-blue-600 dark:hover:bg-blue-500" 
+              !activeTaskId && activeView === "og_prats"
+                ? "bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs border-transparent dark:bg-blue-600 dark:hover:bg-blue-500"
                 : "bg-white dark:bg-slate-900/50 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
             )}
             onClick={() => {
@@ -358,8 +358,8 @@ export function Sidebar() {
             variant={!activeTaskId && activeView === "reports" ? "default" : "outline"}
             className={cn(
               "w-full justify-start text-xs font-semibold h-9 transition-all truncate cursor-pointer",
-              !activeTaskId && activeView === "reports" 
-                ? "bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs border-transparent dark:bg-blue-600 dark:hover:bg-blue-500" 
+              !activeTaskId && activeView === "reports"
+                ? "bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs border-transparent dark:bg-blue-600 dark:hover:bg-blue-500"
                 : "bg-white dark:bg-slate-900/50 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
             )}
             onClick={() => {
@@ -374,8 +374,8 @@ export function Sidebar() {
             variant={!activeTaskId && activeView === "users" ? "default" : "outline"}
             className={cn(
               "w-full justify-start text-xs font-semibold h-9 transition-all truncate cursor-pointer",
-              !activeTaskId && activeView === "users" 
-                ? "bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs border-transparent dark:bg-blue-600 dark:hover:bg-blue-500" 
+              !activeTaskId && activeView === "users"
+                ? "bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs border-transparent dark:bg-blue-600 dark:hover:bg-blue-500"
                 : "bg-white dark:bg-slate-900/50 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
             )}
             onClick={() => {

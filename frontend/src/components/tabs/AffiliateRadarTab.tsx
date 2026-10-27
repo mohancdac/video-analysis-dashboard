@@ -17,7 +17,14 @@ import {
   Loader2,
   ArrowRight,
   ShieldAlert,
-  Users
+  Users,
+  BarChart3,
+  PieChart,
+  Smartphone,
+  Monitor,
+  Clock,
+  Activity,
+  Target
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -41,6 +48,49 @@ interface SharedPromoterTask {
   created_at?: string;
 }
 
+interface TrafficSourceItem {
+  channel: string;
+  share: number;
+  color: string;
+  description: string;
+}
+
+interface GeographyItem {
+  country: string;
+  code: string;
+  flag: string;
+  share: number;
+  threat_level: string;
+}
+
+interface TopPromoterItem {
+  source: string;
+  category: string;
+  traffic_contribution: string;
+  promoter_type: string;
+}
+
+interface AudienceTrafficAnalysis {
+  traffic_summary: {
+    monthly_visits: string;
+    monthly_visits_raw: number;
+    global_rank: string;
+    india_rank: string;
+    bounce_rate: string;
+    pages_per_visit: string;
+    avg_duration: string;
+    mobile_traffic_share: string;
+    desktop_traffic_share: string;
+  };
+  traffic_sources: TrafficSourceItem[];
+  geography: GeographyItem[];
+  top_referring_promoters: TopPromoterItem[];
+  demographics: {
+    gender: { male: string; female: string };
+    age_groups: { bracket: string; share: string }[];
+  };
+}
+
 interface AffiliateRadarData {
   status: string;
   task_id: number;
@@ -60,6 +110,7 @@ interface AffiliateRadarData {
     payout_schedule: string;
     jurisdiction: string;
   };
+  audience_traffic_analysis?: AudienceTrafficAnalysis;
 }
 
 export function AffiliateRadarTab({ taskId }: { taskId: string | null }) {
@@ -213,6 +264,194 @@ export function AffiliateRadarTab({ taskId }: { taskId: string | null }) {
           </div>
         </Card>
       </div>
+
+      {/* 2.5 SimilarWeb-Style Audience & Traffic Analytics */}
+      {data.audience_traffic_analysis && (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-xs space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800 gap-2">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="p-1 rounded bg-blue-100 dark:bg-blue-950 text-blue-600 dark:text-blue-400">
+                  <BarChart3 className="w-4 h-4" />
+                </span>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  Audience &amp; Traffic Volume Intelligence
+                </h3>
+                <Badge variant="outline" className="text-[10px] bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300 font-mono">
+                  SimilarWeb Ingress Telemetry
+                </Badge>
+              </div>
+              <p className="text-xs text-slate-500 mt-1">
+                Empirical estimates of monthly audience scale, promoter acquisition channels, and geographic concentration.
+              </p>
+            </div>
+            <div className="flex items-center gap-3 text-xs font-mono">
+              <span className="text-slate-500">Global Rank: <strong className="text-slate-900 dark:text-white">{data.audience_traffic_analysis.traffic_summary.global_rank}</strong></span>
+              <span className="text-slate-500">India Rank: <strong className="text-emerald-600 dark:text-emerald-400">{data.audience_traffic_analysis.traffic_summary.india_rank}</strong></span>
+            </div>
+          </div>
+
+          {/* Quick Metrics Cards */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800">
+              <span className="text-[11px] text-slate-400 block mb-1">Estimated Monthly Visits</span>
+              <div className="text-xl font-black text-slate-900 dark:text-white font-mono">
+                {data.audience_traffic_analysis.traffic_summary.monthly_visits}
+              </div>
+              <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold mt-0.5 block">
+                Active Player Ingress
+              </span>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800">
+              <span className="text-[11px] text-slate-400 block mb-1">Affiliate &amp; Referral Driver</span>
+              <div className="text-xl font-black text-blue-600 dark:text-blue-400 font-mono">
+                {data.audience_traffic_analysis.traffic_sources[0]?.share}%
+              </div>
+              <span className="text-[10px] text-blue-600 dark:text-blue-400 font-semibold mt-0.5 block">
+                Driven by Marketing Promoters
+              </span>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800">
+              <span className="text-[11px] text-slate-400 block mb-1">Primary Target Audience</span>
+              <div className="text-xl font-black text-slate-900 dark:text-white font-mono flex items-center gap-1.5">
+                <span>{data.audience_traffic_analysis.geography[0]?.flag}</span>
+                <span>{data.audience_traffic_analysis.geography[0]?.share}%</span>
+              </div>
+              <span className="text-[10px] text-slate-500 font-semibold mt-0.5 block">
+                {data.audience_traffic_analysis.geography[0]?.country} Concentration
+              </span>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800">
+              <span className="text-[11px] text-slate-400 block mb-1">Platform Engagement</span>
+              <div className="text-xl font-black text-slate-900 dark:text-white font-mono">
+                {data.audience_traffic_analysis.traffic_summary.avg_duration}
+              </div>
+              <span className="text-[10px] text-slate-500 font-semibold mt-0.5 block">
+                {data.audience_traffic_analysis.traffic_summary.pages_per_visit} pages/visit &bull; {data.audience_traffic_analysis.traffic_summary.bounce_rate} bounce
+              </span>
+            </div>
+          </div>
+
+          {/* Traffic Sources Channel Breakdown */}
+          <div className="space-y-3 pt-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <PieChart className="w-3.5 h-3.5 text-blue-500" />
+                Traffic Ingress Sources Breakdown
+              </span>
+              <span className="text-[11px] text-slate-400 font-mono">
+                Mobile: {data.audience_traffic_analysis.traffic_summary.mobile_traffic_share} &bull; Desktop: {data.audience_traffic_analysis.traffic_summary.desktop_traffic_share}
+              </span>
+            </div>
+
+            {/* Multi-segment stacked bar */}
+            <div className="h-4 w-full rounded-full overflow-hidden flex bg-slate-100 dark:bg-slate-800">
+              {data.audience_traffic_analysis.traffic_sources.map((ts, idx) => (
+                <div
+                  key={idx}
+                  style={{ width: `${ts.share}%`, backgroundColor: ts.color }}
+                  title={`${ts.channel}: ${ts.share}%`}
+                  className="h-full transition-all hover:opacity-85"
+                />
+              ))}
+            </div>
+
+            {/* Channels Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 pt-1">
+              {data.audience_traffic_analysis.traffic_sources.map((ts, idx) => (
+                <div
+                  key={idx}
+                  className="p-2.5 rounded-lg border border-slate-200/60 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 flex items-start justify-between"
+                >
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-white">
+                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: ts.color }} />
+                      <span>{ts.channel}</span>
+                    </div>
+                    <p className="text-[10px] text-slate-400 leading-tight">
+                      {ts.description}
+                    </p>
+                  </div>
+                  <span className="text-xs font-black font-mono text-slate-900 dark:text-white pl-2">
+                    {ts.share}%
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Geography & Demographics Dual Panel */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
+            {/* Left: Top Geographic Audiences */}
+            <div className="space-y-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                <Globe className="w-3.5 h-3.5 text-slate-400" />
+                Geographic Audience Distribution
+              </h4>
+              <div className="space-y-2 rounded-xl border border-slate-200/80 dark:border-slate-800 p-3 bg-slate-50/40 dark:bg-slate-800/20">
+                {data.audience_traffic_analysis.geography.map((geo, idx) => (
+                  <div key={idx} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="flex items-center gap-2 font-medium text-slate-800 dark:text-slate-200">
+                        <span>{geo.flag}</span>
+                        <span>{geo.country}</span>
+                        <span className="text-[10px] text-slate-400 font-mono">({geo.code})</span>
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] text-slate-400">{geo.threat_level}</span>
+                        <span className="font-bold font-mono text-slate-900 dark:text-white">{geo.share}%</span>
+                      </div>
+                    </div>
+                    <div className="h-1.5 w-full bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${idx === 0 ? "bg-blue-600 dark:bg-blue-500" : "bg-slate-400 dark:bg-slate-500"}`}
+                        style={{ width: `${geo.share}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Right: Top Referring Promoter Aggregators */}
+            <div className="space-y-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                <Target className="w-3.5 h-3.5 text-slate-400" />
+                Top Referring Promoter Ingress Domains
+              </h4>
+              <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 uppercase font-mono text-[10px] border-b border-slate-200 dark:border-slate-800">
+                    <tr>
+                      <th className="p-2.5">Referring Source</th>
+                      <th className="p-2.5">Category</th>
+                      <th className="p-2.5 text-right">Traffic Share</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {data.audience_traffic_analysis.top_referring_promoters.map((ref, idx) => (
+                      <tr key={idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
+                        <td className="p-2.5 font-mono text-slate-800 dark:text-slate-200 break-all font-medium">
+                          {ref.source}
+                        </td>
+                        <td className="p-2.5 text-slate-500 text-[11px]">
+                          {ref.category}
+                        </td>
+                        <td className="p-2.5 text-right font-mono font-bold text-blue-600 dark:text-blue-400">
+                          {ref.traffic_contribution}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 3. Discovered Promoter & Affiliate Ingress Channels */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-xs space-y-4">

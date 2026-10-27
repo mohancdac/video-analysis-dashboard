@@ -1,4 +1,5 @@
 from crawler_engine.credentials import (
+    clean_url_to_homepage,
     normalize_url_for_login,
     get_seed_credentials
 )
@@ -40,6 +41,7 @@ from crawler_engine.cashier import (
 from crawler_engine.runner import crawl_and_record
 
 __all__ = [
+    "clean_url_to_homepage",
     "normalize_url_for_login",
     "get_seed_credentials",
     "solve_slider_puzzle",

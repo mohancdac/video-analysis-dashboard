@@ -3,18 +3,44 @@ import csv
 import re
 from urllib.parse import urlparse
 
-def normalize_url_for_login(url: str) -> str:
+def clean_url_to_homepage(url: str) -> str:
     """
-    Auto-corrects registration URLs to login URLs.
-    Many seed entries contain #/register?invitationCode=... which lands on a registration
-    form rather than a login form.
+    Extracts the clean root homepage URL (e.g. 'https://22match.com/')
+    from any deep registration, affiliate funnel, or tracking link.
     """
     if not url:
         return url
-    if "#/register" in url:
-        return re.sub(r"#/register(\?[^#]*)?", "#/login", url)
-    elif "/register" in url and "#" not in url:
-        return re.sub(r"/register(\?[^#]*)?", "/login", url)
+    url_str = url.strip()
+    if not url_str.startswith(("http://", "https://")):
+        url_str = f"https://{url_str}"
+    parsed = urlparse(url_str)
+    scheme = parsed.scheme or "https"
+    netloc = parsed.netloc
+    if not netloc:
+        return url
+    return f"{scheme}://{netloc}/"
+
+
+def normalize_url_for_login(url: str) -> str:
+    """
+    Auto-corrects registration and affiliate URLs to clean homepage URLs.
+    When a target link points to a registration route (e.g. /registration?btag=... or #/register),
+    cleaning it to the homepage root (e.g. https://domain.com/) ensures the crawler starts
+    at the main portal with visible login triggers, avoiding trapped registration forms and modal overlays.
+    """
+    if not url:
+        return url
+    url_lower = url.lower()
+    
+    # Check if URL is a registration route, signup path, or affiliate landing funnel
+    is_registration = any(k in url_lower for k in [
+        "/registration", "/register", "#/register", "#/signup", "/signup", "/sign-up",
+        "type=full_reg", "type=reg", "reg_type="
+    ])
+    
+    if is_registration:
+        return clean_url_to_homepage(url)
+        
     return url
 
 

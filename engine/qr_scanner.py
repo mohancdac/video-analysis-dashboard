@@ -454,43 +454,6 @@ def scan_all_qr_codes(image_or_path) -> list:
         except Exception as e:
             logging.debug(f"OpenCV QR fallback failed: {e}")
 
-    # 5. Quaternary Engine: Visual QR Pattern Detector with Checksum Tolerance (Detects Dummy / Stock Placeholder QRs)
-    if not results and ZXING_AVAILABLE:
-        try:
-            err_barcodes = zxingcpp.read_barcodes(img, return_errors=True)
-            for b in err_barcodes:
-                if b.format == zxingcpp.BarcodeFormat.QRCode:
-                    pos = b.position
-                    pts = [(pos.top_left.x, pos.top_left.y), (pos.top_right.x, pos.top_right.y),
-                           (pos.bottom_right.x, pos.bottom_right.y), (pos.bottom_left.x, pos.bottom_left.y)]
-                    xs = [p[0] for p in pts]
-                    ys = [p[1] for p in pts]
-                    bx, by, bw, bh = min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)
-                    if bw >= 25 and bh >= 25:
-                        box = (int(bx), int(by), int(bw), int(bh))
-                        pad = 20
-                        x1 = max(0, int(bx) - pad)
-                        y1 = max(0, int(by) - pad)
-                        x2 = min(w_img, int(bx + bw) + pad)
-                        y2 = min(h_img, int(by + bh) + pad)
-                        crop = img[y1:y2, x1:x2].copy()
-                        item = {
-                            "detected": True,
-                            "raw_payload": "STOCK_PLACEHOLDER_QR",
-                            "box": box,
-                            "polygon": pts,
-                            "crop_bgr": crop,
-                            "category": "SAMPLE_PLACEHOLDER_QR",
-                            "purpose": "Sample / Stock Placeholder QR Code",
-                            "brief": "Visual QR code detected on screen. Encoded matrix fails checksum verification, matching dummy stock placeholder vectors.",
-                            "target": "Sample / Dummy App Download QR",
-                            "details": {"error": str(b.error) if hasattr(b, "error") else "ChecksumError", "is_mock": True}
-                        }
-                        results.append(item)
-                        break
-        except Exception as e:
-            logging.debug(f"zxingcpp visual error fallback failed: {e}")
-
     return results
 
 

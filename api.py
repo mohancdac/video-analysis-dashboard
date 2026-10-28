@@ -153,6 +153,19 @@ app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 async def health_check():
     return {"status": "ok", "service": "Video Intel Dashboard API"}
 
+@app.get("/presentation", response_class=HTMLResponse)
+@app.get("/slides", response_class=HTMLResponse)
+def get_presentation():
+    return FileResponse("presentation_slides.html")
+
+@app.get("/presentation/download")
+def download_presentation_pptx():
+    return FileResponse(
+        "Autonomous_UX_Profiling_Framework_Presentation.pptx",
+        media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        filename="Autonomous_UX_Profiling_Framework_Presentation.pptx"
+    )
+
 @app.on_event("startup")
 def clean_stale_tasks_on_startup():
     """Marks leftover 'processing' tasks as interrupted only if no active background worker process is running."""

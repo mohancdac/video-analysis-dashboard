@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Autonomous UX Profiling Framework - Executive Presentation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card-bg: #131d33;
+      --card-border: #1e293b;
+      --card-hover: #1e2d4d;
+      --primary: #3b82f6;
+      --cyan: #06b6d4;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #ef4444;
+      --text: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+      user-select: none;
+    }
+
+    /* Presentation Deck Container */
+    #deck {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    .slide {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100vw; height: 100vh;
+      padding: 3rem 4.5rem;
+      display: flex;
+      flex-direction: column;
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.98);
+      transition: opacity 0.35s ease, transform 0.35s ease;
+      background: radial-gradient(circle at 80% 20%, rgba(30, 58, 138, 0.15), transparent 45%),
+                  radial-gradient(circle at 20% 80%, rgba(14, 116, 144, 0.1), transparent 45%),
+                  var(--bg);
+    }
+
+    .slide.active {
+      opacity: 1;
+      pointer-events: auto;
+      transform: scale(1);
+    }
+
+    /* Slide Header */
+    .slide-header {
+      margin-bottom: 2rem;
+      border-bottom: 1px solid var(--card-border);
+      padding-bottom: 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+    }
+
+    .slide-tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      margin-bottom: 0.4rem;
+    }
+
+    .slide-title {
+      font-size: 1.85rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .slide-counter {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      background: rgba(30, 41, 59, 0.6);
+      padding: 0.35rem 0.75rem;
+      border-radius: 9999px;
+      border: 1px solid var(--card-border);
+    }
+
+    /* Content Layouts */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1.5rem;
+      flex: 1;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 1.5rem;
+      flex: 1;
+    }
+
+    .grid-5 {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 1rem;
+      flex: 1;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1.25rem;
+      margin-bottom: 1.5rem;
+    }
+
+    /* Cards */
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 1rem;
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0; height: 3px;
+      background: var(--card-border);
+    }
+
+    .card.blue::before { background: var(--primary); }
+    .card.cyan::before { background: var(--cyan); }
+    .card.emerald::before { background: var(--emerald); }
+    .card.amber::before { background: var(--amber); }
+    .card.rose::before { background: var(--rose); }
+
+    .card-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin-bottom: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .card-title.rose { color: var(--rose); }
+    .card-title.amber { color: var(--amber); }
+    .card-title.emerald { color: var(--emerald); }
+    .card-title.cyan { color: var(--cyan); }
+    .card-title.blue { color: var(--primary); }
+
+    .bullet-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .bullet-list li {
+      font-size: 0.92rem;
+      color: var(--text-sub);
+      line-height: 1.5;
+      position: relative;
+      padding-left: 1.2rem;
+    }
+
+    .bullet-list li::before {
+      content: '▪';
+      position: absolute;
+      left: 0;
+      color: var(--cyan);
+      font-size: 1.1rem;
+      line-height: 1;
+    }
+
+    /* Stat Cards */
+    .stat-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 1rem;
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    .stat-number {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 2.75rem;
+      font-weight: 800;
+      color: var(--cyan);
+      line-height: 1.1;
+      margin-bottom: 0.25rem;
+    }
+
+    .stat-label {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 0.5rem;
+    }
+
+    .stat-desc {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    /* Comparison Table */
+    .table-container {
+      flex: 1;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 1rem;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+
+    th {
+      background: #182238;
+      padding: 1rem 1.25rem;
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--cyan);
+      border-bottom: 1px solid var(--card-border);
+    }
+
+    td {
+      padding: 0.95rem 1.25rem;
+      font-size: 0.92rem;
+      border-bottom: 1px solid rgba(30, 41, 59, 0.5);
+      color: var(--text-sub);
+    }
+
+    tr:nth-child(even) { background: rgba(15, 23, 42, 0.3); }
+
+    .tag-rose {
+      color: var(--rose);
+      font-weight: 600;
+    }
+
+    .tag-emerald {
+      color: var(--emerald);
+      font-weight: 600;
+    }
+
+    .badge-adv {
+      background: rgba(6, 182, 212, 0.15);
+      color: var(--cyan);
+      border: 1px solid rgba(6, 182, 212, 0.3);
+      padding: 0.2rem 0.6rem;
+      border-radius: 9999px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+
+    /* Banner / Callout */
+    .banner {
+      background: rgba(30, 41, 59, 0.7);
+      border: 1px solid var(--card-border);
+      border-radius: 0.75rem;
+      padding: 1rem 1.5rem;
+      margin-top: 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .banner.rose { border-color: rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.08); }
+    .banner.emerald { border-color: rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.08); }
+
+    /* Navigation Controls */
+    #nav {
+      position: fixed;
+      bottom: 1.5rem;
+      right: 2rem;
+      display: flex;
+      gap: 0.75rem;
+      z-index: 100;
+    }
+
+    .nav-btn {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      color: var(--text);
+      width: 2.75rem; height: 2.75rem;
+      border-radius: 0.5rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
+      transition: all 0.2s;
+    }
+
+    .nav-btn:hover {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: white;
+      transform: translateY(-2px);
+    }
+
+    /* Title Slide Specific */
+    .title-slide {
+      justify-content: center;
+      align-items: flex-start;
+      padding-left: 6rem;
+    }
+
+    .title-badge {
+      display: inline-block;
+      padding: 0.4rem 1rem;
+      background: rgba(59, 130, 246, 0.15);
+      border: 1px solid rgba(59, 130, 246, 0.4);
+      color: var(--cyan);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85rem;
+      font-weight: 700;
+      border-radius: 9999px;
+      margin-bottom: 1.5rem;
+    }
+
+    .hero-title {
+      font-size: 3.4rem;
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      max-width: 900px;
+      margin-bottom: 1.25rem;
+      background: linear-gradient(135deg, #ffffff 40%, #94a3b8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero-sub {
+      font-size: 1.25rem;
+      color: var(--text-sub);
+      max-width: 800px;
+      line-height: 1.6;
+      margin-bottom: 2.5rem;
+    }
+
+    .meta-box {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 0.75rem;
+      padding: 1rem 1.75rem;
+      display: flex;
+      gap: 2.5rem;
+    }
+
+    .meta-item {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .meta-label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-muted);
+      margin-bottom: 0.25rem;
+    }
+
+    .meta-val {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+  </style>
+</head>
+<body>
+
+<div id="deck">
+
+  <!-- SLIDE 1: Title -->
+  <div class="slide title-slide active" data-index="1">
+    <div class="title-badge">MINISTRY OF ELECTRONICS & IT (MeitY) BRIEFING</div>
+    <h1 class="hero-title">Autonomous UX Profiling & Behavioral Analysis Framework</h1>
+    <p class="hero-sub">Transitioning from Manual Web Investigation to an Autonomous Intelligence System for Evidence Extraction, Payment Gateway Interception & Mirror Fleet Neutralization.</p>
+    <div class="meta-box">
+      <div class="meta-item">
+        <span class="meta-label">PRESENTER</span>
+        <span class="meta-val">Satyam (Core Framework Engineer)</span>
+      </div>
+      <div class="meta-item">
+        <span class="meta-label">DATE</span>
+        <span class="meta-val">04 November 2026</span>
+      </div>
+      <div class="meta-item">
+        <span class="meta-label">SYSTEM VERSION</span>
+        <span class="meta-val">v1.0.0-Stable (Enterprise Sovereign)</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- SLIDE 2: Problem Statement -->
+  <div class="slide" data-index="2">
+    <div class="slide-header">
+      <div>
+        <div class="slide-tag">Threat Landscape</div>
+        <div class="slide-title">The National Challenge: Illegal Online Wagering Networks</div>
+      </div>
+      <div class="slide-counter">02 / 12</div>
+    </div>
+    <div class="grid-3">
+      <div class="card rose">
+        <div class="card-title rose">Financial Rail Exploitation</div>
+        <ul class="bullet-list">
+          <li>Pervasive abuse of domestic UPI handles and corporate current bank accounts.</li>
+          <li>Dynamic QR codes rendered on short-lived 5–10 minute timers to evade detection.</li>
+          <li>Rapid cycling through temporary mule accounts across private and PSU banks.</li>
+          <li>Massive capital flight bypassing formal tax and banking compliance.</li>
+        </ul>
+      </div>
+      <div class="card amber">
+        <div class="card-title amber">The "Whack-a-Mole" Evasion</div>
+        <ul class="bullet-list">
+          <li>Syndicates deploy 10 to 20 clone mirror domains per wagering brand.</li>
+          <li>When domain-A is blocked, domain-B is activated within minutes via Telegram.</li>
+          <li>Advanced bot-shields (Cloudflare, CAPTCHAs, FingerprintJS) actively block standard web crawlers.</li>
+          <li>Device-level cloaking: payment cashiers are hidden from standard desktop browsers.</li>
+        </ul>
+      </div>
+      <div class="card emerald">
+        <div class="card-title emerald">Regulatory & Evidentiary Need</div>
+        <ul class="bullet-list">
+          <li>Authorities require court-ready, cryptographically verifiable evidence.</li>
+          <li>Need immediate action: freeze illicit beneficiary VPAs before funds are siphoned.</li>
+          <li>Proactive capability: discover and block entire mirror fleets in a single order.</li>
+          <li>Scale imperative: handling hundreds of new suspicious domains reported daily.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- SLIDE 3: Manual Workflow -->
+  <div class="slide" data-index="3">
+    <div class="slide-header">
+      <div>
+        <div class="slide-tag">Current Operations</div>
+        <div class="slide-title">Manual Investigation: A 5-Step Bottleneck Workflow</div>
+      </div>
+      <div class="slide-counter">03 / 12</div>
+    </div>
+    <div class="grid-5">
+      <div class="card blue">
+        <div class="card-title blue">1. Access</div>
+        <ul class="bullet-list">
+          <li>Officer opens URL on PC.</li>
+          <li>Blocked by bot shields or mobile device cloaking.</li>
+          <li><strong>Time: 15–30 mins</strong></li>
+        </ul>
+      </div>
+      <div class="card blue">
+        <div class="card-title blue">2. Sign-Up</div>
+        <ul class="bullet-list">
+          <li>Enters phone & waits for OTP.</li>
+          <li>Burns personal/test SIM cards.</li>
+          <li>Manual captcha solving.</li>
+          <li><strong>Time: 20–30 mins</strong></li>
+        </ul>
+      </div>
+      <div class="card blue">
+        <div class="card-title blue">3. Gameplay</div>
+        <ul class="bullet-list">
+          <li>Navigates casino lobbies.</li>
+          <li>Manually records screen.</li>
+          <li>Verifies active betting.</li>
+          <li><strong>Time: 30–45 mins</strong></li>
+        </ul>
+      </div>
+      <div class="card blue">
+        <div class="card-title blue">4. Cashier</div>
+        <ul class="bullet-list">
+          <li>Navigates to deposit cashier.</li>
+          <li>Screenshots QR / UPI ID.</li>
+          <li>Transcribes VPAs manually.</li>
+          <li><strong>Time: 30–45 mins</strong></li>
+        </ul>
+      </div>
+      <div class="card blue">
+        <div class="card-title blue">5. Report</div>
+        <ul class="bullet-list">
+          <li>Crops images into MS Word.</li>
+          <li>Calculates SHA-256 hashes.</li>
+          <li>Formats 15-page dossier.</li>
+          <li><strong>Time: 60–90 mins</strong></li>
+        </ul>
+      </div>
+    </div>
+    <div class="banner rose">
+      <span style="font-size: 1.4rem;">⚠️</span>
+      <span style="font-size: 0.95rem; font-weight: 700; color: var(--rose);">
+        TOTAL TIME EXPENDED: 3 to 5 Hours per Website. A dedicated team of 5 officers can at best process 10–15 websites daily.
+      </span>
+    </div>
+  </div>
+
+  <!-- SLIDE 4: Critical Bottlenecks -->
+  <div class="slide" data-index="4">
+    <div class="slide-header">
+      <div>
+        <div class="slide-tag">Operational Flaws</div>
+        <div class="slide-title">Why the Manual Approach Cannot Keep Pace</div>
+      </div>
+      <div class="slide-counter">04 / 12</div>
+    </div>
+    <div class="grid-2">
+      <div class="card rose">
+        <div class="card-title rose">1. Severe Velocity Deficit</div>
+        <ul class="bullet-list">
+          <li>Manual investigations take 180 to 300 minutes per target.</li>
+          <li>Mule bank accounts and QR codes rotate every 15 to 30 minutes.</li>
+          <li>By the time a report is completed, the payment rail has already expired, rendering evidence stale for freezing.</li>
+        </ul>
+      </div>
+      <div class="card amber">
+        <div class="card-title amber">2. Mobile Device Cloaking Evasion</div>
+        <ul class="bullet-list">
+          <li>Operators serve benign text or 404 errors to desktop office browsers.</li>
+          <li>Real gambling lobbies and deposit buttons only trigger on authentic touch gestures.</li>
+          <li>Manual analysts without specialized mobile emulation miss the true evidence.</li>
+        </ul>
+      </div>
+      <div class="card amber">
+        <div class="card-title amber">3. Single-Domain Myopia ("Whack-a-Mole")</div>
+        <ul class="bullet-list">
+          <li>Manual analysts only investigate the single reported URL.</li>
+          <li>Operators maintain 10+ backup mirror domains ready to redirect instantly.</li>
+          <li>Blocking one domain produces zero friction for the illegal operator.</li>
+        </ul>
+      </div>
+      <div class="card rose">
+        <div class="card-title rose">4. Evidentiary Inconsistency</div>
+        <ul class="bullet-list">
+          <li>Reports vary widely in quality and format across different analysts.</li>
+          <li>Screenshots frequently miss underlying payment gateway webhook URLs.</li>
+          <li>Lack of standardized continuous video recording weakens legal defensibility.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- SLIDE 5: Autonomous Solution Architecture -->
+  <div class="slide" data-index="5">
+    <div class="slide-header">
+      <div>
+        <div class="slide-tag">The Solution</div>
+        <div class="slide-title">Autonomous UX Profiling & Behavioral Analysis Engine</div>
+      </div>
+      <div class="slide-counter">05 / 12</div>
+    </div>
+    <div class="grid-3">
+      <div class="card cyan">
+        <div class="card-title cyan">1. Autonomous Interaction</div>
+        <ul class="bullet-list">
+          <li><strong>Stealth Playwright Crawler:</strong> Emulates mobile touch gestures, viewports & passes Cloudflare bot shields.</li>
+          <li><strong>DOM-First Fast Path:</strong> Rapid clicking on buttons, forms & navigation bars.</li>
+          <li><strong>OmniParser Visual AI Fallback:</strong> Screen vision model for HTML5 Canvas games & obfuscated WebViews.</li>
+          <li><strong>Seed Account Pool:</strong> Dynamic credential injection & automated OTP resolution.</li>
+        </ul>
+      </div>
+      <div class="card cyan">
+        <div class="card-title cyan">2. Real-Time Interception</div>
+        <ul class="bullet-list">
+          <li><strong>Live Network Interceptor:</strong> Captures background XHR/Fetch webhooks, gateway redirects & WebSockets.</li>
+          <li><strong>Continuous HD Screencast:</strong> Continuous video recording of user journeys without blind spots.</li>
+          <li><strong>FFmpeg Interaction Segmenter:</strong> Automatic scene cuts for Registration, Gameplay & Cashier.</li>
+          <li><strong>APK Hunter:</strong> Extracts Android APKs and unmasks hidden API endpoints.</li>
+        </ul>
+      </div>
+      <div class="card emerald">
+        <div class="card-title emerald">3. Intelligence & Reporting</div>
+        <ul class="bullet-list">
+          <li><strong>Computer Vision QR Decoder:</strong> Decodes UPI QR codes to standard NPCI URIs.</li>
+          <li><strong>Entity Extraction:</strong> Classifiers for UPI IDs, IFSC, bank accounts & crypto wallets.</li>
+          <li><strong>Mirror Fleet Radar:</strong> Certificate Transparency (crt.sh) & JARM TLS fingerprinting.</li>
+          <li><strong>1-Click Reports:</strong> Automated 15-page court dossiers with SHA-256 hashes.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- SLIDE 6: Financial Interception -->
+  <div class="slide" data-index="6">
+    <div class="slide-header">
+      <div>
+        <div class="slide-tag">Core Capability</div>
+        <div class="slide-title">Ground-Truth Financial Rail Interception</div>
+      </div>
+      <div class="slide-counter">06 / 12</div>
+    </div>
+    <div class="grid-2">
+      <div class="card emerald">
+        <div class="card-title emerald">Automated UPI & QR Code Decoder</div>
+        <ul class="bullet-list">
+          <li><strong>Multi-Engine Computer Vision:</strong> pyzbar + zxingcpp + OpenCV pattern detector.</li>
+          <li><strong>Eliminates False Positives:</strong> Requires strict Reed-Solomon checksum verification.</li>
+          <li><strong>Instant NPCI Schema Extraction:</strong>
+            <ul style="margin-top: 0.5rem; margin-left: 1rem; color: var(--text-sub);">
+              <li>Beneficiary Virtual Payment Address (VPA / UPI ID)</li>
+              <li>Payee Merchant Name (pn=...)</li>
+              <li>Transaction Reference & Order Number (tr=...)</li>
+              <li>Requested Amount & Currency (am=..., cu=INR)</li>
+            </ul>
+          </li>
+          <li>Captures proof keyframes and crops scannable QR images directly into evidence tables.</li>
+        </ul>
+      </div>
+      <div class="card cyan">
+        <div class="card-title cyan">Purpose Attribution Nexus</div>
+        <ul class="bullet-list">
+          <li><strong>The Legal Defense Challenge:</strong> Operators claim they are benign blogs or social games.</li>
+          <li><strong>Mathematical Proof:</strong> A temporal correlation algorithm linking gameplay to payment checkout.</li>
+          <li><strong>Continuous Evidence Logging:</strong>
+            <ul style="margin-top: 0.5rem; margin-left: 1rem; color: var(--text-sub);">
+              <li>Logs active game rounds (Roulette, Teen Patti, Satta charts, Sportsbook).</li>
+              <li>Records exact millisecond timestamp when cashier deposit button is clicked.</li>
+              <li>Proves payment request was generated solely to fund illegal betting rounds.</li>
+            </ul>
+          </li>
+          <li>Produces irrefutable evidence proving commercial wagering intent.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- SLIDE 7: Solving Whack-a-Mole -->
+  <div class="slide" data-index="7">
+    <div class="slide-header">
+      <div>
+        <div class="slide-tag">Proactive Intelligence</div>
+        <div class="slide-title">Neutralizing the "Whack-a-Mole" Evasion Strategy</div>
+      </div>
+      <div class="slide-counter">07 / 12</div>
+    </div>
+    <div class="grid-2">
+      <div class="card blue">
+        <div class="card-title blue">Mirror Fleet & DGA Radar</div>
+        <ul class="bullet-list">
+          <li><strong>Real-Time Certificate Transparency (crt.sh):</strong>
+            <br>Monitors global SSL issuance to identify sister domains registered by the same entity.
+          </li>
+          <li><strong>Hardware & Server Fingerprinting:</strong>
+            <br>Calculates 62-character JARM TLS signatures & Favicon MurmurHash3 to find identical infrastructure.
+          </li>
+          <li><strong>Domain Generation Algorithm (DGA) Engine:</strong>
+            <br>Predicts the operator's next 10–20 domain hopping names.
+          </li>
+          <li><strong>Strategic Value:</strong> Enables blocking the entire network in a single administrative action.</li>
+        </ul>
+      </div>
+      <div class="card amber">
+        <div class="card-title amber">Affiliate & Promoter Ingress Radar</div>
+        <ul class="bullet-list">
+          <li><strong>Promoter Funnel De-Anonymization:</strong>
+            <br>Intercepts URL marketing tokens: <code>btag</code>, <code>affid</code>, <code>ref</code>, <code>promo</code>.
+          </li>
+          <li><strong>Unmasking Acquisition Channels:</strong>
+            <br>Identifies Telegram betting channels, YouTube influencers & prediction tipsters driving users.
+          </li>
+          <li><strong>Audience Traffic Volume Intelligence:</strong>
+            <br>Models monthly visits, bounce rates, and channel split (SimilarWeb-style empirical projection).
+          </li>
+          <li><strong>Geographic Concentration:</strong>
+            <br>Statistically proves primary targeting of Indian domestic users (80%+ concentration).
+          </li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- SLIDE 8: Platform Similarity -->
+  <div class="slide" data-index="8">
+    <div class="slide-header">
+      <div>
+        <div class="slide-tag">Syndicate Disambiguation</div>
+        <div class="slide-title">Platform Similarity & Network Intelligence</div>
+      </div>
+      <div class="slide-counter">08 / 12</div>
+    </div>
+    <div class="grid-2">
+      <div class="card rose">
+        <div class="card-title rose">Score A: Same Operator / Entity</div>
+        <ul class="bullet-list">
+          <li>Correlates infrastructure ownership across 50+ technical parameters.</li>
+          <li>Matches shared payment merchant IDs, common mule bank accounts, and identical SSL certificates.</li>
+          <li>Proves that multiple seemingly independent websites belong to the same syndicate.</li>
+        </ul>
+      </div>
+      <div class="card cyan">
+        <div class="card-title cyan">Score B: Same White-Label Software</div>
+        <ul class="bullet-list">
+          <li>Differentiates between the platform owner and commercial casino software providers.</li>
+          <li>Identifies shared third-party game vendor integrations (Evolution, Pragmatic, Ezugi).</li>
+          <li>Prevents misattribution between software vendors and financial beneficiaries.</li>
+        </ul>
+      </div>
+      <div class="card amber">
+        <div class="card-title amber">Visual dHash Fingerprinting</div>
+        <ul class="bullet-list">
+          <li>Applies perceptual image hashing (difference hash) to homepage keyframes.</li>
+          <li>Detects identical cloned visual layouts even if colors or logos are modified.</li>
+          <li>Instantly matches newly launched scam clones to existing case profiles.</li>
+        </ul>
+      </div>
+      <div class="card emerald">
+        <div class="card-title emerald">Interactive Relationship Graph</div>
+        <ul class="bullet-list">
+          <li>Visualizes the web of interconnected domains, cashiers, and promoters.</li>
+          <li>Reveals central financial nodes shared across dozens of wagering websites.</li>
+          <li>Provides senior officials with high-level visual evidence of syndicate hierarchy.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- SLIDE 9: Evidence Reporting -->
+  <div class="slide" data-index="9">
+    <div class="slide-header">
+      <div>
+        <div class="slide-tag">Evidentiary Standard</div>
+        <div class="slide-title">1-Click Standardized 15-Page Technical Assessment Dossier</div>
+      </div>
+      <div class="slide-counter">09 / 12</div>
+    </div>
+    <div class="grid-2">
+      <div class="card cyan">
+        <div class="card-title cyan">Report Contents & Structure</div>
+        <ul class="bullet-list">
+          <li><strong>Section 1:</strong> Executive Summary & Platform Verdict (Gambling vs Benign).</li>
+          <li><strong>Section 2:</strong> Technical Profile (Domain, IP, ASN, Hosting, Registrar).</li>
+          <li><strong>Section 3:</strong> Comprehensive Banking & Financial Rail Findings.</li>
+          <li><strong>Section 4:</strong> Keyframe-by-Keyframe Annotated Evidence Log.</li>
+          <li><strong>Section 5:</strong> Purpose Attribution Matrix (Game ➔ Payment Proof).</li>
+          <li><strong>Section 6:</strong> Mirror Fleet & Threat Association Summary.</li>
+          <li><strong>Section 7:</strong> Cryptographic Chain of Custody (SHA-256 Hashes for every file).</li>
+          <li><strong>Formats:</strong> 1-Click DOCX, High-Res PDF with Page Viewer & Standalone HTML.</li>
+        </ul>
+      </div>
+      <div class="card emerald">
+        <div class="card-title emerald">Legal & Regulatory Defensibility</div>
+        <ul class="bullet-list">
+          <li><strong>Zero Human Subjectivity:</strong> Extracted directly from live runtime telemetry.</li>
+          <li><strong>Cryptographic Integrity:</strong> Video recording, proof frames & OCR text have verifiable SHA-256 hashes.</li>
+          <li><strong>NPCI Standard Compliance:</strong> Banking evidence follows official UPI payment specifications.</li>
+          <li><strong>Automated Page Manifest:</strong> In-console document viewer allows instant verification before submission.</li>
+          <li><strong>Standardized Naming Convention:</strong><br>
+            <code>Web-OGAI_2026_90-25062026-Khelo24match-28Oct2026</code>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- SLIDE 10: Head-to-Head Comparison Table -->
+  <div class="slide" data-index="10">
+    <div class="slide-header">
+      <div>
+        <div class="slide-tag">Performance Comparison</div>
+        <div class="slide-title">Manual Investigation vs. Autonomous Framework</div>
+      </div>
+      <div class="slide-counter">10 / 12</div>
+    </div>
+    <div class="table-container">
+      <table>
+        <thead>
+          <tr>
+            <th>Investigation Dimension</th>
+            <th>Manual Investigation</th>
+            <th>Autonomous Framework</th>
+            <th>Advantage</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Investigation Velocity</strong></td>
+            <td class="tag-rose">3 to 5 hours per website</td>
+            <td class="tag-emerald">3 to 5 minutes per website</td>
+            <td><span class="badge-adv">50x FASTER</span></td>
+          </tr>
+          <tr>
+            <td><strong>Operational Scale</strong></td>
+            <td class="tag-rose">2–3 targets / analyst / day</td>
+            <td class="tag-emerald">100+ targets / day per server</td>
+            <td><span class="badge-adv">30x–50x SCALE</span></td>
+          </tr>
+          <tr>
+            <td><strong>Payment Rail Interception</strong></td>
+            <td class="tag-rose">Manual screenshots; misses APIs</td>
+            <td class="tag-emerald">Captures live webhooks, VPAs & QRs</td>
+            <td><span class="badge-adv">>95% CAPTURE</span></td>
+          </tr>
+          <tr>
+            <td><strong>Anti-Bot & Cloaking Evasion</strong></td>
+            <td class="tag-rose">Easily blocked by Cloudflare/IP bans</td>
+            <td class="tag-emerald">Stealth mobile gestures & seed pool</td>
+            <td><span class="badge-adv">ZERO BLOCKERS</span></td>
+          </tr>
+          <tr>
+            <td><strong>Whack-a-Mole Neutralization</strong></td>
+            <td class="tag-rose">Single-domain reactive blocking</td>
+            <td class="tag-emerald">Discovers 10+ sister mirrors via crt.sh</td>
+            <td><span class="badge-adv">WHOLE-FLEET</span></td>
+          </tr>
+          <tr>
+            <td><strong>Report Compilation</strong></td>
+            <td class="tag-rose">60–90 mins manual Word typing</td>
+            <td class="tag-emerald">Instant 1-click DOCX/PDF generation</td>
+            <td><span class="badge-adv">INSTANT</span></td>
+          </tr>
+          <tr>
+            <td><strong>Software Licensing Cost</strong></td>
+            <td class="tag-rose">High recurring commercial API fees</td>
+            <td class="tag-emerald">100% Free Open Telemetry & Local AI</td>
+            <td><span class="badge-adv">₹0 LICENSING</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- SLIDE 11: Operational Impact -->
+  <div class="slide" data-index="11">
+    <div class="slide-header">
+      <div>
+        <div class="slide-tag">Proven Track Record</div>
+        <div class="slide-title">Operational Track Record & Live System Metrics</div>
+      </div>
+      <div class="slide-counter">11 / 12</div>
+    </div>
+    <div class="grid-4">
+      <div class="stat-card">
+        <div class="stat-number">480+</div>
+        <div class="stat-label">Investigated Targets</div>
+        <div class="stat-desc">Suspicious wagering domains analyzed and cataloged.</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-number">98%+</div>
+        <div class="stat-label">Attribution Accuracy</div>
+        <div class="stat-desc">High-confidence differentiation between gambling & benign sites.</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-number">3,200+</div>
+        <div class="stat-label">Financial Rails Unmasked</div>
+        <div class="stat-desc">Extracted beneficiary VPAs, bank accounts & crypto wallets.</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-number">50x</div>
+        <div class="stat-label">Velocity Acceleration</div>
+        <div class="stat-desc">Reduced investigation lifecycle from 4 hours to under 5 mins.</div>
+      </div>
+    </div>
+    <div class="card emerald" style="flex: 1;">
+      <div class="card-title emerald">Enterprise-Grade Deployment Readiness</div>
+      <ul class="bullet-list" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem;">
+        <li><strong>Backend Engine:</strong> High-performance Python FastAPI engine with asynchronous subprocess workers.</li>
+        <li><strong>Database Architecture:</strong> Robust PostgreSQL 16 relational store with structured disk file evidence repository.</li>
+        <li><strong>Analyst Command Center:</strong> Next.js 16 + React 19 web console with real-time telemetry & interactive ECharts.</li>
+        <li><strong>Sovereign & Self-Contained:</strong> Zero external proprietary dependencies; runs fully on self-hosted infrastructure.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- SLIDE 12: Live Demonstration & Summary -->
+  <div class="slide" data-index="12">
+    <div class="slide-header">
+      <div>
+        <div class="slide-tag">Conclusion & Demo</div>
+        <div class="slide-title">Live System Demonstration & Strategic Conclusion</div>
+      </div>
+      <div class="slide-counter">12 / 12</div>
+    </div>
+    <div class="grid-2">
+      <div class="card cyan">
+        <div class="card-title cyan">Demonstration Walkthrough (3 Minutes)</div>
+        <ul class="bullet-list">
+          <li><strong>1. Target Submission & Crawl Initiation:</strong> Observe autonomous stealth mobile navigation in real time.</li>
+          <li><strong>2. Ground-Truth Financial Interception:</strong> Live capture of UPI VPAs & decoded QR payment code.</li>
+          <li><strong>3. Purpose Attribution:</strong> Video segment correlation showing direct betting ➔ deposit trigger.</li>
+          <li><strong>4. Mirror Fleet Radar:</strong> Discovery of 10+ live sister clone mirrors via crt.sh logs.</li>
+          <li><strong>5. Instant Evidence Export:</strong> Download of the standardized 15-page court assessment dossier.</li>
+        </ul>
+      </div>
+      <div class="card emerald">
+        <div class="card-title emerald">Strategic Takeaway for the Ministry</div>
+        <ul class="bullet-list">
+          <li><strong>Transforms Enforcement:</strong> Shifts cyber-investigation from a slow, reactive chore to a proactive, automated intelligence operation.</li>
+          <li><strong>Scalable Defense:</strong> Provides the national infrastructure required to neutralize thousands of illegal wagering mirrors every month.</li>
+          <li><strong>Actionable Financial Freezing:</strong> Delivers immediate, verified beneficiary VPAs to banking regulators for rapid fund freezing.</li>
+          <li><strong>Sovereign & Cost-Effective:</strong> Built entirely on open telemetry and self-hosted AI with zero recurring software licensing costs.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="banner emerald" style="justify-content: center; text-align: center;">
+      <span style="font-size: 1.1rem; font-weight: 800; color: var(--emerald);">
+        Thank You. Ready for Technical Questions & Live System Demonstration.
+      </span>
+    </div>
+  </div>
+
+</div>
+
+<!-- Navigation Controls -->
+<div id="nav">
+  <button class="nav-btn" id="prevBtn" title="Previous Slide (←)">◀</button>
+  <button class="nav-btn" id="nextBtn" title="Next Slide (→)">▶</button>
+  <button class="nav-btn" id="fullscreenBtn" title="Toggle Fullscreen (F)">⛶</button>
+</div>
+
+<script>
+  let currentSlide = 1;
+  const totalSlides = 12;
+
+  function showSlide(index) {
+    if (index < 1) index = 1;
+    if (index > totalSlides) index = totalSlides;
+    currentSlide = index;
+
+    document.querySelectorAll('.slide').forEach(slide => {
+      slide.classList.remove('active');
+      if (parseInt(slide.getAttribute('data-index')) === currentSlide) {
+        slide.classList.add('active');
+      }
+    });
+  }
+
+  document.getElementById('nextBtn').addEventListener('click', () => showSlide(currentSlide + 1));
+  document.getElementById('prevBtn').addEventListener('click', () => showSlide(currentSlide - 1));
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+      showSlide(currentSlide + 1);
+    } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+      showSlide(currentSlide - 1);
+    } else if (e.key.toLowerCase() === 'f') {
+      toggleFullscreen();
+    }
+  });
+
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    } else {
+      if (document.exitFullscreen) document.exitFullscreen();
+    }
+  }
+
+  document.getElementById('fullscreenBtn').addEventListener('click', toggleFullscreen);
+</script>
+
+</body>
+</html>

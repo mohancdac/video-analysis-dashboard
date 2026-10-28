@@ -2713,16 +2713,20 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     # Save Document
     doc.save(out_path)
 
-    # Convert to PDF automatically via LibreOffice
+    # Convert to PDF automatically via LibreOffice using an isolated profile and strict timeout
     try:
         import subprocess
-        subprocess.run(
-            ["libreoffice", "--headless", "--convert-to", "pdf", "evidence_report.docx"],
-            cwd=output_dir,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False
-        )
+        import tempfile
+        with tempfile.TemporaryDirectory() as lo_tmp:
+            profile_flag = f"-env:UserInstallation=file://{lo_tmp}/lo_profile"
+            subprocess.run(
+                ["libreoffice", "--headless", profile_flag, "--convert-to", "pdf", "--outdir", output_dir, str(Path(out_path).resolve())],
+                cwd=output_dir,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=30,
+                check=False
+            )
     except Exception:
         pass
 

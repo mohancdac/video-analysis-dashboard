@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Autonomous UX Profiling Framework - Executive Presentation</title>
+  <title>Automated Gaming Website Analysis Framework - Executive Presentation</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -35,7 +35,6 @@
       user-select: none;
     }
 
-    /* Presentation Deck Container */
     #deck {
       position: relative;
       width: 100vw;
@@ -64,7 +63,6 @@
       transform: scale(1);
     }
 
-    /* Slide Header */
     .slide-header {
       margin-bottom: 2rem;
       border-bottom: 1px solid var(--card-border);
@@ -101,7 +99,6 @@
       border: 1px solid var(--card-border);
     }
 
-    /* Content Layouts */
     .grid-3 {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -130,7 +127,6 @@
       margin-bottom: 1.5rem;
     }
 
-    /* Cards */
     .card {
       background: var(--card-bg);
       border: 1px solid var(--card-border);
@@ -179,7 +175,7 @@
     }
 
     .bullet-list li {
-      font-size: 0.92rem;
+      font-size: 0.95rem;
       color: var(--text-sub);
       line-height: 1.5;
       position: relative;
@@ -195,7 +191,6 @@
       line-height: 1;
     }
 
-    /* Stat Cards */
     .stat-card {
       background: var(--card-bg);
       border: 1px solid var(--card-border);
@@ -228,7 +223,6 @@
       line-height: 1.4;
     }
 
-    /* Comparison Table */
     .table-container {
       flex: 1;
       background: var(--card-bg);
@@ -258,22 +252,15 @@
 
     td {
       padding: 0.95rem 1.25rem;
-      font-size: 0.92rem;
+      font-size: 0.95rem;
       border-bottom: 1px solid rgba(30, 41, 59, 0.5);
       color: var(--text-sub);
     }
 
     tr:nth-child(even) { background: rgba(15, 23, 42, 0.3); }
 
-    .tag-rose {
-      color: var(--rose);
-      font-weight: 600;
-    }
-
-    .tag-emerald {
-      color: var(--emerald);
-      font-weight: 600;
-    }
+    .tag-rose { color: var(--rose); font-weight: 600; }
+    .tag-emerald { color: var(--emerald); font-weight: 600; }
 
     .badge-adv {
       background: rgba(6, 182, 212, 0.15);
@@ -286,7 +273,6 @@
       font-weight: 700;
     }
 
-    /* Banner / Callout */
     .banner {
       background: rgba(30, 41, 59, 0.7);
       border: 1px solid var(--card-border);
@@ -301,7 +287,6 @@
     .banner.rose { border-color: rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.08); }
     .banner.emerald { border-color: rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.08); }
 
-    /* Navigation Controls */
     #nav {
       position: fixed;
       bottom: 1.5rem;
@@ -332,7 +317,6 @@
       transform: translateY(-2px);
     }
 
-    /* Title Slide Specific */
     .title-slide {
       justify-content: center;
       align-items: flex-start;
@@ -407,9 +391,9 @@
 
   <!-- SLIDE 1: Title -->
   <div class="slide title-slide active" data-index="1">
-    <div class="title-badge">MINISTRY OF ELECTRONICS & IT (MeitY) BRIEFING</div>
-    <h1 class="hero-title">Autonomous UX Profiling & Behavioral Analysis Framework</h1>
-    <p class="hero-sub">Transitioning from Manual Web Investigation to an Autonomous Intelligence System for Evidence Extraction, Payment Gateway Interception & Mirror Fleet Neutralization.</p>
+    <div class="title-badge">STRATEGIC BRIEFING & DEMONSTRATION</div>
+    <h1 class="hero-title">Automated Gaming Website Analysis Framework</h1>
+    <p class="hero-sub">An Automated System to Discover Illegal Wagering Websites, Intercept Payment Channels, and Generate Assessment Reports in Minutes.</p>
     <div class="meta-box">
       <div class="meta-item">
         <span class="meta-label">PRESENTER</span>
@@ -430,37 +414,37 @@
   <div class="slide" data-index="2">
     <div class="slide-header">
       <div>
-        <div class="slide-tag">Threat Landscape</div>
-        <div class="slide-title">The National Challenge: Illegal Online Wagering Networks</div>
+        <div class="slide-tag">The Real-World Problem</div>
+        <div class="slide-title">How Illegal Gaming & Betting Platforms Operate</div>
       </div>
       <div class="slide-counter">02 / 12</div>
     </div>
     <div class="grid-3">
       <div class="card rose">
-        <div class="card-title rose">Financial Rail Exploitation</div>
+        <div class="card-title rose">Abusing Domestic Payments</div>
         <ul class="bullet-list">
-          <li>Pervasive abuse of domestic UPI handles and corporate current bank accounts.</li>
-          <li>Dynamic QR codes rendered on short-lived 5–10 minute timers to evade detection.</li>
-          <li>Rapid cycling through temporary mule accounts across private and PSU banks.</li>
-          <li>Massive capital flight bypassing formal tax and banking compliance.</li>
+          <li>Platforms collect money directly through UPI IDs and QR codes.</li>
+          <li>Payment QR codes are shown on dynamic 5-minute timers to avoid tracking.</li>
+          <li>Money is routed through temporary third-party bank accounts.</li>
+          <li>Large amounts of money leave the formal banking system without tax compliance.</li>
         </ul>
       </div>
       <div class="card amber">
-        <div class="card-title amber">The "Whack-a-Mole" Evasion</div>
+        <div class="card-title amber">Constantly Changing Addresses</div>
         <ul class="bullet-list">
-          <li>Syndicates deploy 10 to 20 clone mirror domains per wagering brand.</li>
-          <li>When domain-A is blocked, domain-B is activated within minutes via Telegram.</li>
-          <li>Advanced bot-shields (Cloudflare, CAPTCHAs, FingerprintJS) actively block standard web crawlers.</li>
-          <li>Device-level cloaking: payment cashiers are hidden from standard desktop browsers.</li>
+          <li>Operators create 10 to 20 copy websites with slight name variations.</li>
+          <li>If website-1 is blocked, they immediately switch users to website-2.</li>
+          <li>They actively detect and block normal office computers from seeing games.</li>
+          <li>Payment buttons are hidden from desktops and only shown on mobile phones.</li>
         </ul>
       </div>
       <div class="card emerald">
-        <div class="card-title emerald">Regulatory & Evidentiary Need</div>
+        <div class="card-title emerald">What Officials Urgently Need</div>
         <ul class="bullet-list">
-          <li>Authorities require court-ready, cryptographically verifiable evidence.</li>
-          <li>Need immediate action: freeze illicit beneficiary VPAs before funds are siphoned.</li>
-          <li>Proactive capability: discover and block entire mirror fleets in a single order.</li>
-          <li>Scale imperative: handling hundreds of new suspicious domains reported daily.</li>
+          <li>Fast, verified proof that can be shared with banks to freeze accounts.</li>
+          <li>Ability to discover and block all copy websites together in one go.</li>
+          <li>Clean, clear reports with step-by-step screenshots that anyone can understand.</li>
+          <li>A fast system capable of checking dozens of reported websites every day.</li>
         </ul>
       </div>
     </div>
@@ -470,53 +454,53 @@
   <div class="slide" data-index="3">
     <div class="slide-header">
       <div>
-        <div class="slide-tag">Current Operations</div>
-        <div class="slide-title">Manual Investigation: A 5-Step Bottleneck Workflow</div>
+        <div class="slide-tag">Current Workflow</div>
+        <div class="slide-title">The Manual Way: A Slow 5-Step Process</div>
       </div>
       <div class="slide-counter">03 / 12</div>
     </div>
     <div class="grid-5">
       <div class="card blue">
-        <div class="card-title blue">1. Access</div>
+        <div class="card-title blue">1. Open Website</div>
         <ul class="bullet-list">
-          <li>Officer opens URL on PC.</li>
-          <li>Blocked by bot shields or mobile device cloaking.</li>
+          <li>Officer types website address on PC.</li>
+          <li>Often blocked by security shields.</li>
           <li><strong>Time: 15–30 mins</strong></li>
         </ul>
       </div>
       <div class="card blue">
-        <div class="card-title blue">2. Sign-Up</div>
+        <div class="card-title blue">2. Sign Up</div>
         <ul class="bullet-list">
-          <li>Enters phone & waits for OTP.</li>
-          <li>Burns personal/test SIM cards.</li>
-          <li>Manual captcha solving.</li>
+          <li>Enters phone number & OTP.</li>
+          <li>Requires test SIM cards.</li>
+          <li>Manual password setup.</li>
           <li><strong>Time: 20–30 mins</strong></li>
         </ul>
       </div>
       <div class="card blue">
-        <div class="card-title blue">3. Gameplay</div>
+        <div class="card-title blue">3. Check Games</div>
         <ul class="bullet-list">
-          <li>Navigates casino lobbies.</li>
-          <li>Manually records screen.</li>
-          <li>Verifies active betting.</li>
+          <li>Clicks games to verify bets.</li>
+          <li>Manually records computer screen.</li>
+          <li>Takes notes on betting rules.</li>
           <li><strong>Time: 30–45 mins</strong></li>
         </ul>
       </div>
       <div class="card blue">
-        <div class="card-title blue">4. Cashier</div>
+        <div class="card-title blue">4. Payment Screen</div>
         <ul class="bullet-list">
-          <li>Navigates to deposit cashier.</li>
-          <li>Screenshots QR / UPI ID.</li>
-          <li>Transcribes VPAs manually.</li>
+          <li>Navigates to deposit section.</li>
+          <li>Screenshots QR / UPI screen.</li>
+          <li>Manually copies bank numbers.</li>
           <li><strong>Time: 30–45 mins</strong></li>
         </ul>
       </div>
       <div class="card blue">
-        <div class="card-title blue">5. Report</div>
+        <div class="card-title blue">5. Write Report</div>
         <ul class="bullet-list">
-          <li>Crops images into MS Word.</li>
-          <li>Calculates SHA-256 hashes.</li>
-          <li>Formats 15-page dossier.</li>
+          <li>Puts pictures into MS Word.</li>
+          <li>Manually writes long document.</li>
+          <li>Calculates security hashes.</li>
           <li><strong>Time: 60–90 mins</strong></li>
         </ul>
       </div>
@@ -524,7 +508,7 @@
     <div class="banner rose">
       <span style="font-size: 1.4rem;">⚠️</span>
       <span style="font-size: 0.95rem; font-weight: 700; color: var(--rose);">
-        TOTAL TIME EXPENDED: 3 to 5 Hours per Website. A dedicated team of 5 officers can at best process 10–15 websites daily.
+        THE BOTTLENECK: Total Time = 3 to 5 Hours per Website. An officer can only finish 2 to 3 websites in an entire day.
       </span>
     </div>
   </div>
@@ -533,42 +517,42 @@
   <div class="slide" data-index="4">
     <div class="slide-header">
       <div>
-        <div class="slide-tag">Operational Flaws</div>
-        <div class="slide-title">Why the Manual Approach Cannot Keep Pace</div>
+        <div class="slide-tag">Current Limitations</div>
+        <div class="slide-title">Why Manual Checking Cannot Keep Up With Violators</div>
       </div>
       <div class="slide-counter">04 / 12</div>
     </div>
     <div class="grid-2">
       <div class="card rose">
-        <div class="card-title rose">1. Severe Velocity Deficit</div>
+        <div class="card-title rose">1. Too Slow to Catch Money</div>
         <ul class="bullet-list">
-          <li>Manual investigations take 180 to 300 minutes per target.</li>
-          <li>Mule bank accounts and QR codes rotate every 15 to 30 minutes.</li>
-          <li>By the time a report is completed, the payment rail has already expired, rendering evidence stale for freezing.</li>
+          <li>Manual checking takes 3 to 5 hours per website.</li>
+          <li>Beneficiary UPI IDs and bank accounts change every 30 minutes.</li>
+          <li>By the time the report is typed, the bank account is already closed.</li>
         </ul>
       </div>
       <div class="card amber">
-        <div class="card-title amber">2. Mobile Device Cloaking Evasion</div>
+        <div class="card-title amber">2. Websites Hide from Office Computers</div>
         <ul class="bullet-list">
-          <li>Operators serve benign text or 404 errors to desktop office browsers.</li>
-          <li>Real gambling lobbies and deposit buttons only trigger on authentic touch gestures.</li>
-          <li>Manual analysts without specialized mobile emulation miss the true evidence.</li>
+          <li>Websites show normal text or errors to desktop office computers.</li>
+          <li>Real betting options and payment buttons only open on mobile phones.</li>
+          <li>Manual officers on desktop computers miss the actual payment evidence.</li>
         </ul>
       </div>
       <div class="card amber">
-        <div class="card-title amber">3. Single-Domain Myopia ("Whack-a-Mole")</div>
+        <div class="card-title amber">3. Address Changing Game</div>
         <ul class="bullet-list">
-          <li>Manual analysts only investigate the single reported URL.</li>
-          <li>Operators maintain 10+ backup mirror domains ready to redirect instantly.</li>
-          <li>Blocking one domain produces zero friction for the illegal operator.</li>
+          <li>Manual officers only check the single reported website address.</li>
+          <li>Operators keep 10+ backup copy websites active at the same time.</li>
+          <li>Blocking one address does not stop the platform from operating.</li>
         </ul>
       </div>
       <div class="card rose">
-        <div class="card-title rose">4. Evidentiary Inconsistency</div>
+        <div class="card-title rose">4. Incomplete & Inconsistent Reports</div>
         <ul class="bullet-list">
-          <li>Reports vary widely in quality and format across different analysts.</li>
-          <li>Screenshots frequently miss underlying payment gateway webhook URLs.</li>
-          <li>Lack of standardized continuous video recording weakens legal defensibility.</li>
+          <li>Different officers write reports in different styles and formats.</li>
+          <li>Crucial background payment links are often missed in screenshots.</li>
+          <li>Delays in report writing prevent immediate account freezing.</li>
         </ul>
       </div>
     </div>
@@ -578,37 +562,37 @@
   <div class="slide" data-index="5">
     <div class="slide-header">
       <div>
-        <div class="slide-tag">The Solution</div>
-        <div class="slide-title">Autonomous UX Profiling & Behavioral Analysis Engine</div>
+        <div class="slide-tag">The Automated Solution</div>
+        <div class="slide-title">An Intelligent System That Works Like a Human, 50x Faster</div>
       </div>
       <div class="slide-counter">05 / 12</div>
     </div>
     <div class="grid-3">
       <div class="card cyan">
-        <div class="card-title cyan">1. Autonomous Interaction</div>
+        <div class="card-title cyan">1. Navigates Like a Real Phone</div>
         <ul class="bullet-list">
-          <li><strong>Stealth Playwright Crawler:</strong> Emulates mobile touch gestures, viewports & passes Cloudflare bot shields.</li>
-          <li><strong>DOM-First Fast Path:</strong> Rapid clicking on buttons, forms & navigation bars.</li>
-          <li><strong>OmniParser Visual AI Fallback:</strong> Screen vision model for HTML5 Canvas games & obfuscated WebViews.</li>
-          <li><strong>Seed Account Pool:</strong> Dynamic credential injection & automated OTP resolution.</li>
+          <li>Works automatically pretending to be a real mobile phone with touch taps.</li>
+          <li>Easily opens websites that block normal office computers.</li>
+          <li>Smart vision AI understands screen buttons even inside complex games.</li>
+          <li>Handles registration and login automatically without human effort.</li>
         </ul>
       </div>
       <div class="card cyan">
-        <div class="card-title cyan">2. Real-Time Interception</div>
+        <div class="card-title cyan">2. Live Video & Payment Capture</div>
         <ul class="bullet-list">
-          <li><strong>Live Network Interceptor:</strong> Captures background XHR/Fetch webhooks, gateway redirects & WebSockets.</li>
-          <li><strong>Continuous HD Screencast:</strong> Continuous video recording of user journeys without blind spots.</li>
-          <li><strong>FFmpeg Interaction Segmenter:</strong> Automatic scene cuts for Registration, Gameplay & Cashier.</li>
-          <li><strong>APK Hunter:</strong> Extracts Android APKs and unmasks hidden API endpoints.</li>
+          <li>Records clear video of the entire user journey from start to finish.</li>
+          <li>Catches hidden payment links and web addresses running in the background.</li>
+          <li>Automatically cuts video into key steps: Sign-up, Game play, and Payment.</li>
+          <li>Finds and downloads Android mobile apps (APKs) offered on the site.</li>
         </ul>
       </div>
       <div class="card emerald">
-        <div class="card-title emerald">3. Intelligence & Reporting</div>
+        <div class="card-title emerald">3. Smart Intelligence & Reporting</div>
         <ul class="bullet-list">
-          <li><strong>Computer Vision QR Decoder:</strong> Decodes UPI QR codes to standard NPCI URIs.</li>
-          <li><strong>Entity Extraction:</strong> Classifiers for UPI IDs, IFSC, bank accounts & crypto wallets.</li>
-          <li><strong>Mirror Fleet Radar:</strong> Certificate Transparency (crt.sh) & JARM TLS fingerprinting.</li>
-          <li><strong>1-Click Reports:</strong> Automated 15-page court dossiers with SHA-256 hashes.</li>
+          <li>Scans payment QR codes and extracts UPI IDs and receiver names.</li>
+          <li>Identifies all copy and backup websites created by the same operator.</li>
+          <li>Proves that betting games directly lead to the payment request.</li>
+          <li>Generates a complete 15-page official report in a single click.</li>
         </ul>
       </div>
     </div>
@@ -618,131 +602,131 @@
   <div class="slide" data-index="6">
     <div class="slide-header">
       <div>
-        <div class="slide-tag">Core Capability</div>
-        <div class="slide-title">Ground-Truth Financial Rail Interception</div>
+        <div class="slide-tag">Core Technological Capability</div>
+        <div class="slide-title">Instant Payment & QR Code Interception</div>
       </div>
       <div class="slide-counter">06 / 12</div>
     </div>
     <div class="grid-2">
       <div class="card emerald">
-        <div class="card-title emerald">Automated UPI & QR Code Decoder</div>
+        <div class="card-title emerald">Automatic UPI & QR Code Scanner</div>
         <ul class="bullet-list">
-          <li><strong>Multi-Engine Computer Vision:</strong> pyzbar + zxingcpp + OpenCV pattern detector.</li>
-          <li><strong>Eliminates False Positives:</strong> Requires strict Reed-Solomon checksum verification.</li>
-          <li><strong>Instant NPCI Schema Extraction:</strong>
+          <li><strong>High-Accuracy Visual Scanner:</strong> Reads payment QR codes directly on screen.</li>
+          <li><strong>Strict Verification:</strong> Ensures numbers and tables are never misread as QR codes.</li>
+          <li><strong>Extracts Exact Payment Details Instantly:</strong>
             <ul style="margin-top: 0.5rem; margin-left: 1rem; color: var(--text-sub);">
-              <li>Beneficiary Virtual Payment Address (VPA / UPI ID)</li>
-              <li>Payee Merchant Name (pn=...)</li>
-              <li>Transaction Reference & Order Number (tr=...)</li>
-              <li>Requested Amount & Currency (am=..., cu=INR)</li>
+              <li>Receiver UPI ID (e.g., merchant@bank)</li>
+              <li>Beneficiary Name or Merchant Name</li>
+              <li>Transaction Reference & Order Number</li>
+              <li>Requested Deposit Amount (in INR)</li>
             </ul>
           </li>
-          <li>Captures proof keyframes and crops scannable QR images directly into evidence tables.</li>
+          <li>Saves clear cropped pictures of the QR code directly into the evidence report.</li>
         </ul>
       </div>
       <div class="card cyan">
-        <div class="card-title cyan">Purpose Attribution Nexus</div>
+        <div class="card-title cyan">Direct Evidence Link (Game to Payment)</div>
         <ul class="bullet-list">
-          <li><strong>The Legal Defense Challenge:</strong> Operators claim they are benign blogs or social games.</li>
-          <li><strong>Mathematical Proof:</strong> A temporal correlation algorithm linking gameplay to payment checkout.</li>
-          <li><strong>Continuous Evidence Logging:</strong>
+          <li><strong>The Common Excuse:</strong> Operators claim they are just innocent gaming blogs.</li>
+          <li><strong>How We Prove It:</strong> The system records the exact moment betting leads to payment.</li>
+          <li><strong>Clear Proof Chain:</strong>
             <ul style="margin-top: 0.5rem; margin-left: 1rem; color: var(--text-sub);">
-              <li>Logs active game rounds (Roulette, Teen Patti, Satta charts, Sportsbook).</li>
-              <li>Records exact millisecond timestamp when cashier deposit button is clicked.</li>
-              <li>Proves payment request was generated solely to fund illegal betting rounds.</li>
+              <li>Records the betting game played on screen.</li>
+              <li>Captures the exact second the 'Add Cash' or 'Deposit' button is clicked.</li>
+              <li>Proves the money was requested specifically for placing bets.</li>
             </ul>
           </li>
-          <li>Produces irrefutable evidence proving commercial wagering intent.</li>
+          <li>Gives authorities solid, indisputable proof of illegal commercial betting.</li>
         </ul>
       </div>
     </div>
   </div>
 
-  <!-- SLIDE 7: Solving Whack-a-Mole -->
+  <!-- SLIDE 7: Stopping Address Changing -->
   <div class="slide" data-index="7">
     <div class="slide-header">
       <div>
         <div class="slide-tag">Proactive Intelligence</div>
-        <div class="slide-title">Neutralizing the "Whack-a-Mole" Evasion Strategy</div>
+        <div class="slide-title">Stopping the Website Address-Changing Game</div>
       </div>
       <div class="slide-counter">07 / 12</div>
     </div>
     <div class="grid-2">
       <div class="card blue">
-        <div class="card-title blue">Mirror Fleet & DGA Radar</div>
+        <div class="card-title blue">Finding All Backup Copy Websites</div>
         <ul class="bullet-list">
-          <li><strong>Real-Time Certificate Transparency (crt.sh):</strong>
-            <br>Monitors global SSL issuance to identify sister domains registered by the same entity.
+          <li><strong>The Problem:</strong> When site-1 is blocked, operators move to site-2 and site-3.</li>
+          <li><strong>How the System Finds Them in Advance:</strong>
+            <ul style="margin-top: 0.5rem; margin-left: 1rem; color: var(--text-sub);">
+              <li>Checks global security certificate registries to find all sister domains.</li>
+              <li>Matches the digital fingerprint of the servers to locate identical sites.</li>
+              <li>Predicts the next web addresses the operator is likely to launch.</li>
+            </ul>
           </li>
-          <li><strong>Hardware & Server Fingerprinting:</strong>
-            <br>Calculates 62-character JARM TLS signatures & Favicon MurmurHash3 to find identical infrastructure.
-          </li>
-          <li><strong>Domain Generation Algorithm (DGA) Engine:</strong>
-            <br>Predicts the operator's next 10–20 domain hopping names.
-          </li>
-          <li><strong>Strategic Value:</strong> Enables blocking the entire network in a single administrative action.</li>
+          <li><strong>The Big Benefit:</strong> Regulators can block the entire network of copy websites in one action.</li>
         </ul>
       </div>
       <div class="card amber">
-        <div class="card-title amber">Affiliate & Promoter Ingress Radar</div>
+        <div class="card-title amber">Tracking Promoters & Traffic Sources</div>
         <ul class="bullet-list">
-          <li><strong>Promoter Funnel De-Anonymization:</strong>
-            <br>Intercepts URL marketing tokens: <code>btag</code>, <code>affid</code>, <code>ref</code>, <code>promo</code>.
+          <li><strong>Finding Where Users Come From:</strong>
+            <ul style="margin-top: 0.5rem; margin-left: 1rem; color: var(--text-sub);">
+              <li>Tracks promotional codes and affiliate links used by online agents.</li>
+              <li>Identifies Telegram channels and social media promoters directing users.</li>
+            </ul>
           </li>
-          <li><strong>Unmasking Acquisition Channels:</strong>
-            <br>Identifies Telegram betting channels, YouTube influencers & prediction tipsters driving users.
+          <li><strong>Understanding Traffic Scale:</strong>
+            <ul style="margin-top: 0.5rem; margin-left: 1rem; color: var(--text-sub);">
+              <li>Estimates monthly visitor numbers and traffic sources.</li>
+              <li>Proves whether the website is primarily targeting domestic users.</li>
+            </ul>
           </li>
-          <li><strong>Audience Traffic Volume Intelligence:</strong>
-            <br>Models monthly visits, bounce rates, and channel split (SimilarWeb-style empirical projection).
-          </li>
-          <li><strong>Geographic Concentration:</strong>
-            <br>Statistically proves primary targeting of Indian domestic users (80%+ concentration).
-          </li>
+          <li>Helps enforcement target the promoter networks feeding players into the websites.</li>
         </ul>
       </div>
     </div>
   </div>
 
-  <!-- SLIDE 8: Platform Similarity -->
+  <!-- SLIDE 8: Connecting Websites -->
   <div class="slide" data-index="8">
     <div class="slide-header">
       <div>
-        <div class="slide-tag">Syndicate Disambiguation</div>
-        <div class="slide-title">Platform Similarity & Network Intelligence</div>
+        <div class="slide-tag">Network Intelligence</div>
+        <div class="slide-title">Finding Hidden Connections Between Platforms</div>
       </div>
       <div class="slide-counter">08 / 12</div>
     </div>
     <div class="grid-2">
       <div class="card rose">
-        <div class="card-title rose">Score A: Same Operator / Entity</div>
+        <div class="card-title rose">Connecting Different Websites to One Owner</div>
         <ul class="bullet-list">
-          <li>Correlates infrastructure ownership across 50+ technical parameters.</li>
-          <li>Matches shared payment merchant IDs, common mule bank accounts, and identical SSL certificates.</li>
-          <li>Proves that multiple seemingly independent websites belong to the same syndicate.</li>
+          <li>Checks 50+ technical clues across different websites.</li>
+          <li>Finds shared payment accounts, common bank accounts, and identical server certificates.</li>
+          <li>Proves that multiple websites with different names belong to the exact same entity.</li>
         </ul>
       </div>
       <div class="card cyan">
-        <div class="card-title cyan">Score B: Same White-Label Software</div>
+        <div class="card-title cyan">Separating Software from Platform Owners</div>
         <ul class="bullet-list">
-          <li>Differentiates between the platform owner and commercial casino software providers.</li>
-          <li>Identifies shared third-party game vendor integrations (Evolution, Pragmatic, Ezugi).</li>
-          <li>Prevents misattribution between software vendors and financial beneficiaries.</li>
+          <li>Distinguishes between the actual website owner and commercial software providers.</li>
+          <li>Identifies common games rented from third-party vendors.</li>
+          <li>Ensures enforcement targets the real financial beneficiaries receiving user money.</li>
         </ul>
       </div>
       <div class="card amber">
-        <div class="card-title amber">Visual dHash Fingerprinting</div>
+        <div class="card-title amber">Visual Screen Design Matching</div>
         <ul class="bullet-list">
-          <li>Applies perceptual image hashing (difference hash) to homepage keyframes.</li>
-          <li>Detects identical cloned visual layouts even if colors or logos are modified.</li>
-          <li>Instantly matches newly launched scam clones to existing case profiles.</li>
+          <li>Compares the visual layout of website homepages.</li>
+          <li>Detects when a new website has copied the exact look and design of an existing site.</li>
+          <li>Instantly links new betting platforms to previous case files.</li>
         </ul>
       </div>
       <div class="card emerald">
-        <div class="card-title emerald">Interactive Relationship Graph</div>
+        <div class="card-title emerald">Easy-to-Read Visual Network Map</div>
         <ul class="bullet-list">
-          <li>Visualizes the web of interconnected domains, cashiers, and promoters.</li>
-          <li>Reveals central financial nodes shared across dozens of wagering websites.</li>
-          <li>Provides senior officials with high-level visual evidence of syndicate hierarchy.</li>
+          <li>Displays an interactive visual map showing how websites, bank accounts, and promoters connect.</li>
+          <li>Clearly shows the central bank accounts where money from multiple sites flows.</li>
+          <li>Gives senior officials an immediate high-level picture of the entire network.</li>
         </ul>
       </div>
     </div>
@@ -752,35 +736,35 @@
   <div class="slide" data-index="9">
     <div class="slide-header">
       <div>
-        <div class="slide-tag">Evidentiary Standard</div>
-        <div class="slide-title">1-Click Standardized 15-Page Technical Assessment Dossier</div>
+        <div class="slide-tag">Actionable Output</div>
+        <div class="slide-title">1-Click Standardized 15-Page Technical Assessment Report</div>
       </div>
       <div class="slide-counter">09 / 12</div>
     </div>
     <div class="grid-2">
       <div class="card cyan">
-        <div class="card-title cyan">Report Contents & Structure</div>
+        <div class="card-title cyan">What the Report Contains</div>
         <ul class="bullet-list">
-          <li><strong>Section 1:</strong> Executive Summary & Platform Verdict (Gambling vs Benign).</li>
-          <li><strong>Section 2:</strong> Technical Profile (Domain, IP, ASN, Hosting, Registrar).</li>
-          <li><strong>Section 3:</strong> Comprehensive Banking & Financial Rail Findings.</li>
-          <li><strong>Section 4:</strong> Keyframe-by-Keyframe Annotated Evidence Log.</li>
-          <li><strong>Section 5:</strong> Purpose Attribution Matrix (Game ➔ Payment Proof).</li>
-          <li><strong>Section 6:</strong> Mirror Fleet & Threat Association Summary.</li>
-          <li><strong>Section 7:</strong> Cryptographic Chain of Custody (SHA-256 Hashes for every file).</li>
-          <li><strong>Formats:</strong> 1-Click DOCX, High-Res PDF with Page Viewer & Standalone HTML.</li>
+          <li><strong>Clear Verdict:</strong> Clear finding on whether the site is an illegal betting platform.</li>
+          <li><strong>Technical Profile:</strong> Website address, hosting country, and server details.</li>
+          <li><strong>Complete Financial Evidence:</strong> Table of all intercepted UPI IDs, bank accounts & QR codes.</li>
+          <li><strong>Step-by-Step Proof Screenshots:</strong> High-resolution pictures with exact time stamps.</li>
+          <li><strong>Proof of Betting:</strong> Documented evidence showing gameplay directly triggering payment.</li>
+          <li><strong>Related Copy Websites:</strong> List of all backup mirror domains discovered.</li>
+          <li><strong>Ready Formats:</strong> Instant Word document (DOCX) and print-ready PDF.</li>
         </ul>
       </div>
       <div class="card emerald">
-        <div class="card-title emerald">Legal & Regulatory Defensibility</div>
+        <div class="card-title emerald">Reliable & Defensible for Action</div>
         <ul class="bullet-list">
-          <li><strong>Zero Human Subjectivity:</strong> Extracted directly from live runtime telemetry.</li>
-          <li><strong>Cryptographic Integrity:</strong> Video recording, proof frames & OCR text have verifiable SHA-256 hashes.</li>
-          <li><strong>NPCI Standard Compliance:</strong> Banking evidence follows official UPI payment specifications.</li>
-          <li><strong>Automated Page Manifest:</strong> In-console document viewer allows instant verification before submission.</li>
-          <li><strong>Standardized Naming Convention:</strong><br>
+          <li><strong>Zero Human Error:</strong> All data is captured directly from live website traffic.</li>
+          <li><strong>Tamper-Proof Verification:</strong> Every video, picture, and text file has a security hash (SHA-256).</li>
+          <li><strong>Standardized Format:</strong> Every report follows the exact same clean, professional structure.</li>
+          <li><strong>Built-In Document Viewer:</strong> Review the full document directly inside the dashboard before downloading.</li>
+          <li><strong>Standardized Case ID for Easy Tracking:</strong><br>
             <code>Web-OGAI_2026_90-25062026-Khelo24match-28Oct2026</code>
           </li>
+          <li>Enables immediate sharing with banks and enforcement authorities.</li>
         </ul>
       </div>
     </div>
@@ -790,8 +774,8 @@
   <div class="slide" data-index="10">
     <div class="slide-header">
       <div>
-        <div class="slide-tag">Performance Comparison</div>
-        <div class="slide-title">Manual Investigation vs. Autonomous Framework</div>
+        <div class="slide-tag">Direct Comparison</div>
+        <div class="slide-title">Manual Work vs. Our Automated System</div>
       </div>
       <div class="slide-counter">10 / 12</div>
     </div>
@@ -799,98 +783,98 @@
       <table>
         <thead>
           <tr>
-            <th>Investigation Dimension</th>
+            <th>Feature</th>
             <th>Manual Investigation</th>
-            <th>Autonomous Framework</th>
+            <th>Our Automated Framework</th>
             <th>Advantage</th>
           </tr>
         </thead>
         <tbody>
           <tr>
-            <td><strong>Investigation Velocity</strong></td>
+            <td><strong>Time per Website</strong></td>
             <td class="tag-rose">3 to 5 hours per website</td>
             <td class="tag-emerald">3 to 5 minutes per website</td>
             <td><span class="badge-adv">50x FASTER</span></td>
           </tr>
           <tr>
-            <td><strong>Operational Scale</strong></td>
-            <td class="tag-rose">2–3 targets / analyst / day</td>
-            <td class="tag-emerald">100+ targets / day per server</td>
+            <td><strong>Daily Scale</strong></td>
+            <td class="tag-rose">2 to 3 sites per officer</td>
+            <td class="tag-emerald">100+ sites per day on one server</td>
             <td><span class="badge-adv">30x–50x SCALE</span></td>
           </tr>
           <tr>
-            <td><strong>Payment Rail Interception</strong></td>
-            <td class="tag-rose">Manual screenshots; misses APIs</td>
-            <td class="tag-emerald">Captures live webhooks, VPAs & QRs</td>
-            <td><span class="badge-adv">>95% CAPTURE</span></td>
+            <td><strong>Payment Details Capture</strong></td>
+            <td class="tag-rose">Manual pictures; misses hidden links</td>
+            <td class="tag-emerald">Captures live UPI IDs, QR codes & APIs</td>
+            <td><span class="badge-adv">>95% SUCCESS</span></td>
           </tr>
           <tr>
-            <td><strong>Anti-Bot & Cloaking Evasion</strong></td>
-            <td class="tag-rose">Easily blocked by Cloudflare/IP bans</td>
-            <td class="tag-emerald">Stealth mobile gestures & seed pool</td>
+            <td><strong>Handling Security Blocks</strong></td>
+            <td class="tag-rose">Office computers get blocked</td>
+            <td class="tag-emerald">Works like a real mobile touch phone</td>
             <td><span class="badge-adv">ZERO BLOCKERS</span></td>
           </tr>
           <tr>
-            <td><strong>Whack-a-Mole Neutralization</strong></td>
-            <td class="tag-rose">Single-domain reactive blocking</td>
-            <td class="tag-emerald">Discovers 10+ sister mirrors via crt.sh</td>
-            <td><span class="badge-adv">WHOLE-FLEET</span></td>
+            <td><strong>Finding Copy Websites</strong></td>
+            <td class="tag-rose">Checks only 1 address at a time</td>
+            <td class="tag-emerald">Finds all 10+ copy websites together</td>
+            <td><span class="badge-adv">BLOCKS WHOLE GROUP</span></td>
           </tr>
           <tr>
-            <td><strong>Report Compilation</strong></td>
-            <td class="tag-rose">60–90 mins manual Word typing</td>
-            <td class="tag-emerald">Instant 1-click DOCX/PDF generation</td>
+            <td><strong>Report Writing</strong></td>
+            <td class="tag-rose">1 to 2 hours manual typing</td>
+            <td class="tag-emerald">Automatic 1-click Word & PDF report</td>
             <td><span class="badge-adv">INSTANT</span></td>
           </tr>
           <tr>
-            <td><strong>Software Licensing Cost</strong></td>
-            <td class="tag-rose">High recurring commercial API fees</td>
-            <td class="tag-emerald">100% Free Open Telemetry & Local AI</td>
-            <td><span class="badge-adv">₹0 LICENSING</span></td>
+            <td><strong>Software Cost</strong></td>
+            <td class="tag-rose">Expensive foreign software licenses</td>
+            <td class="tag-emerald">Free self-hosted system</td>
+            <td><span class="badge-adv">ZERO LICENSE COST</span></td>
           </tr>
         </tbody>
       </table>
     </div>
   </div>
 
-  <!-- SLIDE 11: Operational Impact -->
+  <!-- SLIDE 11: Proven Results -->
   <div class="slide" data-index="11">
     <div class="slide-header">
       <div>
-        <div class="slide-tag">Proven Track Record</div>
-        <div class="slide-title">Operational Track Record & Live System Metrics</div>
+        <div class="slide-tag">Real System Numbers</div>
+        <div class="slide-title">Proven Results on Real-World Platforms</div>
       </div>
       <div class="slide-counter">11 / 12</div>
     </div>
     <div class="grid-4">
       <div class="stat-card">
         <div class="stat-number">480+</div>
-        <div class="stat-label">Investigated Targets</div>
-        <div class="stat-desc">Suspicious wagering domains analyzed and cataloged.</div>
+        <div class="stat-label">Websites Investigated</div>
+        <div class="stat-desc">Live gaming and betting platforms analyzed and documented.</div>
       </div>
       <div class="stat-card">
         <div class="stat-number">98%+</div>
-        <div class="stat-label">Attribution Accuracy</div>
-        <div class="stat-desc">High-confidence differentiation between gambling & benign sites.</div>
+        <div class="stat-label">Accuracy Rate</div>
+        <div class="stat-desc">High accuracy in identifying betting platforms and extracting evidence.</div>
       </div>
       <div class="stat-card">
         <div class="stat-number">3,200+</div>
-        <div class="stat-label">Financial Rails Unmasked</div>
-        <div class="stat-desc">Extracted beneficiary VPAs, bank accounts & crypto wallets.</div>
+        <div class="stat-label">Payment Accounts Found</div>
+        <div class="stat-desc">Beneficiary UPI handles, bank accounts, and wallets cataloged.</div>
       </div>
       <div class="stat-card">
         <div class="stat-number">50x</div>
-        <div class="stat-label">Velocity Acceleration</div>
-        <div class="stat-desc">Reduced investigation lifecycle from 4 hours to under 5 mins.</div>
+        <div class="stat-label">Speed Improvement</div>
+        <div class="stat-desc">Reduced investigation time from 4 hours down to under 5 minutes.</div>
       </div>
     </div>
     <div class="card emerald" style="flex: 1;">
-      <div class="card-title emerald">Enterprise-Grade Deployment Readiness</div>
+      <div class="card-title emerald">Built for Reliable, Secure Deployment</div>
       <ul class="bullet-list" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem;">
-        <li><strong>Backend Engine:</strong> High-performance Python FastAPI engine with asynchronous subprocess workers.</li>
-        <li><strong>Database Architecture:</strong> Robust PostgreSQL 16 relational store with structured disk file evidence repository.</li>
-        <li><strong>Analyst Command Center:</strong> Next.js 16 + React 19 web console with real-time telemetry & interactive ECharts.</li>
-        <li><strong>Sovereign & Self-Contained:</strong> Zero external proprietary dependencies; runs fully on self-hosted infrastructure.</li>
+        <li><strong>Fully Independent:</strong> Operates completely on internal servers with zero data sent to third parties.</li>
+        <li><strong>Secure Storage:</strong> All video evidence, screenshots, and text logs are safely organized and stored on disk.</li>
+        <li><strong>Simple Web Interface:</strong> Officers can easily submit websites and review findings from any standard browser.</li>
+        <li><strong>Zero Recurring License Cost:</strong> Built entirely on open technology without expensive foreign subscriptions.</li>
       </ul>
     </div>
   </div>
@@ -899,29 +883,29 @@
   <div class="slide" data-index="12">
     <div class="slide-header">
       <div>
-        <div class="slide-tag">Conclusion & Demo</div>
-        <div class="slide-title">Live System Demonstration & Strategic Conclusion</div>
+        <div class="slide-tag">Summary & Live Demo</div>
+        <div class="slide-title">Live System Demonstration & Key Takeaways</div>
       </div>
       <div class="slide-counter">12 / 12</div>
     </div>
     <div class="grid-2">
       <div class="card cyan">
-        <div class="card-title cyan">Demonstration Walkthrough (3 Minutes)</div>
+        <div class="card-title cyan">Short 3-Minute Live Demonstration</div>
         <ul class="bullet-list">
-          <li><strong>1. Target Submission & Crawl Initiation:</strong> Observe autonomous stealth mobile navigation in real time.</li>
-          <li><strong>2. Ground-Truth Financial Interception:</strong> Live capture of UPI VPAs & decoded QR payment code.</li>
-          <li><strong>3. Purpose Attribution:</strong> Video segment correlation showing direct betting ➔ deposit trigger.</li>
-          <li><strong>4. Mirror Fleet Radar:</strong> Discovery of 10+ live sister clone mirrors via crt.sh logs.</li>
-          <li><strong>5. Instant Evidence Export:</strong> Download of the standardized 15-page court assessment dossier.</li>
+          <li><strong>1. Submit a Website URL:</strong> Watch the automated system navigate like a real phone.</li>
+          <li><strong>2. Intercept Payment Details:</strong> See live UPI IDs and payment QR codes captured in seconds.</li>
+          <li><strong>3. Link Game to Payment:</strong> View recorded proof showing direct connection to betting.</li>
+          <li><strong>4. Discover Copy Websites:</strong> View the list of all backup sister domains found at once.</li>
+          <li><strong>5. Download Complete Report:</strong> View the 15-page official assessment report in 1 click.</li>
         </ul>
       </div>
       <div class="card emerald">
-        <div class="card-title emerald">Strategic Takeaway for the Ministry</div>
+        <div class="card-title emerald">Key Takeaways for Leadership</div>
         <ul class="bullet-list">
-          <li><strong>Transforms Enforcement:</strong> Shifts cyber-investigation from a slow, reactive chore to a proactive, automated intelligence operation.</li>
-          <li><strong>Scalable Defense:</strong> Provides the national infrastructure required to neutralize thousands of illegal wagering mirrors every month.</li>
-          <li><strong>Actionable Financial Freezing:</strong> Delivers immediate, verified beneficiary VPAs to banking regulators for rapid fund freezing.</li>
-          <li><strong>Sovereign & Cost-Effective:</strong> Built entirely on open telemetry and self-hosted AI with zero recurring software licensing costs.</li>
+          <li><strong>Transforms Enforcement:</strong> Changes investigation from slow manual paperwork to fast, scalable automation.</li>
+          <li><strong>Stops Address Changing:</strong> Allows authorities to block entire groups of copy websites together.</li>
+          <li><strong>Enables Fast Account Freezing:</strong> Provides clear, verified payment details directly for banking action.</li>
+          <li><strong>Cost-Effective & Independent:</strong> Runs on our own secure infrastructure with zero recurring software fees.</li>
         </ul>
       </div>
     </div>

@@ -245,8 +245,16 @@ def generate_workflow_diagram(
     return output_path
 
 if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description="Generate Section 5.4 / ANN-07 Workflow Diagram for any website")
+    parser.add_argument("--domain", default="pari-betting.com", help="Target domain (e.g. pari-betting.com, 1xbet.com)")
+    parser.add_argument("--url", default="", help="Target entry URL")
+    parser.add_argument("--out", default="outputs/workflow_diagram_sample.png", help="Output PNG path")
+    args = parser.parse_args()
+
+    entry_url = args.url or f"https://{args.domain}/"
     out = generate_workflow_diagram(
-        domain="pari-betting.com",
-        url="https://pari-betting.com/",
-        output_path="outputs/workflow_diagram_sample.png"
+        domain=args.domain,
+        url=entry_url,
+        output_path=args.out
     )

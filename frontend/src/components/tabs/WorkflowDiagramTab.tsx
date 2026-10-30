@@ -20,7 +20,8 @@ import {
   RefreshCw,
   ExternalLink,
   Layers,
-  Info
+  Info,
+  FileCode
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -99,6 +100,17 @@ export function WorkflowDiagramTab({
     toast.success("Downloading 300 DPI high-resolution architecture diagram");
   };
 
+  const handleDownloadDrawio = () => {
+    const drawioUrl = `/outputs/${activeTaskId}/workflow_diagram.drawio`;
+    const link = document.createElement("a");
+    link.href = `${drawioUrl}?_cb=${cacheKey}`;
+    link.download = `${data?.domain || `task_${activeTaskId}`}_architecture.drawio`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success("Downloading editable draw.io XML file (open in app.diagrams.net)");
+  };
+
   const handleResetZoom = () => setZoom(100);
   const handleZoomIn = () => setZoom((prev) => Math.min(prev + 20, 200));
   const handleZoomOut = () => setZoom((prev) => Math.max(prev - 20, 60));
@@ -154,6 +166,18 @@ export function WorkflowDiagramTab({
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isRegenerating ? "animate-spin text-emerald-600" : ""}`} />
               <span>{isRegenerating ? "Regenerating..." : "Regenerate"}</span>
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleDownloadDrawio}
+              disabled={loading}
+              className="text-xs font-semibold gap-1.5 cursor-pointer rounded-xl border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/50"
+              title="Download editable XML file to customize in draw.io / app.diagrams.net"
+            >
+              <FileCode className="w-3.5 h-3.5" />
+              <span>Edit in Draw.io</span>
             </Button>
 
             <Button

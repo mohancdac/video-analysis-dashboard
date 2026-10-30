@@ -242,7 +242,145 @@ def generate_workflow_diagram(
     plt.savefig(output_path, dpi=300, bbox_inches="tight", facecolor="white")
     plt.close()
     print(f"[SUCCESS] Workflow diagram generated: {output_path}")
+
+    # Also generate editable draw.io XML file (.drawio)
+    drawio_path = os.path.splitext(output_path)[0] + ".drawio"
+    try:
+        generate_drawio_xml(
+            domain=clean_domain,
+            detected_games=detected_games,
+            sports_categories=sports_categories,
+            payment_methods=payment_methods,
+            deposit_limits=deposit_limits,
+            output_path=drawio_path
+        )
+    except Exception as e_drawio:
+        print(f"[WARNING] Could not export .drawio XML: {e_drawio}")
+
     return output_path
+
+
+def generate_drawio_xml(
+    domain: str,
+    detected_games: list,
+    sports_categories: list,
+    payment_methods: list,
+    deposit_limits: str = None,
+    output_path: str = "outputs/workflow_diagram.drawio"
+) -> str:
+    """
+    Generates a standard editable draw.io / diagrams.net XML file (.drawio)
+    allowing analysts to open, inspect, reposition, and customize the flowchart
+    in app.diagrams.net or the VS Code Draw.io extension.
+    """
+    import html
+
+    BOX_STYLE = "rounded=1;whiteSpace=wrap;html=1;fillColor=%23F2F9F3;strokeColor=%2348A366;strokeWidth=1.5;fontColor=%231B4332;fontSize=11;"
+    HEADER_STYLE = "rounded=1;whiteSpace=wrap;html=1;fillColor=%23E8F5E9;strokeColor=%232D6A4F;strokeWidth=2;fontColor=%231B4332;fontStyle=1;fontSize=12;"
+    EDGE_STYLE = "edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=%23D9534F;strokeWidth=2;"
+
+    def cell_xml(cell_id, val, x, y, w, h, style=BOX_STYLE):
+        escaped_val = html.escape(val).replace("\n", "&lt;br&gt;")
+        return f'<mxCell id="{cell_id}" value="{escaped_val}" style="{style}" vertex="1" parent="1"><mxGeometry x="{x}" y="{y}" width="{w}" height="{h}" as="geometry"/></mxCell>'
+
+    def edge_xml(edge_id, src_id, tgt_id, style=EDGE_STYLE):
+        return f'<mxCell id="{edge_id}" edge="1" parent="1" source="{src_id}" target="{tgt_id}" style="{style}"><mxGeometry relative="1" as="geometry"/></mxCell>'
+
+    cells = []
+    # 1. Root Vertical Trunk
+    cells.append(cell_xml("root_1", f"Run URL -\n{domain} to open the Web App", 450, 40, 260, 50, HEADER_STYLE))
+    cells.append(cell_xml("root_2", "User is on Home Page", 480, 120, 200, 45))
+    cells.append(cell_xml("root_3", "Tap on 'Log In / Registration'", 480, 195, 200, 45))
+    cells.append(cell_xml("root_4", "Game launch home screen (Lobby)", 460, 270, 240, 50, HEADER_STYLE))
+
+    cells.append(edge_xml("e_r1_r2", "root_1", "root_2"))
+    cells.append(edge_xml("e_r2_r3", "root_2", "root_3"))
+    cells.append(edge_xml("e_r3_r4", "root_3", "root_4"))
+
+    # 2. Pillar 1: Casino / Instant Games (x=160)
+    col1_x = 160
+    cells.append(cell_xml("c_hdr", "Casino / Instant Games", col1_x, 370, 220, 45, HEADER_STYLE))
+    cells.append(cell_xml("c_sel", "Select Instant Game", col1_x, 445, 220, 40))
+    
+    g1 = detected_games[0] if len(detected_games) > 0 else "Aviator"
+    g2 = detected_games[1] if len(detected_games) > 1 else "JetX"
+    g3 = detected_games[2] if len(detected_games) > 2 else "Andar Bahar / Teen Patti"
+    g4 = detected_games[3] if len(detected_games) > 3 else "Mega Wheel / 777 Slots"
+
+    cells.append(cell_xml("c_g1", g1, col1_x, 515, 220, 40))
+    cells.append(cell_xml("c_g2", g2, col1_x, 585, 220, 40))
+    cells.append(cell_xml("c_g3", g3, col1_x, 655, 220, 45))
+    cells.append(cell_xml("c_g4", g4, col1_x, 730, 220, 45))
+    cells.append(cell_xml("c_term", "Play Game\n(Real Money Wager)", col1_x, 805, 220, 45, HEADER_STYLE))
+
+    cells.append(edge_xml("e_r4_c_hdr", "root_4", "c_hdr"))
+    cells.append(edge_xml("e_c_hdr_sel", "c_hdr", "c_sel"))
+    cells.append(edge_xml("e_c_sel_g1", "c_sel", "c_g1"))
+    cells.append(edge_xml("e_c_g1_g2", "c_g1", "c_g2"))
+    cells.append(edge_xml("e_c_g2_g3", "c_g2", "c_g3"))
+    cells.append(edge_xml("e_c_g3_g4", "c_g3", "c_g4"))
+    cells.append(edge_xml("e_c_g4_term", "c_g4", "c_term"))
+
+    # 3. Pillar 2: Sportsbook (x=470)
+    col2_x = 470
+    cells.append(cell_xml("s_hdr", "Sports", col2_x, 370, 220, 45, HEADER_STYLE))
+    sports_str = "• " + "\n• ".join(sports_categories[:6])
+    cells.append(cell_xml("s_cat", f"Select Category\n{sports_str}", col2_x, 445, 220, 130))
+    cells.append(cell_xml("s_match", "Select Tournament &\nMatch Event", col2_x, 605, 220, 45))
+    cells.append(cell_xml("s_mkt", "Choose Betting Market\n(Match Odds / Fancy / Session)", col2_x, 680, 220, 45))
+    cells.append(cell_xml("s_odds", "Odds Displayed\nEnter Stake Amount\nClick 'Bet'", col2_x, 755, 220, 55))
+    cells.append(cell_xml("s_place", "Place Bet", col2_x, 840, 220, 40))
+    cells.append(cell_xml("s_term", "Bet Added to 'My Bets'", col2_x, 910, 220, 45, HEADER_STYLE))
+
+    cells.append(edge_xml("e_r4_s_hdr", "root_4", "s_hdr"))
+    cells.append(edge_xml("e_s_hdr_cat", "s_hdr", "s_cat"))
+    cells.append(edge_xml("e_s_cat_match", "s_cat", "s_match"))
+    cells.append(edge_xml("e_s_match_mkt", "s_match", "s_mkt"))
+    cells.append(edge_xml("e_s_mkt_odds", "s_mkt", "s_odds"))
+    cells.append(edge_xml("e_s_odds_place", "s_odds", "s_place"))
+    cells.append(edge_xml("e_s_place_term", "s_place", "s_term"))
+
+    # 4. Pillar 3: Cashier / Wallet Deposit (x=780)
+    col3_x = 780
+    cells.append(cell_xml("w_hdr", "Wallet / Deposit", col3_x, 370, 220, 45, HEADER_STYLE))
+    cells.append(cell_xml("w_bal", "Tap Wallet Balance (₹0.00)\nTap Deposit", col3_x, 445, 220, 45))
+    dep_text = f"Select Deposit Amount\n({deposit_limits})" if deposit_limits else "Select Deposit Amount\n(e.g. ₹300 - ₹50,000)"
+    cells.append(cell_xml("w_amt", dep_text, col3_x, 520, 220, 40))
+    
+    pay_str = "• " + "\n• ".join(payment_methods[:4])
+    cells.append(cell_xml("w_meth", f"Choose Payment Method\n{pay_str}", col3_x, 590, 220, 110))
+    cells.append(cell_xml("w_qr", "Merchant UPI ID /\nQR Code Generated", col3_x, 730, 220, 50, HEADER_STYLE))
+    cells.append(cell_xml("w_pay", "Complete Payment\nvia Banking App", col3_x, 810, 220, 40))
+    cells.append(cell_xml("w_utr", "Submit 12-Digit UTR /\nRef Number", col3_x, 880, 220, 40))
+    cells.append(cell_xml("w_term", "Wallet Balance Updated\n(Funds Available for Bets)", col3_x, 950, 220, 45, HEADER_STYLE))
+
+    cells.append(edge_xml("e_r4_w_hdr", "root_4", "w_hdr"))
+    cells.append(edge_xml("e_w_hdr_bal", "w_hdr", "w_bal"))
+    cells.append(edge_xml("e_w_bal_amt", "w_bal", "w_amt"))
+    cells.append(edge_xml("e_w_amt_meth", "w_amt", "w_meth"))
+    cells.append(edge_xml("e_w_meth_qr", "w_meth", "w_qr"))
+    cells.append(edge_xml("e_w_qr_pay", "w_qr", "w_pay"))
+    cells.append(edge_xml("e_w_pay_utr", "w_pay", "w_utr"))
+    cells.append(edge_xml("e_w_utr_term", "w_utr", "w_term"))
+
+    joined_cells = "\n        ".join(cells)
+    xml_content = f"""<mxfile host="app.diagrams.net" modified="2026-10-30T12:00:00.000Z" agent="VideoAnalysisDashboard/2.0" version="24.0.0">
+  <diagram id="workflow_diagram" name="Technical Architecture">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        {joined_cells}
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>"""
+
+    with open(output_path, "w", encoding="utf-8") as f:
+        f.write(xml_content)
+    print(f"[SUCCESS] draw.io XML exported: {output_path}")
+    return output_path
+
 
 if __name__ == "__main__":
     import argparse

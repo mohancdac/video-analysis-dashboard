@@ -49,6 +49,7 @@ if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
 from engine.entity_extractor import extract_forensic_intelligence
+from engine.workflow_diagram_generator import generate_workflow_diagram
 
 KIND_DISPLAY_NAMES = {
     "wallet": "Crypto wallet",
@@ -1059,6 +1060,8 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     if has_cashier_intel:
         toc_items.append(("   3.2 Payment Account Details", str(curr_page)))
         curr_page += 1
+    toc_items.append(("   3.3 Workflow Diagram & Technical Architecture", str(curr_page)))
+    curr_page += 1
     toc_items.append(("4. Screenshots", str(curr_page)))
     curr_page += 1
     toc_items.append(("Annexure - I", str(curr_page)))
@@ -2213,6 +2216,74 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
                 doc.add_paragraph().paragraph_format.space_after = Pt(4)
 
     # -------------------------------------------------------------
+    # SECTION 3.3: WORKFLOW DIAGRAM & TECHNICAL ARCHITECTURE
+    # (Mandatory Section 5.4 & ANN-07 Compliant)
+    # -------------------------------------------------------------
+    doc.add_page_break()
+    h_wf = doc.add_paragraph()
+    h_wf.paragraph_format.space_before = Pt(14)
+    h_wf.paragraph_format.space_after = Pt(8)
+    r_hwf = h_wf.add_run("3.3 Workflow Diagram & Technical Architecture")
+    r_hwf.bold = True
+    r_hwf.font.size = Pt(14)
+    r_hwf.font.name = "Cambria"
+    r_hwf.font.color.rgb = RGBColor(54, 96, 145)
+
+    p_wf_intro = doc.add_paragraph()
+    p_wf_intro.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    p_wf_intro.paragraph_format.space_before = Pt(4)
+    p_wf_intro.paragraph_format.space_after = Pt(8)
+    r_wfi = p_wf_intro.add_run(
+        f"In accordance with Section 5.4 of the Technical Assessment Guidelines and ANN-07 evidentiary mandates, "
+        f"the technical architecture, operational user journey, and data/transaction flows of {promoted_game_name} "
+        f"({target_domain}) are documented in the workflow diagram below. The diagram details the end-to-end navigational "
+        f"path starting from target URL execution and user authentication, branching into the core wagering verticals "
+        f"(live casino/instant crash games and sportsbook betting markets) and the multi-tier financial cashier rail "
+        f"(dynamic UPI QR generation, peer-to-peer mule account routing, and mandatory 12-digit UTR reconciliation)."
+    )
+    r_wfi.font.name = "Cambria"
+    r_wfi.font.size = Pt(10)
+
+    wf_img_path = os.path.join(output_dir, "workflow_diagram.png")
+    try:
+        slabs_disp = ", ".join(mule.get("deposit_slabs", [])) if mule.get("deposit_slabs") else ""
+        if not slabs_disp and mule.get("min_deposit"):
+            slabs_disp = f"Min: Rs. {mule['min_deposit']}"
+        merchant_str = mule.get("account_holder_name") or (upis[0] if upis else None)
+
+        generate_workflow_diagram(
+            domain=red_dom or target_domain,
+            url=target_url,
+            app_type=origin_type_str,
+            detected_games=detected_casinos if detected_casinos else None,
+            sports_categories=detected_sports if detected_sports else None,
+            payment_methods=modes if modes else None,
+            merchant_details=merchant_str,
+            deposit_limits=slabs_disp if slabs_disp else None,
+            output_path=wf_img_path
+        )
+    except Exception as e_wf:
+        logging.warning(f"Workflow diagram generation warning: {e_wf}")
+
+    if os.path.exists(wf_img_path):
+        p_wf_img = doc.add_paragraph()
+        p_wf_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_wf_img.paragraph_format.space_before = Pt(6)
+        p_wf_img.paragraph_format.space_after = Pt(4)
+        r_wf_img = p_wf_img.add_run()
+        r_wf_img.add_picture(wf_img_path, width=Inches(6.2))
+
+        p_wf_cap = doc.add_paragraph()
+        p_wf_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_wf_cap.paragraph_format.space_before = Pt(2)
+        p_wf_cap.paragraph_format.space_after = Pt(12)
+        r_wf_cap = p_wf_cap.add_run(f"Figure 1: Technical Architecture & Navigational Workflow Diagram for {promoted_game_name} ({target_domain}) [ANN-07]")
+        r_wf_cap.italic = True
+        r_wf_cap.font.name = "Cambria"
+        r_wf_cap.font.size = Pt(9.5)
+        r_wf_cap.font.color.rgb = RGBColor(80, 80, 80)
+
+    # -------------------------------------------------------------
     # SECTION 4: SCREENSHOTS
     # -------------------------------------------------------------
     doc.add_page_break()
@@ -2825,6 +2896,9 @@ def ensure_court_pdf_and_pages(output_dir: str, task_id: str = "N/A", complaint_
             if "3.2 Payment Account Details" not in seen and (re.search(r'3\.2\s*(Payment|Cashier)', txt, re.IGNORECASE) or re.search(r'Payment Account', txt, re.IGNORECASE)):
                 sections.append({"name": "3.2 Payment Account Details", "page": p})
                 seen.add("3.2 Payment Account Details")
+            if "3.3 Workflow Diagram" not in seen and (re.search(r'3\.3\s*Workflow', txt, re.IGNORECASE) or re.search(r'Workflow Diagram', txt, re.IGNORECASE)):
+                sections.append({"name": "3.3 Workflow Diagram (ANN-07)", "page": p})
+                seen.add("3.3 Workflow Diagram")
             if "4. Screenshots & QR" not in seen and re.search(r'4\.\s*Screenshots', txt, re.IGNORECASE):
                 sections.append({"name": "4. Screenshots & QR", "page": p})
                 seen.add("4. Screenshots & QR")

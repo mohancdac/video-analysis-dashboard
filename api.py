@@ -1664,6 +1664,18 @@ def get_task_mirror_radar_endpoint(task_id: int):
         return analyze_mirror_fleet(task_id)
     except Exception as e:
         logger.warning(f"Mirror fleet radar for task {task_id} unavailable: {e}")
+@app.get("/tasks/{task_id}/workflow-diagram")
+@app.get("/api/tasks/{task_id}/workflow-diagram")
+def get_task_workflow_diagram_endpoint(task_id: int, regenerate: bool = False):
+    """
+    Retrieves or generates the official Section 5.4 & ANN-07 Technical Architecture
+    and User Journey Workflow Diagram for the target application.
+    """
+    try:
+        from crawler_engine.forensic_intel import get_task_workflow_diagram
+        return get_task_workflow_diagram(task_id, regenerate=regenerate)
+    except Exception as e:
+        logger.warning(f"Workflow diagram for task {task_id} unavailable: {e}")
         return JSONResponse(status_code=500, content={"status": "error", "detail": str(e)})
 
 

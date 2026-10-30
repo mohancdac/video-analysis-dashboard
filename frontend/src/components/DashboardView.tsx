@@ -35,7 +35,8 @@ import {
   Radar,
   ExternalLink,
   Copy,
-  Check
+  Check,
+  Workflow
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -45,6 +46,7 @@ import { OverviewTab } from "./tabs/OverviewTab";
 import { SegmentExplorerTab } from "./tabs/SegmentExplorerTab";
 import { ReportsTab } from "./tabs/ReportsTab";
 import { DocxReportTab } from "./tabs/DocxReportTab";
+import { WorkflowDiagramTab } from "./tabs/WorkflowDiagramTab";
 import { SimilarityTab } from "./tabs/SimilarityTab";
 import { SecurityTab } from "./tabs/SecurityTab";
 import { ApiCaptureTab } from "./tabs/ApiCaptureTab";
@@ -722,6 +724,10 @@ export default function DashboardView() {
               <FileText className="w-3.5 h-3.5" />
               Assessment Report (DOCX)
             </TabsTrigger>
+            <TabsTrigger value="workflow_diagram" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:font-semibold data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
+              <Workflow className="w-3.5 h-3.5" />
+              Workflow Diagram
+            </TabsTrigger>
             <TabsTrigger value="similarity" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:font-semibold data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               Similar Sites
             </TabsTrigger>
@@ -785,6 +791,9 @@ export default function DashboardView() {
           </TabsContent>
           <TabsContent value="court_report">
             <DocxReportTab taskId={taskId} summaryData={summaryData} />
+          </TabsContent>
+          <TabsContent value="workflow_diagram">
+            <WorkflowDiagramTab taskId={taskId} summaryData={summaryData} />
           </TabsContent>
           <TabsContent value="similarity">
             <SimilarityTab taskId={taskId} />

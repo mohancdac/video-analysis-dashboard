@@ -25,6 +25,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   User,
+  Workflow,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -276,6 +277,17 @@ export function DocxReportTab({
             >
               <Download className="w-3.5 h-3.5" />
               <span>PDF Report</span>
+            </a>
+
+            <a
+              href={`/outputs/${activeTaskId}/workflow_diagram.png`}
+              target="_blank"
+              rel="noreferrer"
+              className="bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs px-3.5 py-2 rounded-lg flex items-center gap-1.5 transition-colors shadow-xs"
+              title="View full-resolution 300 DPI Workflow Architecture Diagram (ANN-07)"
+            >
+              <Workflow className="w-3.5 h-3.5" />
+              <span>Flowchart (ANN-07)</span>
             </a>
 
             <Button

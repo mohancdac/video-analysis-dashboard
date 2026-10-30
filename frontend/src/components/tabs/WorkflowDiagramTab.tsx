@@ -34,11 +34,9 @@ interface WorkflowDiagramData {
   diagram_filename: string;
   file_size_kb: number;
   resolution: string;
-  pillars: {
-    casino_games: string[];
-    sports_betting: string[];
-    payment_cashier: string[];
-  };
+  archetype?: string;
+  archetype_label?: string;
+  pillars: any;
   compliance: {
     ogai_section: string;
     annexure_code: string;
@@ -130,6 +128,35 @@ export function WorkflowDiagramTab({
     }
   };
 
+  // Normalize pillars array for adaptive UI rendering
+  const normalizedPillars: Array<{
+    id: string;
+    title: string;
+    icon?: string;
+    items: string[];
+  }> = Array.isArray(data?.pillars)
+    ? data.pillars
+    : [
+        {
+          id: "casino",
+          title: "Pillar 1: Casino & Instant Games",
+          icon: "gamepad",
+          items: (data?.pillars as any)?.casino_games || ["Aviator", "JetX", "Roulette"],
+        },
+        {
+          id: "sports",
+          title: "Pillar 2: Sportsbook & Odds Wagering",
+          icon: "trophy",
+          items: (data?.pillars as any)?.sports_betting || ["Cricket", "Football", "Tennis"],
+        },
+        {
+          id: "cashier",
+          title: "Pillar 3: Cashier & Financial Rails",
+          icon: "creditcard",
+          items: (data?.pillars as any)?.payment_cashier || ["UPI", "Bank Transfer", "QR Code"],
+        },
+      ];
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto px-1 py-4">
       {/* 1. Header Banner & Actions */}
@@ -149,10 +176,20 @@ export function WorkflowDiagramTab({
               <span className="text-xs px-2.5 py-1 rounded-full font-medium bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
                 Section 5.4 Compliant
               </span>
+              {data?.archetype_label ? (
+                <span className="text-xs px-2.5 py-1 rounded-full font-semibold bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                  {data.archetype_label}
+                </span>
+              ) : null}
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-3xl">
-              Official 3-pillar navigational flowchart illustrating target URL initiation, player authentication,
-              wagering verticals (Casino/Instant Games & Sportsbook), and the multi-tier financial cashier rail.
+              {data?.archetype_label ? (
+                <span>
+                  Evidentiary architecture flowchart dynamically profiled for <strong className="text-slate-800 dark:text-slate-200">{data.domain}</strong> ({data.archetype_label}), mapping discovered navigation routes, wagering verticals, and cashier settlement rails.
+                </span>
+              ) : (
+                "Official navigational flowchart illustrating target URL initiation, player authentication, wagering verticals, and cashier rail."
+              )}
             </p>
           </div>
 
@@ -198,72 +235,41 @@ export function WorkflowDiagramTab({
           <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
           <div className="text-xs leading-relaxed text-emerald-900 dark:text-emerald-200">
             <span className="font-bold">OGAI / MeitY Quality Assurance: </span>
-            This automated diagram satisfies Section 5.4 of the Technical Assessment Guidelines. In the 7th OGAI cycle, 56 out of 125 manual submissions were sent back for reassessment due to missing workflow diagrams. Our automated generator produces this standardized 3-pillar architecture directly from crawler telemetry for every investigated target.
+            This automated diagram satisfies Section 5.4 of the Technical Assessment Guidelines. In the 7th OGAI cycle, 56 out of 125 manual submissions were sent back for reassessment due to missing workflow diagrams. Our automated generator produces authentic architecture flowcharts directly from crawler telemetry and OCR evidence for every target—dynamically tailoring verticals (Betting Exchange, Satta Matka, or Mobile Gaming) to each site.
           </div>
         </div>
       </div>
 
-      {/* 3. Three Functional Pillars Overview */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Pillar 1: Casino & Instant Games */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-2">
-          <div className="flex items-center gap-2 text-slate-800 dark:text-slate-100 font-bold text-xs">
-            <span className="p-1.5 bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 rounded-lg">
-              <Gamepad2 className="w-4 h-4" />
-            </span>
-            <span>Pillar 1: Casino & Instant Games</span>
-          </div>
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            {(data?.pillars?.casino_games || ["Aviator", "JetX", "Teen Patti", "Roulette"]).map((g, i) => (
-              <span
-                key={i}
-                className="text-[11px] px-2 py-0.5 rounded-md font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200/60 dark:border-slate-700/60"
-              >
-                {g}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        {/* Pillar 2: Sportsbook & In-Play Wagering */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-2">
-          <div className="flex items-center gap-2 text-slate-800 dark:text-slate-100 font-bold text-xs">
-            <span className="p-1.5 bg-sky-100 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 rounded-lg">
-              <Trophy className="w-4 h-4" />
-            </span>
-            <span>Pillar 2: Sportsbook & Odds Wagering</span>
-          </div>
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            {(data?.pillars?.sports_betting || ["Cricket", "Football", "Tennis", "Esports"]).map((s, i) => (
-              <span
-                key={i}
-                className="text-[11px] px-2 py-0.5 rounded-md font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200/60 dark:border-slate-700/60"
-              >
-                {s}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        {/* Pillar 3: Cashier & Financial Rails */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-2">
-          <div className="flex items-center gap-2 text-slate-800 dark:text-slate-100 font-bold text-xs">
-            <span className="p-1.5 bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 rounded-lg">
-              <CreditCard className="w-4 h-4" />
-            </span>
-            <span>Pillar 3: Cashier & Financial Rails</span>
-          </div>
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            {(data?.pillars?.payment_cashier || ["UPI", "Bank Transfer", "QR Code", "Crypto"]).map((p, i) => (
-              <span
-                key={i}
-                className="text-[11px] px-2 py-0.5 rounded-md font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200/60 dark:border-slate-700/60"
-              >
-                {p}
-              </span>
-            ))}
-          </div>
-        </div>
+      {/* 3. Discovered Functional Architecture Pillars */}
+      <div className={`grid grid-cols-1 ${normalizedPillars.length === 2 ? 'md:grid-cols-2' : normalizedPillars.length === 4 ? 'md:grid-cols-4' : 'md:grid-cols-3'} gap-4`}>
+        {normalizedPillars.map((p, idx) => {
+          const iconColor = idx === 0 ? "bg-amber-100 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400" :
+                            idx === 1 ? (normalizedPillars.length === 2 ? "bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400" : "bg-sky-100 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400") :
+                            "bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400";
+          return (
+            <div key={p.id || idx} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-2">
+              <div className="flex items-center gap-2 text-slate-800 dark:text-slate-100 font-bold text-xs">
+                <span className={`p-1.5 rounded-lg ${iconColor}`}>
+                  {p.icon === "dice" ? <Sparkles className="w-4 h-4" /> :
+                   p.icon === "trophy" ? <Trophy className="w-4 h-4" /> :
+                   p.icon === "creditcard" ? <CreditCard className="w-4 h-4" /> :
+                   <Gamepad2 className="w-4 h-4" />}
+                </span>
+                <span>{p.title}</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {(p.items || []).map((item, i) => (
+                  <span
+                    key={i}
+                    className="text-[11px] px-2 py-0.5 rounded-md font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200/60 dark:border-slate-700/60"
+                  >
+                    {item}
+                  </span>
+                ))}
+              </div>
+            </div>
+          );
+        })}
       </div>
 
       {/* 4. Interactive Diagram Viewer Canvas */}

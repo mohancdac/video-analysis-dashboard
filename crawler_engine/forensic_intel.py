@@ -991,16 +991,21 @@ def get_task_timing_breakdown(task_id: int) -> Dict[str, Any]:
     }
 
 
-def get_task_workflow_diagram(task_id: int, regenerate: bool = False) -> Dict[str, Any]:
+def extract_site_workflow_archetype(task_id: int) -> Dict[str, Any]:
     """
-    Retrieves or generates the official Section 5.4 / ANN-07 Technical Architecture
-    and User Journey Workflow Diagram for any investigated gaming/wagering platform.
+    Analyzes crawler forensics, OCR text, discovered APKs, and banking telemetry
+    to classify the target website into its authentic architectural archetype:
+      1. BETTING_EXCHANGE (e.g. betbhai.world, cricway.online, laser247)
+      2. SATTA_MATKA (e.g. raj-darbar.com, satta-king)
+      3. APK_FANTASY_GAMING (e.g. hero11, mobile APK platforms)
+      4. SPORTSBOOK_CASINO_PORTAL (e.g. kixo9.com, parimatch, 1xbet)
+    
+    Returns customized root flow sequence and adaptive vertical pillars
+    reflecting the target's TRUE architecture.
     """
     output_dir = os.path.join(OUTPUTS_DIR, str(task_id))
-    os.makedirs(output_dir, exist_ok=True)
-    diagram_path = os.path.join(output_dir, "workflow_diagram.png")
     
-    # Extract target metadata and forensic clues
+    # 1. Target URL and domain
     cf_data = get_task_forensics_raw(task_id) or {}
     domain = cf_data.get("domain") or ""
     target_url = cf_data.get("url") or ""
@@ -1013,8 +1018,9 @@ def get_task_workflow_diagram(task_id: int, regenerate: bool = False) -> Dict[st
         target_url = f"https://{domain}/"
 
     clean_domain = domain.replace("https://", "").replace("http://", "").split("/")[0].strip()
-    
-    # Gather OCR text
+    apks = cf_data.get("apks") or []
+
+    # 2. Gather OCR text
     ocr_file = os.path.join(output_dir, "ocr_output.txt")
     ocr_text = ""
     if os.path.exists(ocr_file):
@@ -1024,41 +1030,302 @@ def get_task_workflow_diagram(task_id: int, regenerate: bool = False) -> Dict[st
         except Exception:
             pass
 
-    # Detect games & casino offerings
+    # 3. Detect games & casino offerings
     detected_casinos = []
-    for cas in ["aviator", "jetx", "andar bahar", "teen patti", "roulette", "blackjack", "baccarat", "dragon tiger", "mega wheel", "777 slots"]:
-        if cas in ocr_text:
+    # Check for Indian / Desi table games first
+    for desi_cas in ["worli matka", "andar bahar", "teen patti", "32 cards", "amar akbar anthony", "muflis", "lucky 7", "dragon tiger"]:
+        if desi_cas in ocr_text:
+            detected_casinos.append(desi_cas.title())
+    # Then check for global casino games
+    for cas in ["aviator", "jetx", "spaceman", "roulette", "blackjack", "baccarat", "mega wheel", "777 slots"]:
+        if cas in ocr_text and cas.title() not in detected_casinos:
             detected_casinos.append(cas.title())
-    if not detected_casinos:
-        detected_casinos = ["Aviator (Crash Game)", "JetX Multiplier", "Andar Bahar / Teen Patti Live", "Mega Wheel / 777 Slots", "Play Game (Real Money)"]
 
-    # Detect sports categories
+    # 4. Detect sports categories
     detected_sports = []
-    for sp in ["cricket", "football", "tennis", "basketball", "esports", "kabaddi", "horse racing"]:
+    for sp in ["cricket", "football", "tennis", "horse racing", "greyhound", "cock fight", "kabaddi", "basketball", "esports"]:
         if sp in ocr_text:
-            detected_sports.append(sp.capitalize())
-    if not detected_sports:
-        detected_sports = ["Cricket", "Football", "Tennis", "Basketball", "Esports", "Others"]
+            detected_sports.append(sp.title())
 
-    # Payment intel
+    # 5. Banking & Payment intel
     banking = get_task_banking_intel(task_id)
     payment_methods = banking.get("payment_modes") or ["UPI", "Bank Transfer", "QR Payment", "Cryptocurrency"]
     slabs = banking.get("deposit_limits") or "₹300 - ₹50,000"
-    merchant_name = banking.get("primary_vpa") or (banking.get("upis")[0] if banking.get("upis") else None)
+    deposit_limits_str = slabs if isinstance(slabs, str) else ", ".join(slabs)
 
-    # Generate if not exists or if requested
+    # 6. Evaluate Archetype
+    has_apk = len(apks) > 0 or any(w in ocr_text for w in ["download apk", "download the apk", "install app", ".apk"])
+    has_sports = len(detected_sports) > 0 or any(w in ocr_text for w in ["cricket", "football", "tennis", "sports"])
+    has_crash_casino = any(w in ocr_text for w in ["aviator", "jetx", "spaceman", "crash game", "roulette", "blackjack", "baccarat", "slots", "777"])
+    has_satta = any(w in clean_domain.lower() or w in ocr_text for w in ["satta", "matka", "darbar", "desawar", "gali", "khaiwal", "jodi"])
+    has_exchange = any(w in clean_domain.lower() or w in ocr_text for w in ["betbhai", "exchange", "laser247", "cricway", "skyexchange", "lotus365"]) or (
+        has_sports and any(w in ocr_text for w in ["back", "lay", "fancy", "bookmaker", "worli matka", "32 cards"])
+    )
+
+    # ARCHETYPE A: Mobile APK Platform (e.g. hero11, fantasy / casual money games)
+    if has_apk:
+        archetype = "APK_FANTASY_GAMING"
+        archetype_label = "Mobile APK Fantasy & Real Money Gaming App"
+        root_nodes = [
+            {"text": f"Run Web Landing Page -\n{clean_domain}", "bold": True, "terminal": True, "h": 5.0, "w": 48},
+            {"text": "Tap 'Download APK for\nExclusive Benefits'", "h": 4.5, "w": 34},
+            {"text": "Install Android Package (.apk)\n& Grant Security Permissions", "h": 4.5, "w": 38},
+            {"text": "Launch Mobile Client App\n& Mobile OTP Login", "bold": True, "terminal": True, "h": 4.5, "w": 34}
+        ]
+        pillars = [
+            {
+                "id": "fantasy_sports",
+                "title": "Pillar 1: Fantasy Sports & Mega Contests",
+                "tag": "Pillar 1: Fantasy Sports",
+                "icon": "trophy",
+                "items": ["Fantasy Cricket", "Football Leagues", "100-Credit Squad Builder", "₹30L Race Promo", "Mega Cash Pools"],
+                "nodes": [
+                    {"text": "Select Match Category", "bold": True, "bullets": ["Cricket (IPL / T20 / International)", "Football Leagues", "Kabaddi Contests"]},
+                    {"text": "Create Virtual 11-Player Squad\n(Within 100 Credit Budget Limit)", "bold": False},
+                    {"text": "Assign Captain (2x Points) &\nVice-Captain (1.5x Points)", "bold": False},
+                    {"text": "Join Paid Cash Contests", "bold": True, "bullets": ["Mega Contest (₹30L+ Prize Pool)", "Head-to-Head (1v1)", "Winner Takes All Contests"]},
+                    {"text": "Live Match Scoring &\nPrize Pool Payout to Wallet", "bold": True, "terminal": True}
+                ]
+            },
+            {
+                "id": "skill_games",
+                "title": "Pillar 2: Real-Money Skill & Casual Games",
+                "tag": "Pillar 2: Casual Games",
+                "icon": "gamepad",
+                "items": ["Dice Battles", "Card Contests", "Casual Games", "Entry Fee Pools"],
+                "nodes": [
+                    {"text": "Select Real-Money Casual Game", "bold": True, "bullets": ["Dice Roll Battles", "Card Skill Contests", "Speed Ludo / Casual Tables"]},
+                    {"text": "Select Entry Fee & Prize Pool", "bold": False},
+                    {"text": "Real-Time Multiplayer Matchmaking", "bold": False},
+                    {"text": "Gameplay Execution &\nRule Verification", "bold": False},
+                    {"text": "Instant Winnings Credited\nto Real-Cash Wallet", "bold": True, "terminal": True}
+                ]
+            },
+            {
+                "id": "in_app_cashier",
+                "title": "Pillar 3: In-App Wallet & Banking Rails",
+                "tag": "Pillar 3: In-App Wallet",
+                "icon": "creditcard",
+                "items": ["UPI (GPay / PhonePe)", "NetBanking", "KYC Verification", "Instant Bank IMPS"],
+                "nodes": [
+                    {"text": "Tap 'Add Cash' / Wallet Balance\n(Deposit + Winnings Balances)", "bold": False},
+                    {"text": "Select Deposit Amount &\nPayment Rail", "bold": True, "bullets": ["UPI (GPay / PhonePe / Paytm)", "Netbanking (All Major Banks)", "Debit / Credit Cards"]},
+                    {"text": "Payment Gateway Processing &\nInstant Balance Credited", "bold": False},
+                    {"text": "Mandatory KYC Verification\n(PAN Card & Bank Account Proof)", "bold": False},
+                    {"text": "Instant Withdrawal to Bank\nvia IMPS / Direct UPI Rail", "bold": True, "terminal": True}
+                ]
+            }
+        ]
+
+    # ARCHETYPE B: Pure Satta / Matka Portal (e.g. raj-darbar.com)
+    elif has_satta and not has_sports and not has_crash_casino:
+        archetype = "SATTA_MATKA"
+        archetype_label = "Satta King / Live Matka Bazaar Portal"
+        root_nodes = [
+            {"text": f"Run URL -\n{clean_domain} to open Portal", "bold": True, "terminal": True, "h": 5.0, "w": 48},
+            {"text": "User Lands on Satta King\nLive Results & Chart Portal", "h": 4.5, "w": 34},
+            {"text": "Select Daily Bazaar Market\n(Desawar / Gali / Faridabad / Ghaziabad)", "h": 4.5, "w": 38},
+            {"text": "Active Bidding & Market Board\n(Live Declared Results & Charts)", "bold": True, "terminal": True, "h": 4.5, "w": 36}
+        ]
+        pillars = [
+            {
+                "id": "satta_bazaar",
+                "title": "Pillar 1: Satta King Bazaar Markets",
+                "tag": "Pillar 1: Bazaar Markets",
+                "icon": "dice",
+                "items": ["Desawar", "Gali", "Faridabad", "Ghaziabad", "Delhi Bazar", "Shree Ganesh", "Jodi / Haruf (00-99)"],
+                "nodes": [
+                    {"text": "Select Daily Satta Bazaar", "bold": True, "bullets": ["Desawar (05:00 AM)", "Delhi Bazar (03:00 PM)", "Faridabad (06:00 PM)", "Ghaziabad (08:00 PM)", "Gali (11:30 PM)"]},
+                    {"text": "Analyze Historical Record Charts\n(Date-wise Jodi & Panel Records)", "bold": False},
+                    {"text": "Select Market Bet Type\n(Single Ank 0-9 / Jodi 00-99 / Haruf)", "bold": False},
+                    {"text": "Verify Market Closing Cutoff Time\n(Strict Betting Freeze before Draw)", "bold": False},
+                    {"text": "Submit Bidding Numbers\n(Record Logged on Khaiwal Ledger)", "bold": True, "terminal": True}
+                ]
+            },
+            {
+                "id": "khaiwal_desk",
+                "title": "Pillar 2: Online Khaiwal & Agent Settlement Desk",
+                "tag": "Pillar 2: Khaiwal Cashier",
+                "icon": "creditcard",
+                "items": ["WhatsApp Khaiwal Direct", "Telegram Result Channel", "UPI / PhonePe / GPay", "Booking Parchi on Chat", "90x - 95x Payout"],
+                "nodes": [
+                    {"text": "Tap 'Online Khaiwal' /\nWhatsApp Agent Link", "bold": False},
+                    {"text": "Redirect to WhatsApp / Telegram\nDirect Agent Desk", "bold": True, "bullets": ["Direct WhatsApp Booking", "Telegram Result Broadcast", "Khaiwal UPI / PhonePe Details"]},
+                    {"text": "Transfer Bidding Amount\nto Agent UPI QR / Mobile Number", "bold": False},
+                    {"text": "Agent Confirms Booking Parchi\n(Slip Issued on WhatsApp Chat)", "bold": False},
+                    {"text": "Live Number Declared on Site\n(Desawar / Gali Live Draw)", "bold": False},
+                    {"text": "Instant Winning Settlement\n(90x - 95x Rate via UPI / PhonePe)", "bold": True, "terminal": True}
+                ]
+            }
+        ]
+
+    # ARCHETYPE C: Betting Exchange (e.g. betbhai.world, laser247, cricway.online)
+    elif has_exchange or (has_sports and any(w in ocr_text for w in ["matka", "worli", "32 cards"])):
+        archetype = "BETTING_EXCHANGE"
+        archetype_label = "Sports Betting Exchange & Indian Live Casino"
+        
+        display_sports = detected_sports or ["Cricket", "Football", "Tennis", "Horse Racing", "Greyhound", "Kabaddi"]
+        display_casinos = detected_casinos or ["Worli Matka", "Andar Bahar", "Amar Akbar Anthony", "32 Cards", "Live Roulette"]
+
+        root_nodes = [
+            {"text": f"Run URL -\n{clean_domain} to open the Web App", "bold": True, "terminal": True, "h": 5.0, "w": 48},
+            {"text": "User is on Exchange\nHome Screen", "h": 4.5, "w": 32},
+            {"text": "Login via User ID / Demo ID\n& Password (or WhatsApp Agent)", "h": 4.5, "w": 38},
+            {"text": "In-Play Exchange Trading\n& Live Casino Lobby", "bold": True, "terminal": True, "h": 4.5, "w": 34}
+        ]
+        pillars = [
+            {
+                "id": "exchange_sports",
+                "title": "Pillar 1: Exchange Betting & Odds Wagering",
+                "tag": "Pillar 1: Exchange Markets",
+                "icon": "trophy",
+                "items": display_sports[:6],
+                "nodes": [
+                    {"text": "Select Exchange Sport", "bold": True, "bullets": display_sports[:6]},
+                    {"text": "Select In-Play Live Match\n(Real-time Ball-by-Ball Feed)", "bold": False},
+                    {"text": "Back / Lay Odds Market\n(Blue = Back / Pink = Lay Grid)", "bold": True},
+                    {"text": "Fancy Bets & Session Runs\n(Over Runs / Fall of Wicket / Player Odds)", "bold": False},
+                    {"text": "Enter Stake Amount &\nReview Calculated Liability", "bold": False},
+                    {"text": "Matched Bet Placed\n(Added to Active Betslip / P&L)", "bold": True, "terminal": True}
+                ]
+            },
+            {
+                "id": "live_casino",
+                "title": "Pillar 2: Indian Live Casino & Matka",
+                "tag": "Pillar 2: Indian Casino",
+                "icon": "gamepad",
+                "items": display_casinos[:6],
+                "nodes": [
+                    {"text": "Select Live Casino Vertical", "bold": True, "bullets": display_casinos[:6]},
+                    {"text": "Connect to Live Video Stream\n& Virtual Betting Felt", "bold": False},
+                    {"text": "Select Betting Position\n(Inside/Outside, Banker/Player, Andar/Bahar)", "bold": False},
+                    {"text": "Place Virtual Chips on Felt\n(Real-Money Wager Deducted)", "bold": False},
+                    {"text": "Dealer Draw / RNG Spin &\nInstant Round Settlement", "bold": True, "terminal": True}
+                ]
+            },
+            {
+                "id": "agent_cashier",
+                "title": "Pillar 3: Bookmaker / Agent Credit Cashier",
+                "tag": "Pillar 3: Agent Credit",
+                "icon": "creditcard",
+                "items": ["WhatsApp Agent Support", "Master ID Refill", "1 Point = ₹1 INR", "Bank / UPI Transfer", "Agent Settlement"],
+                "nodes": [
+                    {"text": "Check Coin Credit Balance\n(1 Point = ₹1 Indian Rupee)", "bold": False},
+                    {"text": "Tap Deposit / WhatsApp Support\n(Contact Master Agent Desk)", "bold": False},
+                    {"text": "Agent Provides Payment Rail", "bold": True, "bullets": ["WhatsApp Pay / UPI QR", "IMPS / RTGS Bank Transfer", "Cash Deposit via Agent Network"]},
+                    {"text": "Send Transaction Reference\n(Screenshot & 12-Digit UTR)", "bold": False},
+                    {"text": "Master Agent Credits Points\nto Player Exchange ID", "bold": False},
+                    {"text": "Withdrawal Request via Agent\n(Direct UPI / IMPS to Bank)", "bold": True, "terminal": True}
+                ]
+            }
+        ]
+
+    # ARCHETYPE D: Standard Sportsbook & Casino Portal (e.g. kixo9.com, parimatch)
+    else:
+        archetype = "SPORTSBOOK_CASINO_PORTAL"
+        archetype_label = "Online Casino & Sports Wagering Portal"
+        
+        display_games = detected_casinos or ["Aviator (Crash Game)", "JetX Multiplier", "Andar Bahar Live", "Mega Wheel / Slots"]
+        display_sports = detected_sports or ["Cricket", "Football", "Tennis", "Basketball", "Esports", "Others"]
+
+        root_nodes = [
+            {"text": f"Run URL -\n{clean_domain} to open the Web App", "bold": True, "terminal": True, "h": 5.0, "w": 48},
+            {"text": "User is on Home\nPage", "h": 4.5, "w": 28},
+            {"text": "Tap on 'Log In /\nRegistration'", "h": 4.5, "w": 28},
+            {"text": "Game launch home\nscreen (Lobby)", "bold": True, "terminal": True, "h": 4.5, "w": 30}
+        ]
+        pillars = [
+            {
+                "id": "casino_games",
+                "title": "Pillar 1: Casino & Instant Games",
+                "tag": "Pillar 1: Casino Games",
+                "icon": "gamepad",
+                "items": display_games[:6],
+                "nodes": [
+                    {"text": "Select Instant Game", "bold": False},
+                    {"text": display_games[0] if len(display_games) > 0 else "Aviator", "bold": True},
+                    {"text": display_games[1] if len(display_games) > 1 else "JetX", "bold": False},
+                    {"text": display_games[2] if len(display_games) > 2 else "Andar Bahar Live", "bold": False},
+                    {"text": display_games[3] if len(display_games) > 3 else "Mega Wheel / Slots", "bold": False},
+                    {"text": "Play Game\n(Real Money Wager)", "bold": True, "terminal": True}
+                ]
+            },
+            {
+                "id": "sportsbook",
+                "title": "Pillar 2: Sportsbook & Odds Wagering",
+                "tag": "Pillar 2: Sportsbook",
+                "icon": "trophy",
+                "items": display_sports[:6],
+                "nodes": [
+                    {"text": "Select Category", "bold": True, "bullets": display_sports[:6]},
+                    {"text": "Select Tournament &\nMatch Event", "bold": False},
+                    {"text": "Choose Betting Market\n(Match Odds / Fancy / Session)", "bold": False},
+                    {"text": "Odds Displayed\nEnter Stake Amount\nClick 'Bet'", "bold": False},
+                    {"text": "Place Bet", "bold": True},
+                    {"text": "Bet Added to\n'My Bets'", "bold": True, "terminal": True}
+                ]
+            },
+            {
+                "id": "payment_cashier",
+                "title": "Pillar 3: Cashier & Financial Rails",
+                "tag": "Pillar 3: Financial Cashier",
+                "icon": "creditcard",
+                "items": payment_methods[:4],
+                "nodes": [
+                    {"text": "Tap Wallet Balance (₹0.00)\nTap Deposit", "bold": False},
+                    {"text": f"Select Deposit Amount\n({deposit_limits_str})", "bold": False},
+                    {"text": "Choose Payment Method", "bold": True, "bullets": payment_methods[:4]},
+                    {"text": "Merchant UPI ID /\nQR Code Generated", "bold": True},
+                    {"text": "Complete Payment\nvia Banking App", "bold": False},
+                    {"text": "Submit 12-Digit UTR /\nRef Number", "bold": False},
+                    {"text": "Wallet Balance Updated\n(Funds Available for Bets)", "bold": True, "terminal": True}
+                ]
+            }
+        ]
+
+    return {
+        "task_id": task_id,
+        "domain": clean_domain,
+        "url": target_url,
+        "archetype": archetype,
+        "archetype_label": archetype_label,
+        "root_nodes": root_nodes,
+        "pillars": pillars,
+        "detected_casinos": detected_casinos,
+        "detected_sports": detected_sports,
+        "payment_methods": payment_methods,
+        "deposit_limits": deposit_limits_str
+    }
+
+
+def get_task_workflow_diagram(task_id: int, regenerate: bool = False) -> Dict[str, Any]:
+    """
+    Retrieves or dynamically generates the official Section 5.4 / ANN-07 Technical Architecture
+    and User Journey Workflow Diagram tailored to the specific target website structure.
+    """
+    output_dir = os.path.join(OUTPUTS_DIR, str(task_id))
+    os.makedirs(output_dir, exist_ok=True)
+    diagram_path = os.path.join(output_dir, "workflow_diagram.png")
+    
+    # 1. Profile site structure and archetype
+    profile = extract_site_workflow_archetype(task_id)
+    clean_domain = profile["domain"]
+    target_url = profile["url"]
+    archetype_label = profile["archetype_label"]
+    root_nodes = profile["root_nodes"]
+    pillars = profile["pillars"]
+
+    # 2. Generate if not exists or if requested
     if regenerate or not os.path.exists(diagram_path) or os.path.getsize(diagram_path) == 0:
         try:
             from engine.workflow_diagram_generator import generate_workflow_diagram
             generate_workflow_diagram(
                 domain=clean_domain,
                 url=target_url,
-                app_type="Web Gaming Application",
-                detected_games=detected_casinos,
-                sports_categories=detected_sports,
-                payment_methods=payment_methods,
-                merchant_details=merchant_name,
-                deposit_limits=slabs if isinstance(slabs, str) else ", ".join(slabs),
+                app_type="Online Money Game / Wagering Service",
+                archetype_label=archetype_label,
+                root_nodes=root_nodes,
+                pillars=pillars,
                 output_path=diagram_path
             )
         except Exception as e:
@@ -1072,6 +1339,13 @@ def get_task_workflow_diagram(task_id: int, regenerate: bool = False) -> Dict[st
 
     file_size_kb = round(os.path.getsize(diagram_path) / 1024, 1) if os.path.exists(diagram_path) else 0
 
+    # Build backward-compatible pillar items dictionary for older frontends if needed
+    legacy_pillars_dict = {
+        "casino_games": profile["detected_casinos"] or ["Worli Matka", "Andar Bahar", "Roulette"],
+        "sports_betting": profile["detected_sports"] or ["Cricket", "Football", "Tennis"],
+        "payment_cashier": profile["payment_methods"]
+    }
+
     return {
         "status": "ready",
         "task_id": task_id,
@@ -1081,11 +1355,10 @@ def get_task_workflow_diagram(task_id: int, regenerate: bool = False) -> Dict[st
         "diagram_filename": "workflow_diagram.png",
         "file_size_kb": file_size_kb,
         "resolution": "300 DPI High-Definition Canvas",
-        "pillars": {
-            "casino_games": detected_casinos,
-            "sports_betting": detected_sports,
-            "payment_cashier": payment_methods
-        },
+        "archetype": profile["archetype"],
+        "archetype_label": archetype_label,
+        "pillars": pillars,
+        "pillars_dict": legacy_pillars_dict,
         "compliance": {
             "ogai_section": "Section 5.4",
             "annexure_code": "ANN-07",

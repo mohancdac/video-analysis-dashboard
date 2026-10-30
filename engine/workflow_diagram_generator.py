@@ -6,64 +6,119 @@ Generates professional technical architecture and user journey workflow diagrams
 matching the official MeitY / C-DAC Hyderabad 'Deeper Analysis' standard
 (as mandated in Section 5.4 & ANN-07 of Mandatory Requirement for TA - CDAC Hyderabad).
 
-Draws a high-resolution (300 DPI), clean 3-pillar workflow diagram:
-  Top Root Flow:
-    Run URL -> Home Page -> Login/Registration -> Lobby/Dashboard
-  Pillar 1 (Left): Casino / Instant Games (Crash, Table, Slots)
-  Pillar 2 (Middle): Sportsbook / In-Play Wagering (Categories, Odds, Betslip)
-  Pillar 3 (Right): Wallet / Cashier Deposit Flow (UPI, QR, Bank, UTR Submission)
+Features:
+  - Truly adaptive multi-pillar canvas rendering (supports 1, 2, 3, or 4 columns).
+  - Dynamically renders target-specific architectures:
+      * Betting Exchanges (In-play Back/Lay markets, Indian live casino, Master Agent credit).
+      * Satta / Matka Bazaar portals (2-pillar Satta charts + Online Khaiwal WhatsApp desk).
+      * Mobile APK platforms (APK download & installation root + Fantasy squad + Real-money casual).
+      * Multi-vertical Casino & Sportsbook portals.
+  - Generates 300 DPI high-definition PNG and native editable Draw.io (.drawio) XML.
 """
 
 import os
+import html
+from typing import List, Dict, Any, Optional
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import matplotlib.patches as patches
 from matplotlib.patches import FancyBboxPatch
+
 
 def generate_workflow_diagram(
     domain: str = "pari-betting.com",
     url: str = "https://pari-betting.com/",
-    app_type: str = "Web Gaming Application",
-    detected_games: list = None,
-    sports_categories: list = None,
-    payment_methods: list = None,
-    merchant_details: str = None,
-    deposit_limits: str = None,
+    app_type: str = "Online Money Game / Wagering Service",
+    archetype_label: str = "Technical Architecture & User Journey",
+    root_nodes: Optional[List[Dict[str, Any]]] = None,
+    pillars: Optional[List[Dict[str, Any]]] = None,
+    # Fallback legacy parameters for backwards compatibility
+    detected_games: Optional[list] = None,
+    sports_categories: Optional[list] = None,
+    payment_methods: Optional[list] = None,
+    merchant_details: Optional[str] = None,
+    deposit_limits: Optional[str] = None,
     output_path: str = "outputs/workflow_diagram_sample.png"
 ) -> str:
+    """
+    Renders a 300 DPI high-definition workflow diagram customized to the target website structure.
+    """
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
     
-    # Clean domain
     clean_domain = domain.replace("https://", "").replace("http://", "").split("/")[0].strip()
     if not clean_domain:
         clean_domain = domain
-    
-    # Defaults tailored to gaming targets if not provided
-    if not detected_games:
-        detected_games = ["Aviator", "JetX", "Andar Bahar / Teen Patti", "Mega Wheel / 777 Slots", "Play Game"]
-    if not sports_categories:
-        sports_categories = ["Cricket", "Football", "Tennis", "Basketball", "Esports", "Others"]
-    if not payment_methods:
-        payment_methods = ["UPI", "Bank Transfer", "QR Payment", "Cryptocurrency"]
 
-    # 8.5 x 11 inch canvas (standard vertical document page proportion)
+    # Build default root nodes if not provided
+    if not root_nodes:
+        root_nodes = [
+            {"text": f"Run URL -\n{clean_domain} to open the Web App", "bold": True, "terminal": True, "h": 5.0, "w": 48},
+            {"text": "User is on Home\nPage", "h": 4.5, "w": 28},
+            {"text": "Tap on 'Log In /\nRegistration'", "h": 4.5, "w": 28},
+            {"text": "Game launch home\nscreen (Lobby)", "bold": True, "terminal": True, "h": 4.5, "w": 30}
+        ]
+
+    # Build default pillars if not provided
+    if not pillars:
+        d_games = detected_games or ["Aviator (Crash Game)", "JetX Multiplier", "Andar Bahar / Teen Patti", "Mega Wheel / 777 Slots"]
+        d_sports = sports_categories or ["Cricket", "Football", "Tennis", "Basketball", "Esports", "Others"]
+        d_pay = payment_methods or ["UPI", "Bank Transfer", "QR Payment", "Cryptocurrency"]
+        dep_slab = deposit_limits or "₹300 - ₹50,000"
+
+        pillars = [
+            {
+                "title": "Casino / Instant Games",
+                "nodes": [
+                    {"text": "Select Instant Game", "bold": False},
+                    {"text": d_games[0] if len(d_games) > 0 else "Aviator", "bold": True},
+                    {"text": d_games[1] if len(d_games) > 1 else "JetX", "bold": False},
+                    {"text": d_games[2] if len(d_games) > 2 else "Andar Bahar Live", "bold": False},
+                    {"text": d_games[3] if len(d_games) > 3 else "Mega Wheel / Slots", "bold": False},
+                    {"text": "Play Game\n(Real Money Wager)", "bold": True, "terminal": True}
+                ]
+            },
+            {
+                "title": "Sports",
+                "nodes": [
+                    {"text": "Select Category", "bold": True, "bullets": d_sports[:6]},
+                    {"text": "Select Tournament &\nMatch Event", "bold": False},
+                    {"text": "Choose Betting Market\n(Match Odds / Fancy / Session)", "bold": False},
+                    {"text": "Odds Displayed\nEnter Stake Amount\nClick 'Bet'", "bold": False},
+                    {"text": "Place Bet", "bold": True},
+                    {"text": "Bet Added to\n'My Bets'", "bold": True, "terminal": True}
+                ]
+            },
+            {
+                "title": "Wallet / Deposit",
+                "nodes": [
+                    {"text": "Tap Wallet Balance (₹0.00)\nTap Deposit", "bold": False},
+                    {"text": f"Select Deposit Amount\n({dep_slab})", "bold": False},
+                    {"text": "Choose Payment Method", "bold": True, "bullets": d_pay[:4]},
+                    {"text": "Merchant UPI ID /\nQR Code Generated", "bold": True},
+                    {"text": "Complete Payment\nvia Banking App", "bold": False},
+                    {"text": "Submit 12-Digit UTR /\nRef Number", "bold": False},
+                    {"text": "Wallet Balance Updated\n(Funds Available for Bets)", "bold": True, "terminal": True}
+                ]
+            }
+        ]
+
+    num_pillars = len(pillars)
+
+    # 10 x 13.5 inch canvas (matches standard 3:4 / letter publication proportion)
     fig, ax = plt.subplots(figsize=(10, 13.5), dpi=300)
     ax.set_xlim(0, 100)
     ax.set_ylim(0, 135)
     ax.axis("off")
 
-    # Color Palette matching C-DAC / MeitY Deeper Analysis standard:
-    # Soft mint green box fill with darker green border, dark green/black text
-    BOX_FACE = "#F2F9F3"       # Soft mint / cream green
-    BOX_EDGE = "#48A366"       # Forest green border
-    BOX_EDGE_ACCENT = "#2D6A4F"# Darker green for root
-    ARROW_COLOR = "#D9534F"    # Red / Coral arrows matching sample
-    TEXT_COLOR = "#1B4332"     # Deep forest green text
+    # Official C-DAC / MeitY Evidentiary Mint Palette
+    BOX_FACE = "#F2F9F3"
+    BOX_EDGE = "#48A366"
+    BOX_EDGE_ACCENT = "#2D6A4F"
+    ARROW_COLOR = "#D9534F"
+    TEXT_COLOR = "#1B4332"
     TEXT_MUTED = "#333333"
 
-    def draw_box(x, y, w, h, text, fontsize=9, bold=False, facecolor=BOX_FACE, edgecolor=BOX_EDGE, bullet_items=None):
-        """Draws a rounded rectangle box with centered or left-aligned bullet text."""
+    def draw_box(x, y, w, h, text, fontsize=8.8, bold=False, facecolor=BOX_FACE, edgecolor=BOX_EDGE, bullet_items=None):
         rect = FancyBboxPatch(
             (x - w / 2, y - h / 2), w, h,
             boxstyle="round,pad=0.8,rounding_size=1.2",
@@ -73,19 +128,18 @@ def generate_workflow_diagram(
         ax.add_patch(rect)
         
         if bullet_items:
-            # Title inside box
-            ax.text(x, y + h/2 - 2.0, text, ha="center", va="top", fontsize=fontsize, weight="bold", color=TEXT_COLOR, zorder=4)
-            # Bullet list
-            bullet_y = y + h/2 - 4.5
+            title_lines = text.strip().split("\n")
+            num_t_lines = len(title_lines)
+            ax.text(x, y + h / 2 - 1.8, text, ha="center", va="top", fontsize=fontsize, weight="bold", color=TEXT_COLOR, zorder=4, multialignment="center")
+            bullet_y = (y + h / 2) - (num_t_lines * 2.2 + 2.0)
             for item in bullet_items:
-                ax.text(x - w/2 + 2.5, bullet_y, f"• {item}", ha="left", va="center", fontsize=fontsize - 1, color=TEXT_MUTED, zorder=4)
-                bullet_y -= 2.2
+                ax.text(x - w / 2 + 2.0, bullet_y, f"• {item}", ha="left", va="center", fontsize=fontsize - 0.7, color=TEXT_MUTED, zorder=4)
+                bullet_y -= 2.1
         else:
             weight = "bold" if bold else "normal"
             ax.text(x, y, text, ha="center", va="center", fontsize=fontsize, weight=weight, color=TEXT_COLOR, zorder=4, multialignment="center")
 
     def draw_arrow(x1, y1, x2, y2, color=ARROW_COLOR):
-        """Draws a downward or directional arrow connecting nodes."""
         ax.annotate(
             "", xy=(x2, y2), xytext=(x1, y1),
             arrowprops=dict(
@@ -96,162 +150,138 @@ def generate_workflow_diagram(
         )
 
     # ==========================================
-    # 1. TOP ROOT SEQUENCE (Vertical Trunk)
+    # 1. TOP HEADER & ROOT VERTICAL SEQUENCE
     # ==========================================
-    # Node 1: Run URL
-    draw_box(50, 128, 48, 5.0, f"Run URL -\n{clean_domain} to open the Web App", fontsize=9.5, bold=True, edgecolor=BOX_EDGE_ACCENT)
-    draw_arrow(50, 125.5, 50, 121.5)
+    # Title Banner
+    ax.text(50, 134.2, "TECHNICAL ARCHITECTURE & USER JOURNEY FLOWCHART", ha="center", va="center", fontsize=11, weight="bold", color="#1E293B")
+    ax.text(50, 132.3, f"Target: {clean_domain} | Architecture: {archetype_label}", ha="center", va="center", fontsize=8.5, color="#64748B")
 
-    # Node 2: Home Page
-    draw_box(50, 119, 28, 4.5, "User is on Home\nPage", fontsize=9)
-    draw_arrow(50, 116.7, 50, 112.7)
+    # Render Root Nodes
+    root_y_starts = [127.5, 119.5, 111.5, 103.5]
+    prev_bottom = None
 
-    # Node 3: Login / Registration
-    draw_box(50, 110.5, 28, 4.5, "Tap on 'Log In /\nRegistration'", fontsize=9)
-    draw_arrow(50, 108.2, 50, 104.2)
+    for idx, rnode in enumerate(root_nodes):
+        rw = rnode.get("w", 38 if idx > 0 else 48)
+        rh = rnode.get("h", 4.5)
+        ry = root_y_starts[idx] if idx < len(root_y_starts) else (prev_bottom - 4.0 - rh / 2)
+        rtext = rnode.get("text", "")
+        rbold = rnode.get("bold", False)
+        rterm = rnode.get("terminal", False)
+        edge = BOX_EDGE_ACCENT if rterm else BOX_EDGE
 
-    # Node 4: Main Lobby
-    draw_box(50, 102, 30, 4.5, "Game launch home\nscreen (Lobby)", fontsize=9.5, bold=True, edgecolor=BOX_EDGE_ACCENT)
+        if prev_bottom is not None:
+            draw_arrow(50, prev_bottom, 50, ry + rh / 2)
 
-    # Branching arrows from Node 4 to the 3 columns:
-    # Left branch (x=19), Center branch (x=50), Right branch (x=81)
-    # Horizontal distribution line:
-    ax.plot([19, 81], [96.5, 96.5], color=ARROW_COLOR, lw=1.3, zorder=2)
-    # Vertical drop from Node 4 to horizontal bar:
-    ax.plot([50, 50], [99.7, 96.5], color=ARROW_COLOR, lw=1.3, zorder=2)
-    # 3 downward arrows to the pillar heads:
-    draw_arrow(19, 96.5, 19, 93.5)
-    draw_arrow(50, 96.5, 50, 93.5)
-    draw_arrow(81, 96.5, 81, 93.5)
+        draw_box(50, ry, rw, rh, rtext, fontsize=9.2, bold=rbold or rterm, edgecolor=edge)
+        prev_bottom = ry - rh / 2
 
-    # ==========================================
-    # 2. PILLAR 1: CASINO / INSTANT GAMES (Left, x=19)
-    # ==========================================
-    col1_x = 19
-    col1_w = 26
+    # Horizontal Branching Bar below root sequence
+    branch_y = prev_bottom - 3.5
 
-    # Node C1: Header
-    draw_box(col1_x, 91, col1_w, 4.5, "Casino / Instant Games", fontsize=9.5, bold=True, edgecolor=BOX_EDGE_ACCENT)
-    draw_arrow(col1_x, 88.7, col1_x, 84.7)
+    # Compute column positions based on number of pillars
+    if num_pillars == 1:
+        col_xs = [50]
+        col_w = 46
+    elif num_pillars == 2:
+        col_xs = [28, 72]
+        col_w = 38
+    elif num_pillars == 3:
+        col_xs = [19, 50, 81]
+        col_w = 26
+    elif num_pillars == 4:
+        col_xs = [14, 38, 62, 86]
+        col_w = 21
+    else:
+        # Fallback spacing for arbitrary pillar counts
+        spacing = 90.0 / num_pillars
+        col_xs = [5.0 + spacing * (i + 0.5) for i in range(num_pillars)]
+        col_w = min(26, int(spacing * 0.85))
 
-    # Node C2: Select Instant Game
-    draw_box(col1_x, 82.5, col1_w, 4.2, "Select Instant Game", fontsize=9)
-    draw_arrow(col1_x, 80.4, col1_x, 76.4)
-
-    # Node C3: Aviator / Crash
-    g1 = detected_games[0] if len(detected_games) > 0 else "Aviator"
-    draw_box(col1_x, 74.2, col1_w, 4.2, g1, fontsize=9, bold=True)
-    draw_arrow(col1_x, 72.1, col1_x, 68.1)
-
-    # Node C4: JetX / Secondary game
-    g2 = detected_games[1] if len(detected_games) > 1 else "JetX"
-    draw_box(col1_x, 66.0, col1_w, 4.2, g2, fontsize=9)
-    draw_arrow(col1_x, 63.9, col1_x, 59.9)
-
-    # Node C5: Table games
-    g3 = detected_games[2] if len(detected_games) > 2 else "Andar Bahar / Teen Patti / Coin"
-    draw_box(col1_x, 57.5, col1_w, 5.0, g3, fontsize=8.5)
-    draw_arrow(col1_x, 55.0, col1_x, 51.0)
-
-    # Node C6: Slots / Live Casino
-    g4 = detected_games[3] if len(detected_games) > 3 else "Mega Wheel / 777 Slots / Ultimate"
-    draw_box(col1_x, 48.2, col1_w, 5.2, g4, fontsize=8.5)
-    draw_arrow(col1_x, 45.6, col1_x, 41.6)
-
-    # Node C7: Play Game (Terminal)
-    draw_box(col1_x, 39.2, col1_w, 4.5, "Play Game\n(Real Money Wager)", fontsize=9, bold=True, edgecolor=BOX_EDGE_ACCENT)
+    # Draw branching lines
+    if num_pillars > 1:
+        ax.plot([col_xs[0], col_xs[-1]], [branch_y, branch_y], color=ARROW_COLOR, lw=1.3, zorder=2)
+        ax.plot([50, 50], [prev_bottom, branch_y], color=ARROW_COLOR, lw=1.3, zorder=2)
+        for cx in col_xs:
+            draw_arrow(cx, branch_y, cx, branch_y - 3.2)
+    else:
+        draw_arrow(50, prev_bottom, 50, branch_y - 3.2)
 
     # ==========================================
-    # 3. PILLAR 2: SPORTSBOOK / BETTING (Middle, x=50)
+    # 2. ADAPTIVE PILLARS RENDERING
     # ==========================================
-    col2_x = 50
-    col2_w = 28
+    header_top = branch_y - 3.2
 
-    # Node S1: Header
-    draw_box(col2_x, 91, col2_w, 4.5, "Sports", fontsize=9.5, bold=True, edgecolor=BOX_EDGE_ACCENT)
-    draw_arrow(col2_x, 88.7, col2_x, 85.0)
+    for p_idx, pillar in enumerate(pillars):
+        cx = col_xs[p_idx]
+        p_title = pillar.get("title", f"Pillar {p_idx + 1}")
+        
+        # Pillar Header Box with clean wrapping
+        header_text = p_title
+        if num_pillars >= 3 and len(p_title) > 22 and "\n" not in p_title:
+            import textwrap
+            header_text = "\n".join(textwrap.wrap(p_title, width=20))
+        elif num_pillars == 2 and len(p_title) > 30 and "\n" not in p_title:
+            import textwrap
+            header_text = "\n".join(textwrap.wrap(p_title, width=28))
 
-    # Node S2: Select Category with bullets
-    sports_display = sports_categories[:6]
-    draw_box(col2_x, 74.0, col2_w, 20.0, "Select Category", fontsize=9, bold=True, bullet_items=sports_display)
-    draw_arrow(col2_x, 64.0, col2_x, 59.0)
+        header_lines = header_text.count("\n") + 1
+        header_h = 4.2 + (header_lines - 1) * 1.8
+        header_y = header_top - header_h / 2
+        draw_box(cx, header_y, col_w, header_h, header_text, fontsize=8.6 if num_pillars >= 3 else 9.0, bold=True, edgecolor=BOX_EDGE_ACCENT)
+        col_bottom = header_y - header_h / 2
 
-    # Node S3: Select Tournament & Match
-    draw_box(col2_x, 56.5, col2_w, 4.5, "Select Tournament &\nMatch Event", fontsize=8.8)
-    draw_arrow(col2_x, 54.2, col2_x, 50.2)
+        # Nodes inside pillar
+        nodes = pillar.get("nodes", [])
+        
+        # First calculate total raw height needed to auto-scale spacing if dense
+        raw_heights = []
+        for node in nodes:
+            bullets = node.get("bullets")
+            text = node.get("text", "").strip()
+            num_lines = text.count("\n") + 1
+            if bullets:
+                nh = (num_lines * 2.2 + 2.0) + len(bullets) * 2.1 + 1.8
+            elif num_lines >= 3:
+                nh = 6.2
+            elif num_lines == 2:
+                nh = 5.2
+            else:
+                nh = 4.2
+            raw_heights.append(nh)
 
-    # Node S4: Choose Betting Market
-    draw_box(col2_x, 48.0, col2_w, 4.5, "Choose Betting Market\n(Match Odds / Fancy / Session)", fontsize=8.5)
-    draw_arrow(col2_x, 45.7, col2_x, 41.7)
+        total_content_height = sum(raw_heights)
+        available_height = max(10, col_bottom - 8.0)
+        gap = 4.0
+        if total_content_height + len(nodes) * gap > available_height:
+            # Slightly compress gap so diagram fits on canvas without clipping
+            gap = max(2.4, (available_height - total_content_height) / max(1, len(nodes)))
 
-    # Node S5: Odds Displayed / Stake
-    draw_box(col2_x, 38.5, col2_w, 6.0, "Odds Displayed\nEnter Stake Amount\nClick 'Bet'", fontsize=8.5)
-    draw_arrow(col2_x, 35.5, col2_x, 31.5)
+        for n_idx, node in enumerate(nodes):
+            bullets = node.get("bullets")
+            text = node.get("text", "")
+            bold = node.get("bold", False)
+            term = node.get("terminal", False)
+            nh = raw_heights[n_idx]
 
-    # Node S6: Place Bet
-    draw_box(col2_x, 29.2, col2_w, 4.2, "Place Bet", fontsize=9, bold=True)
-    draw_arrow(col2_x, 27.1, col2_x, 23.1)
-
-    # Node S7: Bet Added (Terminal)
-    draw_box(col2_x, 20.8, col2_w, 4.5, "Bet Added to\n'My Bets'", fontsize=9, bold=True, edgecolor=BOX_EDGE_ACCENT)
-
-    # ==========================================
-    # 4. PILLAR 3: WALLET / CASHIER DEPOSIT (Right, x=81)
-    # ==========================================
-    col3_x = 81
-    col3_w = 26
-
-    # Node W1: Header
-    draw_box(col3_x, 91, col3_w, 4.5, "Wallet / Deposit", fontsize=9.5, bold=True, edgecolor=BOX_EDGE_ACCENT)
-    draw_arrow(col3_x, 88.7, col3_x, 84.7)
-
-    # Node W2: Tap Wallet Balance
-    draw_box(col3_x, 82.5, col3_w, 4.5, "Tap Wallet Balance (₹0.00)\nTap Deposit", fontsize=8.8)
-    draw_arrow(col3_x, 80.2, col3_x, 76.2)
-
-    # Node W3: Select Deposit Amount
-    dep_text = f"Select Deposit Amount\n({deposit_limits})" if deposit_limits else "Select Deposit Amount\n(e.g. ₹300 - ₹50,000)"
-    draw_box(col3_x, 74.0, col3_w, 4.2, dep_text, fontsize=8.5)
-    draw_arrow(col3_x, 71.9, col3_x, 67.9)
-
-    # Node W4: Choose Payment Method with bullets
-    pay_display = payment_methods[:4]
-    draw_box(col3_x, 57.5, col3_w, 19.0, "Choose Payment Method", fontsize=9, bold=True, bullet_items=pay_display)
-    draw_arrow(col3_x, 48.0, col3_x, 43.5)
-
-    # Node W5: Merchant UPI ID / QR Generated
-    draw_box(col3_x, 40.5, col3_w, 5.5, "Merchant UPI ID /\nQR Code Generated", fontsize=8.8, bold=True)
-    draw_arrow(col3_x, 37.7, col3_x, 33.7)
-
-    # Node W6: Complete Payment
-    draw_box(col3_x, 31.5, col3_w, 4.2, "Complete Payment\nvia Banking App", fontsize=8.5)
-    draw_arrow(col3_x, 29.4, col3_x, 25.4)
-
-    # Node W7: Submit UTR
-    draw_box(col3_x, 23.2, col3_w, 4.2, "Submit 12-Digit UTR /\nRef Number", fontsize=8.5)
-    draw_arrow(col3_x, 21.1, col3_x, 17.1)
-
-    # Node W8: Wallet Updated (Terminal)
-    draw_box(col3_x, 14.8, col3_w, 4.5, "Wallet Balance Updated\n(Funds Available for Bets)", fontsize=8.8, bold=True, edgecolor=BOX_EDGE_ACCENT)
-
-    # Title & Subtitle banner at top
-    ax.text(50, 134, "TECHNICAL ARCHITECTURE & USER JOURNEY FLOWCHART", ha="center", va="center", fontsize=11, weight="bold", color="#1E293B")
-    ax.text(50, 132.2, f"Target Platform: {domain} | Classification: Online Money Game / Wagering Service", ha="center", va="center", fontsize=8.5, color="#64748B")
+            ny = col_bottom - gap - nh / 2
+            draw_arrow(cx, col_bottom, cx, ny + nh / 2)
+            edge = BOX_EDGE_ACCENT if term else BOX_EDGE
+            draw_box(cx, ny, col_w, nh, text, fontsize=8.4 if num_pillars >= 3 else 8.7, bold=bold or term, edgecolor=edge, bullet_items=bullets)
+            col_bottom = ny - nh / 2
 
     plt.tight_layout()
     plt.savefig(output_path, dpi=300, bbox_inches="tight", facecolor="white")
     plt.close()
     print(f"[SUCCESS] Workflow diagram generated: {output_path}")
 
-    # Also generate editable draw.io XML file (.drawio)
+    # Generate matching editable Draw.io XML
     drawio_path = os.path.splitext(output_path)[0] + ".drawio"
     try:
         generate_drawio_xml(
             domain=clean_domain,
-            detected_games=detected_games,
-            sports_categories=sports_categories,
-            payment_methods=payment_methods,
-            deposit_limits=deposit_limits,
+            archetype_label=archetype_label,
+            root_nodes=root_nodes,
+            pillars=pillars,
             output_path=drawio_path
         )
     except Exception as e_drawio:
@@ -262,137 +292,129 @@ def generate_workflow_diagram(
 
 def generate_drawio_xml(
     domain: str,
-    detected_games: list,
-    sports_categories: list,
-    payment_methods: list,
-    deposit_limits: str = None,
-    output_path: str = "outputs/workflow_diagram.drawio"
+    archetype_label: str = "Technical Architecture",
+    root_nodes: Optional[List[Dict[str, Any]]] = None,
+    pillars: Optional[List[Dict[str, Any]]] = None,
+    output_path: str = "outputs/workflow_diagram.drawio",
+    # Legacy arguments
+    detected_games: Optional[list] = None,
+    sports_categories: Optional[list] = None,
+    payment_methods: Optional[list] = None,
+    deposit_limits: Optional[str] = None
 ) -> str:
     """
-    Generates a standard editable draw.io / diagrams.net XML file (.drawio)
-    allowing analysts to open, inspect, reposition, and customize the flowchart
-    in app.diagrams.net or the VS Code Draw.io extension.
+    Exports a native, editable Draw.io XML graph matching the exact generated flowchart architecture.
+    Analysts can open this in diagrams.net / VS Code draw.io extension.
     """
-    import html
-
     BOX_STYLE = "rounded=1;whiteSpace=wrap;html=1;fillColor=%23F2F9F3;strokeColor=%2348A366;strokeWidth=1.5;fontColor=%231B4332;fontSize=11;"
     HEADER_STYLE = "rounded=1;whiteSpace=wrap;html=1;fillColor=%23E8F5E9;strokeColor=%232D6A4F;strokeWidth=2;fontColor=%231B4332;fontStyle=1;fontSize=12;"
     EDGE_STYLE = "edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=%23D9534F;strokeWidth=2;"
 
     def cell_xml(cell_id, val, x, y, w, h, style=BOX_STYLE):
         escaped_val = html.escape(val).replace("\n", "&lt;br&gt;")
-        return f'<mxCell id="{cell_id}" value="{escaped_val}" style="{style}" vertex="1" parent="1"><mxGeometry x="{x}" y="{y}" width="{w}" height="{h}" as="geometry"/></mxCell>'
+        return f'<mxCell id="{cell_id}" value="{escaped_val}" style="{style}" vertex="1" parent="1"><mxGeometry x="{int(x)}" y="{int(y)}" width="{int(w)}" height="{int(h)}" as="geometry"/></mxCell>'
 
     def edge_xml(edge_id, src_id, tgt_id, style=EDGE_STYLE):
         return f'<mxCell id="{edge_id}" edge="1" parent="1" source="{src_id}" target="{tgt_id}" style="{style}"><mxGeometry relative="1" as="geometry"/></mxCell>'
 
+    if not root_nodes:
+        root_nodes = [
+            {"text": f"Run URL -\n{domain} to open the Web App", "bold": True, "terminal": True},
+            {"text": "User is on Home Page"},
+            {"text": "Tap on 'Log In / Registration'"},
+            {"text": "Game launch home screen (Lobby)", "bold": True, "terminal": True}
+        ]
+
     cells = []
+    # Title Label
+    title_text = f"TECHNICAL ARCHITECTURE &amp; USER JOURNEY FLOWCHART&lt;br&gt;&lt;span style=&quot;font-size:10px;color:#64748B;&quot;&gt;Target: {domain} | {archetype_label}&lt;/span&gt;"
+    cells.append(f'<mxCell id="title_banner" value="{title_text}" style="text;html=1;align=center;verticalAlign=middle;resizable=0;points=[];autosize=1;strokeColor=none;fillColor=none;fontStyle=1;fontSize=13;fontColor=#1E293B;" vertex="1" parent="1"><mxGeometry x="300" y="10" width="500" height="30" as="geometry"/></mxCell>')
+
     # 1. Root Vertical Trunk
-    cells.append(cell_xml("root_1", f"Run URL -\n{domain} to open the Web App", 450, 40, 260, 50, HEADER_STYLE))
-    cells.append(cell_xml("root_2", "User is on Home Page", 480, 120, 200, 45))
-    cells.append(cell_xml("root_3", "Tap on 'Log In / Registration'", 480, 195, 200, 45))
-    cells.append(cell_xml("root_4", "Game launch home screen (Lobby)", 460, 270, 240, 50, HEADER_STYLE))
+    center_x = 550
+    curr_y = 60
+    prev_root_id = None
 
-    cells.append(edge_xml("e_r1_r2", "root_1", "root_2"))
-    cells.append(edge_xml("e_r2_r3", "root_2", "root_3"))
-    cells.append(edge_xml("e_r3_r4", "root_3", "root_4"))
+    for r_idx, rnode in enumerate(root_nodes):
+        r_id = f"root_{r_idx + 1}"
+        r_text = rnode.get("text", "")
+        rw = 260 if r_idx == 0 else 220
+        rh = 48
+        r_style = HEADER_STYLE if (rnode.get("bold") or rnode.get("terminal")) else BOX_STYLE
+        cells.append(cell_xml(r_id, r_text, center_x - rw // 2, curr_y, rw, rh, r_style))
+        
+        if prev_root_id:
+            cells.append(edge_xml(f"e_{prev_root_id}_{r_id}", prev_root_id, r_id))
+        prev_root_id = r_id
+        curr_y += rh + 30
 
-    # 2. Pillar 1: Casino / Instant Games (x=160)
-    col1_x = 160
-    cells.append(cell_xml("c_hdr", "Casino / Instant Games", col1_x, 370, 220, 45, HEADER_STYLE))
-    cells.append(cell_xml("c_sel", "Select Instant Game", col1_x, 445, 220, 40))
-    
-    g1 = detected_games[0] if len(detected_games) > 0 else "Aviator"
-    g2 = detected_games[1] if len(detected_games) > 1 else "JetX"
-    g3 = detected_games[2] if len(detected_games) > 2 else "Andar Bahar / Teen Patti"
-    g4 = detected_games[3] if len(detected_games) > 3 else "Mega Wheel / 777 Slots"
+    last_root_id = prev_root_id
 
-    cells.append(cell_xml("c_g1", g1, col1_x, 515, 220, 40))
-    cells.append(cell_xml("c_g2", g2, col1_x, 585, 220, 40))
-    cells.append(cell_xml("c_g3", g3, col1_x, 655, 220, 45))
-    cells.append(cell_xml("c_g4", g4, col1_x, 730, 220, 45))
-    cells.append(cell_xml("c_term", "Play Game\n(Real Money Wager)", col1_x, 805, 220, 45, HEADER_STYLE))
+    # 2. Pillars
+    if not pillars:
+        pillars = [
+            {"title": "Vertical 1", "nodes": [{"text": "Action 1"}]},
+            {"title": "Vertical 2", "nodes": [{"text": "Action 2"}]}
+        ]
 
-    cells.append(edge_xml("e_r4_c_hdr", "root_4", "c_hdr"))
-    cells.append(edge_xml("e_c_hdr_sel", "c_hdr", "c_sel"))
-    cells.append(edge_xml("e_c_sel_g1", "c_sel", "c_g1"))
-    cells.append(edge_xml("e_c_g1_g2", "c_g1", "c_g2"))
-    cells.append(edge_xml("e_c_g2_g3", "c_g2", "c_g3"))
-    cells.append(edge_xml("e_c_g3_g4", "c_g3", "c_g4"))
-    cells.append(edge_xml("e_c_g4_term", "c_g4", "c_term"))
+    num_pillars = len(pillars)
+    pillar_w = 230
+    gap_x = 40
+    total_w = num_pillars * pillar_w + (num_pillars - 1) * gap_x
+    start_x = center_x - total_w // 2
 
-    # 3. Pillar 2: Sportsbook (x=470)
-    col2_x = 470
-    cells.append(cell_xml("s_hdr", "Sports", col2_x, 370, 220, 45, HEADER_STYLE))
-    sports_str = "• " + "\n• ".join(sports_categories[:6])
-    cells.append(cell_xml("s_cat", f"Select Category\n{sports_str}", col2_x, 445, 220, 130))
-    cells.append(cell_xml("s_match", "Select Tournament &\nMatch Event", col2_x, 605, 220, 45))
-    cells.append(cell_xml("s_mkt", "Choose Betting Market\n(Match Odds / Fancy / Session)", col2_x, 680, 220, 45))
-    cells.append(cell_xml("s_odds", "Odds Displayed\nEnter Stake Amount\nClick 'Bet'", col2_x, 755, 220, 55))
-    cells.append(cell_xml("s_place", "Place Bet", col2_x, 840, 220, 40))
-    cells.append(cell_xml("s_term", "Bet Added to 'My Bets'", col2_x, 910, 220, 45, HEADER_STYLE))
+    pillar_head_y = curr_y + 20
 
-    cells.append(edge_xml("e_r4_s_hdr", "root_4", "s_hdr"))
-    cells.append(edge_xml("e_s_hdr_cat", "s_hdr", "s_cat"))
-    cells.append(edge_xml("e_s_cat_match", "s_cat", "s_match"))
-    cells.append(edge_xml("e_s_match_mkt", "s_match", "s_mkt"))
-    cells.append(edge_xml("e_s_mkt_odds", "s_mkt", "s_odds"))
-    cells.append(edge_xml("e_s_odds_place", "s_odds", "s_place"))
-    cells.append(edge_xml("e_s_place_term", "s_place", "s_term"))
+    for p_idx, pillar in enumerate(pillars):
+        px = start_x + p_idx * (pillar_w + gap_x)
+        p_hdr_id = f"p_hdr_{p_idx + 1}"
+        p_title = pillar.get("title", f"Pillar {p_idx + 1}")
 
-    # 4. Pillar 3: Cashier / Wallet Deposit (x=780)
-    col3_x = 780
-    cells.append(cell_xml("w_hdr", "Wallet / Deposit", col3_x, 370, 220, 45, HEADER_STYLE))
-    cells.append(cell_xml("w_bal", "Tap Wallet Balance (₹0.00)\nTap Deposit", col3_x, 445, 220, 45))
-    dep_text = f"Select Deposit Amount\n({deposit_limits})" if deposit_limits else "Select Deposit Amount\n(e.g. ₹300 - ₹50,000)"
-    cells.append(cell_xml("w_amt", dep_text, col3_x, 520, 220, 40))
-    
-    pay_str = "• " + "\n• ".join(payment_methods[:4])
-    cells.append(cell_xml("w_meth", f"Choose Payment Method\n{pay_str}", col3_x, 590, 220, 110))
-    cells.append(cell_xml("w_qr", "Merchant UPI ID /\nQR Code Generated", col3_x, 730, 220, 50, HEADER_STYLE))
-    cells.append(cell_xml("w_pay", "Complete Payment\nvia Banking App", col3_x, 810, 220, 40))
-    cells.append(cell_xml("w_utr", "Submit 12-Digit UTR /\nRef Number", col3_x, 880, 220, 40))
-    cells.append(cell_xml("w_term", "Wallet Balance Updated\n(Funds Available for Bets)", col3_x, 950, 220, 45, HEADER_STYLE))
+        # Pillar Header
+        cells.append(cell_xml(p_hdr_id, p_title, px, pillar_head_y, pillar_w, 48, HEADER_STYLE))
+        if last_root_id:
+            cells.append(edge_xml(f"e_root_{p_hdr_id}", last_root_id, p_hdr_id))
 
-    cells.append(edge_xml("e_r4_w_hdr", "root_4", "w_hdr"))
-    cells.append(edge_xml("e_w_hdr_bal", "w_hdr", "w_bal"))
-    cells.append(edge_xml("e_w_bal_amt", "w_bal", "w_amt"))
-    cells.append(edge_xml("e_w_amt_meth", "w_amt", "w_meth"))
-    cells.append(edge_xml("e_w_meth_qr", "w_meth", "w_qr"))
-    cells.append(edge_xml("e_w_qr_pay", "w_qr", "w_pay"))
-    cells.append(edge_xml("e_w_pay_utr", "w_pay", "w_utr"))
-    cells.append(edge_xml("e_w_utr_term", "w_utr", "w_term"))
+        node_y = pillar_head_y + 70
+        prev_node_id = p_hdr_id
 
-    joined_cells = "\n        ".join(cells)
-    xml_content = f"""<mxfile host="app.diagrams.net" modified="2026-10-30T12:00:00.000Z" agent="VideoAnalysisDashboard/2.0" version="24.0.0">
-  <diagram id="workflow_diagram" name="Technical Architecture">
-    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="1100" math="0" shadow="0">
+        for n_idx, node in enumerate(pillar.get("nodes", [])):
+            n_id = f"p{p_idx + 1}_n{n_idx + 1}"
+            bullets = node.get("bullets")
+            text = node.get("text", "")
+            
+            if bullets:
+                bullet_str = "<br>• " + "<br>• ".join([html.escape(b) for b in bullets])
+                val = f"<b>{html.escape(text)}</b>{bullet_str}"
+                nh = 45 + len(bullets) * 20
+            else:
+                val = html.escape(text).replace("\n", "<br>")
+                nh = 46 if text.count("\n") <= 1 else 60
+
+            n_style = HEADER_STYLE if (node.get("bold") or node.get("terminal")) else BOX_STYLE
+            escaped_val = val.replace("\n", "<br>")
+            cells.append(f'<mxCell id="{n_id}" value="{escaped_val}" style="{n_style}" vertex="1" parent="1"><mxGeometry x="{int(px)}" y="{int(node_y)}" width="{int(pillar_w)}" height="{int(nh)}" as="geometry"/></mxCell>')
+
+            cells.append(edge_xml(f"e_{prev_node_id}_{n_id}", prev_node_id, n_id))
+            prev_node_id = n_id
+            node_y += nh + 25
+
+    # Assemble complete mxfile XML
+    cells_xml = "\n      ".join(cells)
+    drawio_content = f"""<mxfile host="app.diagrams.net" modified="2026-10-30T14:30:00.000Z" agent="Mozilla/5.0" version="22.1.18" type="device">
+  <diagram id="workflow_diagram_CDAC" name="Section 5.4 Architecture">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="1600" math="0" shadow="0">
       <root>
-        <mxCell id="0"/>
-        <mxCell id="1" parent="0"/>
-        {joined_cells}
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+      {cells_xml}
       </root>
     </mxGraphModel>
   </diagram>
 </mxfile>"""
 
     with open(output_path, "w", encoding="utf-8") as f:
-        f.write(xml_content)
-    print(f"[SUCCESS] draw.io XML exported: {output_path}")
+        f.write(drawio_content)
+    print(f"[SUCCESS] Draw.io XML generated: {output_path}")
+
     return output_path
-
-
-if __name__ == "__main__":
-    import argparse
-    parser = argparse.ArgumentParser(description="Generate Section 5.4 / ANN-07 Workflow Diagram for any website")
-    parser.add_argument("--domain", default="pari-betting.com", help="Target domain (e.g. pari-betting.com, 1xbet.com)")
-    parser.add_argument("--url", default="", help="Target entry URL")
-    parser.add_argument("--out", default="outputs/workflow_diagram_sample.png", help="Output PNG path")
-    args = parser.parse_args()
-
-    entry_url = args.url or f"https://{args.domain}/"
-    out = generate_workflow_diagram(
-        domain=args.domain,
-        url=entry_url,
-        output_path=args.out
-    )

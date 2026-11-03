@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import axios from "axios";
 import { toast } from "sonner";
 
@@ -17,6 +17,7 @@ export interface UserAccount {
   status: StatusType;
   joinedDate: string;
   lastLogin: string;
+  loginCount?: number;
 }
 
 // Default Seed Team Members matching the OG-PRATS production system
@@ -73,7 +74,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoaded: boolean;
   login: (username: string, password?: string) => boolean;
-  logout: () => void;
+  logout: (reason?: string) => void;
   switchUser: (id: string, bypassAuth?: boolean) => boolean;
   registerUser: (
     name: string,
@@ -108,6 +109,8 @@ const AuthContext = createContext<AuthContextType>({
 
 const USERS_STORAGE_KEY = "video_intel_dashboard_users_v10";
 const CURRENT_USER_KEY = "video_intel_dashboard_current_user_v10";
+const SESSION_EXPIRY_KEY = "video_intel_dashboard_session_expiry_v10";
+export const SESSION_DURATION_MS = 2 * 60 * 60 * 1000; // 2-Hour Session Timeout
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoaded, setIsLoaded] = useState(false);
@@ -117,7 +120,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Security: Rate limiting / Brute-force protection tracker
   const [failedAttempts, setFailedAttempts] = useState<Record<string, { count: number; lockUntil: number }>>({});
 
-  // 1. Initial load from client localStorage
+  const logout = useCallback((reason?: string) => {
+    setCurrentUser(null);
+    if (typeof window !== "undefined") {
+      localStorage.removeItem(CURRENT_USER_KEY);
+      localStorage.removeItem(SESSION_EXPIRY_KEY);
+    }
+    if (reason) {
+      toast.error(reason);
+    }
+  }, []);
+
+  // 1. Initial load from client localStorage with 2-hour session timeout validation
   useEffect(() => {
     if (typeof window !== "undefined") {
       try {
@@ -129,11 +143,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
+        const savedExpiry = localStorage.getItem(SESSION_EXPIRY_KEY);
         const savedCurrent = localStorage.getItem(CURRENT_USER_KEY);
         if (savedCurrent) {
-          const parsedCurrent = JSON.parse(savedCurrent);
-          if (parsedCurrent && parsedCurrent.username) {
-            setCurrentUser(parsedCurrent);
+          const expiryNum = savedExpiry ? parseInt(savedExpiry, 10) : 0;
+          if (expiryNum > 0 && Date.now() >= expiryNum) {
+            localStorage.removeItem(CURRENT_USER_KEY);
+            localStorage.removeItem(SESSION_EXPIRY_KEY);
+            toast.error("Session expired after 2 hours. Please sign in again.");
+          } else {
+            const parsedCurrent = JSON.parse(savedCurrent);
+            if (parsedCurrent && parsedCurrent.username) {
+              setCurrentUser(parsedCurrent);
+              if (!expiryNum) {
+                localStorage.setItem(SESSION_EXPIRY_KEY, (Date.now() + SESSION_DURATION_MS).toString());
+              }
+            }
           }
         }
       } catch {
@@ -183,9 +208,61 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(currentUser));
       } else {
         localStorage.removeItem(CURRENT_USER_KEY);
+        localStorage.removeItem(SESSION_EXPIRY_KEY);
       }
     }
   }, [currentUser, isLoaded]);
+
+  // ⏱️ 2-Hour Session Expiry & Inactivity Heartbeat
+  useEffect(() => {
+    if (!currentUser || typeof window === "undefined") return;
+
+    const checkSession = () => {
+      const savedExpiry = localStorage.getItem(SESSION_EXPIRY_KEY);
+      if (savedExpiry) {
+        const expiry = parseInt(savedExpiry, 10);
+        if (Date.now() >= expiry) {
+          logout("Session expired (2-hour limit reached). Please sign in again.");
+        }
+      }
+    };
+
+    // Periodic check every 15 seconds
+    const interval = setInterval(checkSession, 15000);
+
+    // Keep session alive on active interaction (throttled to at most once every 2 minutes)
+    let lastExtend = Date.now();
+    const extendSession = () => {
+      const now = Date.now();
+      if (now - lastExtend > 2 * 60 * 1000) {
+        lastExtend = now;
+        localStorage.setItem(SESSION_EXPIRY_KEY, (now + SESSION_DURATION_MS).toString());
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        checkSession();
+      }
+    };
+
+    window.addEventListener("mousemove", extendSession, { passive: true });
+    window.addEventListener("keydown", extendSession, { passive: true });
+    window.addEventListener("click", extendSession, { passive: true });
+    window.addEventListener("scroll", extendSession, { passive: true });
+    window.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("focus", handleVisibility);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("mousemove", extendSession);
+      window.removeEventListener("keydown", extendSession);
+      window.removeEventListener("click", extendSession);
+      window.removeEventListener("scroll", extendSession);
+      window.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("focus", handleVisibility);
+    };
+  }, [currentUser, logout]);
 
   const cleanUsername = (raw: string) => {
     return raw.trim().replace(/[^a-zA-Z0-9_.-]/g, "");
@@ -261,13 +338,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setCurrentUser(updated);
     setUsers((prev) => prev.map((u) => (u.id === existing.id ? updated : u)));
 
+    // Establish 2-Hour Session Expiry
+    if (typeof window !== "undefined") {
+      localStorage.setItem(SESSION_EXPIRY_KEY, (Date.now() + SESSION_DURATION_MS).toString());
+    }
+
     // Sync last login to backend
     axios.post("/api/users/login", { username: raw, password: passwordInput }).catch(() => { });
     return true;
-  };
-
-  const logout = () => {
-    setCurrentUser(null);
   };
 
   const switchUser = (id: string, bypassAuth: boolean = false): boolean => {
@@ -284,6 +362,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const updated = { ...target, lastLogin: formattedDate };
     setCurrentUser(updated);
     setUsers((prev) => prev.map((u) => (u.id === id ? updated : u)));
+
+    // Reset 2-Hour Session Expiry for switched user
+    if (typeof window !== "undefined") {
+      localStorage.setItem(SESSION_EXPIRY_KEY, (Date.now() + SESSION_DURATION_MS).toString());
+    }
+
     return true;
   };
 

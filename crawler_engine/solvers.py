@@ -417,7 +417,8 @@ async def dismiss_role_dialogs(page: Page, max_attempts: int = 3) -> int:
                         document.querySelectorAll(
                             '[role="dialog"], [aria-modal="true"], .van-dialog, .van-popup, .modal, .ant-modal, ' +
                             '#CybotCookiebotDialog, #onetrust-banner-sdk, #onetrust-consent-sdk, [class*="cookie" i], [id*="cookie" i], ' +
-                            '[class*="dialog"], [class*="modal"], [class*="z-[999]"], [class*="z-[5000]"], div.fixed.inset-0:not([class*="pointer-events-none"])'
+                            '[class*="dialog"], [class*="modal"], [class*="z-[999]"], [class*="z-[5000]"], div.fixed.inset-0:not([class*="pointer-events-none"]), ' +
+                            '.ui-overlay, .isShowFrostedGlassEffect, [class*="ui-overlay"], [class*="FrostedGlassEffect"], .wg-fixed-no-desktop'
                         )
                     );
 
@@ -430,7 +431,7 @@ async def dismiss_role_dialogs(page: Page, max_attempts: int = 3) -> int:
 
                         const controls = Array.from(
                             dialog.querySelectorAll(
-                                'button, [role="button"], input[type="button"], a, i.van-icon-cross, .van-popup__close-icon, .close, .close-btn, .modal-close, button.rounded-full, button[class*="-top-"], [class*="-top-"] button'
+                                'button, [role="button"], input[type="button"], a, i.van-icon-cross, .van-popup__close-icon, .close, .close-btn, .modal-close, button.rounded-full, button[class*="-top-"], [class*="-top-"] button, .btn-close, [class*="close" i], [class*="btn-close" i]'
                             )
                         );
 
@@ -445,7 +446,7 @@ async def dismiss_role_dialogs(page: Page, max_attempts: int = 3) -> int:
                                 control.className
                             );
 
-                            const isCloseClass = label.includes("rounded-full") || label.includes("-top-") || label.includes("close");
+                            const isCloseClass = label.includes("rounded-full") || label.includes("-top-") || label.includes("close") || label.includes("btn-close");
                             const hasSvgOnly = control.querySelector("svg") && (!control.innerText || control.innerText.trim().length === 0);
 
                             for (const safe of safeLabels) {
@@ -460,11 +461,20 @@ async def dismiss_role_dialogs(page: Page, max_attempts: int = 3) -> int:
                         }
                     }
 
-                    const overlays = Array.from(document.querySelectorAll('.van-overlay, .modal-backdrop'));
+                    const overlays = Array.from(document.querySelectorAll('.van-overlay, .modal-backdrop, .ui-overlay, .isShowFrostedGlassEffect, .wg-fixed-no-desktop'));
                     for (const ov of overlays) {
-                        if (visible(ov) && !dialogs.some(d => visible(d))) {
-                            ov.remove();
-                            return true;
+                        if (visible(ov)) {
+                            // Try clicking any close button inside or adjacent
+                            const closeBtn = ov.querySelector('button, [class*="close" i], [aria-label="close" i], svg');
+                            if (closeBtn) {
+                                try { closeBtn.click(); return true; } catch (_) {}
+                            }
+                            // If overlay is blocking and has no interactive form, safely remove it
+                            const hasInput = Boolean(ov.querySelector('input, form'));
+                            if (!hasInput) {
+                                ov.remove();
+                                return true;
+                            }
                         }
                     }
 

@@ -132,7 +132,7 @@ export function UserProfileMenu() {
               {/* Footer with Sign out */}
               <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
                 <span className="text-[11px] text-slate-400">
-                  Status: <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Active Session</span>
+                  Status: <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Active</span> <span className="text-[10px] text-slate-400 font-mono">(2h timeout)</span>
                 </span>
                 <button
                   onClick={handleSignOut}

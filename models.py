@@ -91,4 +91,5 @@ class UserAccount(Base):
     status = Column(String, nullable=False, default="ACTIVE") # ACTIVE, DISABLED
     joined_date = Column(String, nullable=True)
     last_login = Column(String, nullable=True)
+    login_count = Column(Integer, nullable=False, default=0)
 

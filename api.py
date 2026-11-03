@@ -1372,20 +1372,8 @@ def get_status(task_id: str, db: Session = Depends(get_db)):
             frames_count = len(flist)
             if flist:
                 latest_frame_url = f"/outputs/{task_id}/frames/{flist[-1]}"
-                # Sample up to 16 representative frames spanning entire investigation timeline
-                if len(flist) <= 16:
-                    sampled = flist
-                else:
-                    step = len(flist) / 15.0
-                    indices = [int(i * step) for i in range(15)]
-                    indices.append(len(flist) - 1)
-                    seen = set()
-                    sampled = []
-                    for idx in indices:
-                        if idx < len(flist) and flist[idx] not in seen:
-                            seen.add(flist[idx])
-                            sampled.append(flist[idx])
-                recent_frame_urls = [f"/outputs/{task_id}/frames/{f}" for f in sampled]
+                # Return all captured frames so user can scrub and inspect full live timeline (e.g. 10, 180, 200+)
+                recent_frame_urls = [f"/outputs/{task_id}/frames/{f}" for f in flist]
         except Exception as e:
             logger.warning(f"Error enumerating frames for task {task_id}: {e}")
 
@@ -2502,7 +2490,8 @@ def get_all_users(db: Session = Depends(get_db)):
             "role": u.role or "Analyst",
             "status": u.status or "ACTIVE",
             "joinedDate": u.joined_date or "2026-01-01",
-            "lastLogin": u.last_login or "Never"
+            "lastLogin": u.last_login or "Never",
+            "loginCount": u.login_count or 0
         }
         for u in users
     ]
@@ -2539,7 +2528,8 @@ def create_user(req: UserCreateRequest, db: Session = Depends(get_db)):
         "role": new_user.role,
         "status": new_user.status,
         "joinedDate": new_user.joined_date,
-        "lastLogin": new_user.last_login
+        "lastLogin": new_user.last_login,
+        "loginCount": new_user.login_count or 0
     }
 
 @app.put("/users/{user_id}")
@@ -2576,7 +2566,8 @@ def update_user(user_id: str, req: UserUpdateRequest, db: Session = Depends(get_
         "role": user.role,
         "status": user.status,
         "joinedDate": user.joined_date,
-        "lastLogin": user.last_login
+        "lastLogin": user.last_login,
+        "loginCount": user.login_count or 0
     }
 
 @app.post("/users/{user_id}/reset-password")
@@ -2634,9 +2625,10 @@ def login_user(req: UserLoginRequest, db: Session = Depends(get_db)):
         if user.password != req.password.strip():
             return JSONResponse(status_code=401, content={"detail": "Invalid password."})
     
-    # Update last login
+    # Update last login & increment login count
     now_str = datetime.now().strftime("%d/%m/%Y, %I:%M:%S %p")
     user.last_login = now_str
+    user.login_count = (user.login_count or 0) + 1
     db.commit()
     db.refresh(user)
     return {
@@ -2647,7 +2639,8 @@ def login_user(req: UserLoginRequest, db: Session = Depends(get_db)):
         "role": user.role,
         "status": user.status,
         "joinedDate": user.joined_date,
-        "lastLogin": user.last_login
+        "lastLogin": user.last_login,
+        "loginCount": user.login_count
     }
 
 

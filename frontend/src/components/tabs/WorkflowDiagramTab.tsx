@@ -21,9 +21,16 @@ import {
   ExternalLink,
   Layers,
   Info,
-  FileCode
+  FileCode,
+  Copy,
+  Check
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+
+interface Section54Bullet {
+  title: string;
+  description: string;
+}
 
 interface WorkflowDiagramData {
   status: string;
@@ -37,6 +44,7 @@ interface WorkflowDiagramData {
   archetype?: string;
   archetype_label?: string;
   pillars: any;
+  section_5_4_bullets?: Section54Bullet[];
   compliance: {
     ogai_section: string;
     annexure_code: string;
@@ -57,6 +65,7 @@ export function WorkflowDiagramTab({
   const [data, setData] = useState<WorkflowDiagramData | null>(null);
   const [loading, setLoading] = useState(true);
   const [isRegenerating, setIsRegenerating] = useState(false);
+  const [copiedNarrative, setCopiedNarrative] = useState(false);
   const [zoom, setZoom] = useState(100);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [cacheKey, setCacheKey] = useState<number>(() => Date.now());
@@ -107,6 +116,17 @@ export function WorkflowDiagramTab({
     link.click();
     document.body.removeChild(link);
     toast.success("Downloading editable draw.io XML file (open in app.diagrams.net)");
+  };
+
+  const handleCopyNarrative = () => {
+    if (!data?.section_5_4_bullets || data.section_5_4_bullets.length === 0) return;
+    const text = data.section_5_4_bullets
+      .map((b) => `* **${b.title}:** ${b.description}`)
+      .join("\n\n");
+    navigator.clipboard.writeText(text);
+    setCopiedNarrative(true);
+    toast.success("Section 5.4 Technical Architecture narrative copied to clipboard!");
+    setTimeout(() => setCopiedNarrative(false), 2000);
   };
 
   const handleResetZoom = () => setZoom(100);
@@ -272,7 +292,65 @@ export function WorkflowDiagramTab({
         })}
       </div>
 
-      {/* 4. Interactive Diagram Viewer Canvas */}
+      {/* 4. Section 5.4 Technical Architecture & Operational Assessment Narrative */}
+      {data?.section_5_4_bullets && data.section_5_4_bullets.length > 0 && (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-3">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div className="flex items-center gap-2">
+              <span className="p-1.5 rounded-lg bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400">
+                <FileCode className="w-4 h-4" />
+              </span>
+              <div>
+                <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                  Section 5.4 Technical Architecture & Operational Assessment
+                </h4>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Mandatory descriptive analysis attached above the workflow architecture diagram
+                </p>
+              </div>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handleCopyNarrative}
+              className="text-xs h-8 gap-1.5 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              {copiedNarrative ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-500" />
+                  <span className="text-emerald-600 dark:text-emerald-400 font-medium">Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Copy Narrative for Report</span>
+                </>
+              )}
+            </Button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+            {data.section_5_4_bullets.map((bullet, idx) => (
+              <div
+                key={idx}
+                className="p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60 space-y-1"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" />
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                    {bullet.title}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed pl-3.5">
+                  {bullet.description}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 5. Interactive Diagram Viewer Canvas */}
       <div
         ref={containerRef}
         className="bg-slate-900 rounded-2xl border border-slate-800 shadow-md overflow-hidden relative"

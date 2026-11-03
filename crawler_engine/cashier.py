@@ -1103,7 +1103,11 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
         await check_and_handle_in_crawl_login(page, creds, otp_callback)
 
     try:
-        await dismiss_role_dialogs(page)
+        # Pre-cashier sweep: dismiss any post-login modals, agent announcements, or app-download banners
+        for _ in range(3):
+            await close_popups(page)
+            await dismiss_role_dialogs(page)
+            await page.wait_for_timeout(350)
 
         # Negative keywords to avoid clicking transaction histories, logs, or turnover statements
         negative_kws = [
@@ -1173,13 +1177,29 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                         # Strictly ignore overly broad container elements and unsafe ledger/statement items
                         if len(text_peek) > 40 or not is_safe_action_text(text_peek):
                             continue
+                        # Check if a blocking modal overlay is covering the screen
+                        is_blocked = await page.evaluate("""() => {
+                            const ov = document.querySelector('.ui-overlay, .isShowFrostedGlassEffect, .van-overlay, .modal-backdrop, .wg-fixed-no-desktop');
+                            return Boolean(ov && ov.offsetWidth > 0 && ov.offsetHeight > 0);
+                        }""")
+                        if is_blocked:
+                            logging.info("[CASHIER-HUB-1] Blocking overlay detected before Deposit click. Dismissing...")
+                            await close_popups(page)
+                            await dismiss_role_dialogs(page)
+                            await page.wait_for_timeout(500)
+
                         logging.info(f"[CASHIER-HUB-1] ✔ Found direct Deposit element ({d_sel}: '{text_peek}')! Clicking...")
                         txn_tracker["phase"] = "Gateway Discovery"
                         txn_tracker["action"] = f"Triggered Deposit navigation button ('{text_peek}')"
                         await loc.scroll_into_view_if_needed()
                         await page.wait_for_timeout(400)
                         await loc.click(force=True)
-                        await page.wait_for_timeout(2000)
+                        await page.wait_for_timeout(1800)
+
+                        # Dismiss any subsequent popup/banner that triggered upon clicking
+                        await close_popups(page)
+                        await dismiss_role_dialogs(page)
+
                         cashier_reached = True
                         break
                 if cashier_reached:
@@ -1533,12 +1553,16 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                     '.van-radio, .van-cell, [class*="pay-type"]'
                 );
                 for (const el of tabEls) {
+                    if (el.closest('.ui-overlay, .isShowFrostedGlassEffect, .modal-backdrop, .modal, [class*="agent" i], [class*="notice" i]')) continue;
                     const text = (el.innerText || el.textContent || '').trim();
                     if (text && text.length < 40 && text.length > 2) {
+                        const low = text.toLowerCase();
+                        if (low.includes('exclusive agent') || low.includes('invite') || low.includes('commission') || low.includes('benefits') || low.includes('download')) continue;
                         results.add(text);
                     }
                 }
                 document.querySelectorAll('img[alt]').forEach(img => {
+                    if (img.closest('.ui-overlay, .isShowFrostedGlassEffect, .modal-backdrop, .modal')) return;
                     const alt = (img.getAttribute('alt') || '').trim();
                     if (alt && alt.length < 30) results.add(alt);
                 });
@@ -1737,7 +1761,7 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
             pass
 
         amount_buttons = page.locator("button, a, [role='button'], span, div, .van-tag, .van-button").filter(
-            has_text=re.compile(r"^\s*([+₹]?\s*(?:500|1[,.]?000|5[,.]?000)|(?:500|1000|5000))\s*$", re.IGNORECASE)
+            has_text=re.compile(r"^\s*([+₹]?\s*(?:100|150|200|300|500|1[,.]?000|5[,.]?000)|(?:100|150|200|300|500|1000|5000))\s*$", re.IGNORECASE)
         )
         if await amount_buttons.count() > 0:
             for ab_i in range(min(await amount_buttons.count(), 3)):
@@ -1908,6 +1932,17 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                     if is_disabled is not None:
                         continue
                     if any(skip in btn_text for skip in ["history", "record", "turnover", "statement", "रिकॉर्ड", "记录", "lịch sử"]):
+                        continue
+
+                    # Filter out buttons inside promotional / announcement popups (e.g. Next > on ad banners)
+                    is_inside_promo = await btn.evaluate("""(el) => {
+                        const overlay = el.closest('.ui-overlay, .isShowFrostedGlassEffect, .modal, .van-dialog, [role="dialog"], [class*="agent" i], [class*="notice" i], [class*="promo" i]');
+                        if (!overlay) return false;
+                        const txt = (overlay.innerText || '').toLowerCase();
+                        return txt.includes('exclusive agent') || txt.includes('download app') || txt.includes('benefit') || txt.includes('bonus') || txt.includes('envelope');
+                    }""")
+                    if is_inside_promo:
+                        logging.debug(f"Skipping button '{btn_text}' located inside promotional overlay.")
                         continue
                     logging.info(f"Clicking bottom submit button ({n_sel}: '{btn_text}')...")
                     txn_tracker["phase"] = "Order Submission"

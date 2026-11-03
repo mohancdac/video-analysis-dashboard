@@ -123,3 +123,4 @@ deno.lock
 *.tar.gz
 # Local editor workspace files
 *.code-workspace
+pixel_repair_details.md

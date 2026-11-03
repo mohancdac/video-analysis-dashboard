@@ -505,6 +505,7 @@ export function UserManagementView() {
                     <th className="py-3 px-4">ROLE</th>
                     <th className="py-3 px-4">STATUS</th>
                     <th className="py-3 px-4">LAST LOGIN</th>
+                    <th className="py-3 px-4">LOGINS</th>
                     <th className="py-3 px-4">ACTIONS</th>
                   </tr>
                 </thead>
@@ -585,6 +586,20 @@ export function UserManagementView() {
                           {/* LAST LOGIN */}
                           <td className="py-3.5 px-4 text-slate-600 dark:text-slate-400 whitespace-nowrap font-sans text-xs">
                             {user.lastLogin}
+                          </td>
+
+                          {/* LOGINS (login count) */}
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                              (user.loginCount ?? 0) === 0
+                                ? "bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700"
+                                : (user.loginCount ?? 0) >= 20
+                                ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700/60"
+                                : "bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-700/60"
+                            }`}>
+                              <LogIn className="w-3 h-3" />
+                              {user.loginCount ?? 0}
+                            </span>
                           </td>
 
                           {/* ACTIONS */}

@@ -1454,26 +1454,35 @@ def get_status(task_id: str, db: Session = Depends(get_db)):
         except Exception:
             pass
 
-    # Derive current milestone index (0 to 4 across 5 forensic stages)
+    # Derive current milestone index (0 to 7 across 8 sequential investigation stages)
     cur_phase = crawler_state.get("current_phase", "init")
     if task.status in ["complete", "completed"]:
-        current_stage = 4
-        stage_name = "Official Court Evidence Dossier Generated"
-    elif prog < 0.20:
+        current_stage = 7
+        stage_name = "Final Report Generation"
+    elif prog < 0.12:
         current_stage = 0
-        stage_name = "Target & Network Reconnaissance"
-    elif prog < 0.45:
+        stage_name = "Website & Server Access"
+    elif prog < 0.25:
         current_stage = 1
-        stage_name = "Stealth Crawl & Anti-Bot Access"
-    elif prog < 0.70:
+        stage_name = "Login & Screen Navigation"
+    elif prog < 0.38:
         current_stage = 2
-        stage_name = "Payment Gateway & Mule Interception"
-    elif prog < 0.90:
+        stage_name = "Payment & Account Detection"
+    elif prog < 0.50:
         current_stage = 3
-        stage_name = "Forensic Video Hashing & Neural OCR"
-    else:
+        stage_name = "Screen Recording & Video OCR"
+    elif prog < 0.65:
         current_stage = 4
-        stage_name = "Official Court Evidence Dossier Compilation"
+        stage_name = "Keyword & Odds Extraction"
+    elif prog < 0.78:
+        current_stage = 5
+        stage_name = "Website Similarity Check"
+    elif prog < 0.90:
+        current_stage = 6
+        stage_name = "Observation & Evidence Summary"
+    else:
+        current_stage = 7
+        stage_name = "Final Report Generation"
 
     return {
         "status": task.status,
@@ -1654,17 +1663,41 @@ def get_task_mirror_radar_endpoint(task_id: int):
         logger.warning(f"Mirror fleet radar for task {task_id} unavailable: {e}")
 @app.get("/tasks/{task_id}/workflow-diagram")
 @app.get("/api/tasks/{task_id}/workflow-diagram")
-def get_task_workflow_diagram_endpoint(task_id: int, regenerate: bool = False):
+def get_task_workflow_diagram_endpoint(task_id: int, regenerate: bool = False, reset: bool = False):
     """
     Retrieves or generates the official Section 5.4 & ANN-07 Technical Architecture
     and User Journey Workflow Diagram for the target application.
+    Supports ?reset=true to revert any analyst customizations back to the crawler baseline.
     """
     try:
         from crawler_engine.forensic_intel import get_task_workflow_diagram
-        return get_task_workflow_diagram(task_id, regenerate=regenerate)
+        return get_task_workflow_diagram(task_id, regenerate=regenerate, reset=reset)
     except Exception as e:
         logger.warning(f"Workflow diagram for task {task_id} unavailable: {e}")
         return JSONResponse(status_code=500, content={"status": "error", "detail": str(e)})
+
+
+class WorkflowDiagramSpecRequest(BaseModel):
+    archetype_label: Optional[str] = None
+    root_nodes: Optional[List[Dict[str, Any]]] = None
+    pillars: Optional[List[Dict[str, Any]]] = None
+    section_5_4_bullets: Optional[List[Union[Dict[str, Any], str]]] = None
+
+
+@app.post("/tasks/{task_id}/workflow-diagram")
+@app.post("/api/tasks/{task_id}/workflow-diagram")
+def save_task_workflow_diagram_endpoint(task_id: int, req: WorkflowDiagramSpecRequest):
+    """
+    Saves the analyst's custom workflow diagram specification (components, pillars, and narrative),
+    regenerates the 300-DPI high-res diagram and Draw.io XML, and syncs into Section 5.4 of the report.
+    """
+    try:
+        from crawler_engine.forensic_intel import save_custom_workflow_diagram
+        return save_custom_workflow_diagram(task_id, req.dict(exclude_unset=True))
+    except Exception as e:
+        logger.warning(f"Failed to save custom workflow diagram for task {task_id}: {e}")
+        return JSONResponse(status_code=500, content={"status": "error", "detail": str(e)})
+
 
 
 class OTPRequest(BaseModel):

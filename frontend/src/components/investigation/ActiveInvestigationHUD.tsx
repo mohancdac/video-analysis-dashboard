@@ -48,57 +48,90 @@ interface ActiveInvestigationHUDProps {
 const MILESTONE_STAGES = [
   {
     id: 0,
-    shortName: "Network Recon",
-    title: "01. Target & Network Reconnaissance",
-    desc: "Resolves target domain IP, ASN infrastructure, reverse DNS, and live SSL/TLS certificate SHA-256 fingerprint.",
+    shortName: "Website Access",
+    title: "01. Website & Server Access",
+    desc: "Connects to target website, resolves hosting server IP, geo-location, and verifies live SSL security certificate.",
     subtasks: [
-      "Target URL canonicalization & domain parsing",
-      "Live socket SSL/TLS handshake & SHA-256 fingerprinting",
-      "Hosting ISP, ASN, and geo-location resolution"
+      "Website URL validation & canonical domain check",
+      "Hosting server IP address & country location lookup",
+      "Live SSL/TLS encryption certificate verification"
     ]
   },
   {
     id: 1,
-    shortName: "Stealth Crawl",
-    title: "02. Stealth Crawl & Anti-Bot Access",
-    desc: "Deploys undetectable Playwright fingerprint, bypasses Cloudflare/Turnstile challenges, and manages authentication.",
+    shortName: "Login & Navigation",
+    title: "02. Login & Screen Navigation",
+    desc: "Bypasses anti-bot popups, signs in with seed account, and navigates live betting lobbies and game sections.",
     subtasks: [
-      "Playwright chromium stealth profile injection & canvas spoofing",
-      "Automated cookie consent & age-gate modal dismissal",
-      "Seed credential authentication & 2FA/OTP handling"
+      "Automatic popup, cookie banner & age gate dismissal",
+      "Automated test account login & session verification",
+      "Browsing sportsbook decimal odds & live casino lobbies"
     ]
   },
   {
     id: 2,
-    shortName: "Payment Accounts",
-    title: "03. Payment Gateway & Account Detection",
-    desc: "Navigates recharge paths, captures payment gateway REST APIs, and identifies live UPI payment accounts.",
+    shortName: "Payment Detection",
+    title: "03. Payment & Account Detection",
+    desc: "Opens deposit cashier, intercepts payment gateway APIs, and captures dynamic UPI QR codes and bank accounts.",
     subtasks: [
-      "Deposit / Recharge button discovery & DOM triggering",
-      "Payment gateway REST API capture",
-      "Dynamic UPI VPA & payment QR code capture"
+      "Cashier & recharge button triggering",
+      "Payment gateway REST API request interception",
+      "Dynamic UPI QR code scanning & VPA account capture"
     ]
   },
   {
     id: 3,
-    shortName: "Video & Screen OCR",
-    title: "04. Video Analysis & Screen OCR",
-    desc: "Flushes cryptographic WebM recording with SHA-256 checksum, extracts 1 FPS keyframes, and runs multi-threaded OCR betting analysis.",
+    shortName: "Video Recording",
+    title: "04. Screen Recording & Video OCR",
+    desc: "Records tamper-proof 1080p full-screen video with SHA-256 hash seal and extracts keyframes at 1 FPS.",
     subtasks: [
-      "High-resolution WebM / MP4 video stream buffer flush with SHA-256 checksum",
-      "Frame-by-frame extraction (1 FPS) and multi-threaded OCR analysis",
-      "Betting odds & casino game catalog classification"
+      "Continuous 1080p HD video recording of full session",
+      "Cryptographic SHA-256 tamper-proof video hash",
+      "Frame-by-frame extraction (1 FPS) for computer vision OCR"
     ]
   },
   {
     id: 4,
-    shortName: "Summary Report",
-    title: "05. Official Assessment Dossier",
-    desc: "Synthesizes standardized Word DOCX and 300-DPI assessment PDF reports with Section 65B certificates.",
+    shortName: "Keyword Extraction",
+    title: "05. Keyword & Odds Extraction",
+    desc: "Reads on-screen text via OCR, identifying gambling keywords, betting multipliers, and live match odds.",
     subtasks: [
-      "Automated AI executive summary and segment narrative generation",
-      "Section 65B Indian Evidence Act chain of custody certificate synthesis",
-      "Standardized Word DOCX & high-DPI PDF synthesis"
+      "Optical Character Recognition (OCR) on video frames",
+      "Gambling keyword classification (Casino, Aviator, Teen Patti)",
+      "Betting odds & multiplier value detection"
+    ]
+  },
+  {
+    id: 5,
+    shortName: "Similarity Check",
+    title: "06. Website Similarity Check",
+    desc: "Generates visual and textual embeddings to compare website against known illegal betting mirror fleets.",
+    subtasks: [
+      "Visual screenshot embedding and vector matching",
+      "Comparison against cataloged illegal betting networks",
+      "Mirror fleet & clone platform attribution scoring"
+    ]
+  },
+  {
+    id: 6,
+    shortName: "Evidence Summary",
+    title: "07. Observation & Evidence Summary",
+    desc: "AI forensic analysis synthesizes key captured frames, payment telemetry, and technical observations.",
+    subtasks: [
+      "AI synthesis of investigation session observations",
+      "Consolidation of intercepted deposit accounts & VPAs",
+      "Legal violation finding & evidence timeline compilation"
+    ]
+  },
+  {
+    id: 7,
+    shortName: "Report Generation",
+    title: "08. Final Report Generation",
+    desc: "Compiles standardized court-ready Word DOCX and 300-DPI PDF reports with Section 65B electronic evidence certificates.",
+    subtasks: [
+      "Executive summary & forensic finding compilation",
+      "Section 65B Indian Evidence Act certificate generation",
+      "Automated Word DOCX & high-DPI PDF report synthesis"
     ]
   }
 ];
@@ -457,7 +490,7 @@ export function ActiveInvestigationHUD({
               Pipeline Completion
             </span>
             <span className="text-xs font-bold font-mono px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300">
-              Stage {Math.min(5, currentStageIndex + 1)} of 5
+              Stage {Math.min(MILESTONE_STAGES.length, currentStageIndex + 1)} of {MILESTONE_STAGES.length}
             </span>
           </div>
 
@@ -814,8 +847,8 @@ export function ActiveInvestigationHUD({
           </span>
         </div>
 
-        {/* Horizontal 5 Milestone Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        {/* Horizontal 8 Milestone Cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
           {MILESTONE_STAGES.map((stage) => {
             const isCompleted = stage.id < currentStageIndex;
             const isActive = stage.id === currentStageIndex;
@@ -826,7 +859,7 @@ export function ActiveInvestigationHUD({
               <div
                 key={stage.id}
                 onClick={() => setSelectedMilestone(isExpanded ? null : stage.id)}
-                className={`p-3 rounded-xl border text-left transition-all cursor-pointer relative ${
+                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer relative min-h-[96px] flex flex-col justify-between ${
                   isActive
                     ? "bg-blue-50/70 dark:bg-blue-950/40 border-blue-400 dark:border-blue-600 ring-2 ring-blue-500/20 shadow-xs"
                     : isCompleted
@@ -834,19 +867,21 @@ export function ActiveInvestigationHUD({
                     : "bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 opacity-70 hover:opacity-100"
                 }`}
               >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[10px] font-bold font-mono text-slate-400">0{stage.id + 1}</span>
-                  {isCompleted ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  ) : isActive ? (
-                    <Loader2 className="w-4 h-4 text-blue-600 dark:text-blue-400 animate-spin" />
-                  ) : (
-                    <Clock className="w-3.5 h-3.5 text-slate-400" />
-                  )}
-                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-[10px] font-bold font-mono text-slate-400">0{stage.id + 1}</span>
+                    {isCompleted ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    ) : isActive ? (
+                      <Loader2 className="w-4 h-4 text-blue-600 dark:text-blue-400 animate-spin" />
+                    ) : (
+                      <Clock className="w-3.5 h-3.5 text-slate-400" />
+                    )}
+                  </div>
 
-                <div className="font-bold text-xs text-slate-900 dark:text-slate-100 leading-tight">
-                  {stage.shortName}
+                  <div className="font-bold text-[11px] xl:text-xs text-slate-900 dark:text-slate-100 leading-tight line-clamp-2">
+                    {stage.shortName}
+                  </div>
                 </div>
 
                 <div className="mt-2 flex items-center justify-between">

@@ -2258,12 +2258,35 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
 
     engine_name = "BetB2B" if ("22match" in target_domain or "22bet" in target_domain) else "centralized"
 
-    s54_bullets = [
-        ("Architecture & Infrastructure", f"The investigated target {target_domain} functions as an active mirror and reverse-proxy deployment for the offshore {brand_disp} platform, hosted on an Angie edge web server{ip_disp}{affiliate_str}."),
-        ("User Interface & Game Types", f"The website is designed for both mobile and desktop browsers, giving users two main areas to place real-money bets: Sports Betting (live {sports_disp}) and Online Casino ({casinos_disp})."),
-        ("Payment & Cashier Gateway", "User deposits are processed through an integrated cashier utilizing dynamic Indian UPI QR codes and P2P intermediary bank accounts, requiring a 12-digit UTR confirmation to credit wallet balances."),
-        ("Core Engine & Settlement", f"All stakes, real-time odds, and outcome settlements are managed centrally via the {engine_name} betting engine, as mapped in the Section 5.4 workflow diagram below.")
-    ]
+    spec_path = os.path.join(output_dir, "workflow_spec.json")
+    custom_spec = None
+    if os.path.exists(spec_path):
+        try:
+            with open(spec_path, "r", encoding="utf-8") as f:
+                custom_spec = json.load(f)
+        except Exception:
+            pass
+
+    if custom_spec and custom_spec.get("section_5_4_bullets"):
+        s54_bullets = []
+        for b in custom_spec["section_5_4_bullets"]:
+            if isinstance(b, dict):
+                s54_bullets.append((b.get("title", "Component"), b.get("description", "")))
+            elif isinstance(b, (list, tuple)) and len(b) >= 2:
+                s54_bullets.append((str(b[0]), str(b[1])))
+            elif isinstance(b, str):
+                if ":" in b:
+                    parts = b.split(":", 1)
+                    s54_bullets.append((parts[0].strip(), parts[1].strip()))
+                else:
+                    s54_bullets.append(("Component", b.strip()))
+    else:
+        s54_bullets = [
+            ("Architecture & Infrastructure", f"The investigated target {target_domain} functions as an active mirror and reverse-proxy deployment for the offshore {brand_disp} platform, hosted on an Angie edge web server{ip_disp}{affiliate_str}."),
+            ("User Interface & Game Types", f"The website is designed for both mobile and desktop browsers, giving users two main areas to place real-money bets: Sports Betting (live {sports_disp}) and Online Casino ({casinos_disp})."),
+            ("Payment & Cashier Gateway", "User deposits are processed through an integrated cashier utilizing dynamic Indian UPI QR codes and P2P intermediary bank accounts, requiring a 12-digit UTR confirmation to credit wallet balances."),
+            ("Core Engine & Settlement", f"All stakes, real-time odds, and outcome settlements are managed centrally via the {engine_name} betting engine, as mapped in the Section 5.4 workflow diagram below.")
+        ]
 
     for b_title, b_desc in s54_bullets:
         p_b = doc.add_paragraph()
@@ -2287,22 +2310,35 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
 
     wf_img_path = os.path.join(output_dir, "workflow_diagram.png")
     try:
-        slabs_disp = ", ".join(mule.get("deposit_slabs", [])) if mule.get("deposit_slabs") else ""
-        if not slabs_disp and mule.get("min_deposit"):
-            slabs_disp = f"Min: Rs. {mule['min_deposit']}"
-        merchant_str = mule.get("account_holder_name") or (upis[0] if upis else None)
+        # If custom spec exists, regenerate or ensure custom spec diagram
+        if custom_spec and custom_spec.get("root_nodes") and custom_spec.get("pillars"):
+            if not os.path.exists(wf_img_path) or os.path.getsize(wf_img_path) == 0:
+                generate_workflow_diagram(
+                    domain=custom_spec.get("domain") or red_dom or target_domain,
+                    url=custom_spec.get("url") or target_url,
+                    app_type=origin_type_str,
+                    archetype_label=custom_spec.get("archetype_label"),
+                    root_nodes=custom_spec.get("root_nodes"),
+                    pillars=custom_spec.get("pillars"),
+                    output_path=wf_img_path
+                )
+        elif not os.path.exists(wf_img_path) or os.path.getsize(wf_img_path) == 0:
+            slabs_disp = ", ".join(mule.get("deposit_slabs", [])) if mule.get("deposit_slabs") else ""
+            if not slabs_disp and mule.get("min_deposit"):
+                slabs_disp = f"Min: Rs. {mule['min_deposit']}"
+            merchant_str = mule.get("account_holder_name") or (upis[0] if upis else None)
 
-        generate_workflow_diagram(
-            domain=red_dom or target_domain,
-            url=target_url,
-            app_type=origin_type_str,
-            detected_games=detected_casinos if detected_casinos else None,
-            sports_categories=detected_sports if detected_sports else None,
-            payment_methods=modes if modes else None,
-            merchant_details=merchant_str,
-            deposit_limits=slabs_disp if slabs_disp else None,
-            output_path=wf_img_path
-        )
+            generate_workflow_diagram(
+                domain=red_dom or target_domain,
+                url=target_url,
+                app_type=origin_type_str,
+                detected_games=detected_casinos if detected_casinos else None,
+                sports_categories=detected_sports if detected_sports else None,
+                payment_methods=modes if modes else None,
+                merchant_details=merchant_str,
+                deposit_limits=slabs_disp if slabs_disp else None,
+                output_path=wf_img_path
+            )
     except Exception as e_wf:
         logging.warning(f"Workflow diagram generation warning: {e_wf}")
 

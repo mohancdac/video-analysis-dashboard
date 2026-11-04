@@ -1406,27 +1406,58 @@ def generate_section_5_4_narrative(profile: Dict[str, Any], task_id: Optional[in
     ]
 
 
-def get_task_workflow_diagram(task_id: int, regenerate: bool = False) -> Dict[str, Any]:
+def get_task_workflow_diagram(task_id: int, regenerate: bool = False, reset: bool = False) -> Dict[str, Any]:
     """
     Retrieves or dynamically generates the official Section 5.4 / ANN-07 Technical Architecture
     and User Journey Workflow Diagram tailored to the specific target website structure.
+    Supports ?reset=true to discard analyst edits and revert to crawler baseline.
     """
     output_dir = os.path.join(OUTPUTS_DIR, str(task_id))
     os.makedirs(output_dir, exist_ok=True)
     diagram_path = os.path.join(output_dir, "workflow_diagram.png")
-    
-    # 1. Profile site structure and archetype
+    drawio_path = os.path.join(output_dir, "workflow_diagram.drawio")
+    spec_path = os.path.join(output_dir, "workflow_spec.json")
+
+    # If reset requested, purge analyst customization
+    if reset and os.path.exists(spec_path):
+        try:
+            os.remove(spec_path)
+            regenerate = True
+            logger.info(f"Task #{task_id}: Removed custom workflow_spec.json to revert to crawler baseline.")
+        except Exception as e:
+            logger.warning(f"Could not remove {spec_path}: {e}")
+
+    # 1. Profile site structure and baseline archetype
     profile = extract_site_workflow_archetype(task_id)
     clean_domain = profile["domain"]
     target_url = profile["url"]
     archetype_label = profile["archetype_label"]
     root_nodes = profile["root_nodes"]
     pillars = profile["pillars"]
+    section_5_4_bullets = generate_section_5_4_narrative(profile, task_id=task_id)
+    is_customized = False
 
-    # 2. Generate if not exists or if requested
+    # Check for analyst custom spec
+    if os.path.exists(spec_path):
+        try:
+            with open(spec_path, "r", encoding="utf-8") as f:
+                saved_spec = json.load(f)
+            if saved_spec.get("root_nodes"):
+                root_nodes = saved_spec["root_nodes"]
+            if saved_spec.get("pillars"):
+                pillars = saved_spec["pillars"]
+            if saved_spec.get("archetype_label"):
+                archetype_label = saved_spec["archetype_label"]
+            if saved_spec.get("section_5_4_bullets"):
+                section_5_4_bullets = saved_spec["section_5_4_bullets"]
+            is_customized = True
+        except Exception as spec_err:
+            logger.warning(f"Failed to read custom workflow_spec.json for task {task_id}: {spec_err}")
+
+    # 2. Generate if not exists, if empty, or if requested
     if regenerate or not os.path.exists(diagram_path) or os.path.getsize(diagram_path) == 0:
         try:
-            from engine.workflow_diagram_generator import generate_workflow_diagram
+            from engine.workflow_diagram_generator import generate_workflow_diagram, generate_drawio_xml
             generate_workflow_diagram(
                 domain=clean_domain,
                 url=target_url,
@@ -1436,6 +1467,16 @@ def get_task_workflow_diagram(task_id: int, regenerate: bool = False) -> Dict[st
                 pillars=pillars,
                 output_path=diagram_path
             )
+            try:
+                generate_drawio_xml(
+                    domain=clean_domain,
+                    archetype_label=archetype_label,
+                    root_nodes=root_nodes,
+                    pillars=pillars,
+                    output_path=drawio_path
+                )
+            except Exception as d_err:
+                logger.debug(f"Draw.io XML generation notice: {d_err}")
         except Exception as e:
             logger.error(f"Failed to generate workflow diagram for task {task_id}: {e}")
             return {
@@ -1447,15 +1488,11 @@ def get_task_workflow_diagram(task_id: int, regenerate: bool = False) -> Dict[st
 
     file_size_kb = round(os.path.getsize(diagram_path) / 1024, 1) if os.path.exists(diagram_path) else 0
 
-    # Build backward-compatible pillar items dictionary for older frontends if needed
     legacy_pillars_dict = {
         "casino_games": profile["detected_casinos"] or ["Worli Matka", "Andar Bahar", "Roulette"],
         "sports_betting": profile["detected_sports"] or ["Cricket", "Football", "Tennis"],
         "payment_cashier": profile["payment_methods"]
     }
-
-    # Generate Section 5.4 4-Pillar Narrative
-    section_5_4_bullets = generate_section_5_4_narrative(profile, task_id=task_id)
 
     return {
         "status": "ready",
@@ -1468,9 +1505,111 @@ def get_task_workflow_diagram(task_id: int, regenerate: bool = False) -> Dict[st
         "resolution": "300 DPI High-Definition Canvas",
         "archetype": profile["archetype"],
         "archetype_label": archetype_label,
+        "root_nodes": root_nodes,
         "pillars": pillars,
         "pillars_dict": legacy_pillars_dict,
         "section_5_4_bullets": section_5_4_bullets,
+        "is_customized": is_customized,
+        "compliance": {
+            "ogai_section": "Section 5.4",
+            "annexure_code": "ANN-07",
+            "requirement_name": "Technical Architecture & User Journey Flowchart",
+            "legal_mandate": "Mandatory Requirement for TA - CDAC Hyderabad / OGAI Review Guidelines",
+            "reassessment_mitigation": "Directly resolves Section 5.4 omission that caused 56 report reassessments in 7th OGAI cycle."
+        }
+    }
+
+
+def save_custom_workflow_diagram(task_id: int, spec: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Saves the analyst's customized component nodes, verticals, and Section 5.4 narrative,
+    and immediately compiles the 300-DPI high-res diagram and Draw.io XML for report insertion.
+    """
+    from datetime import datetime, timezone
+    output_dir = os.path.join(OUTPUTS_DIR, str(task_id))
+    os.makedirs(output_dir, exist_ok=True)
+    diagram_path = os.path.join(output_dir, "workflow_diagram.png")
+    drawio_path = os.path.join(output_dir, "workflow_diagram.drawio")
+    spec_path = os.path.join(output_dir, "workflow_spec.json")
+
+    # Baseline profile for fallback fields
+    profile = extract_site_workflow_archetype(task_id)
+    clean_domain = profile["domain"]
+    target_url = profile["url"]
+
+    archetype_label = spec.get("archetype_label") or profile["archetype_label"]
+    root_nodes = spec.get("root_nodes") or profile["root_nodes"]
+    pillars = spec.get("pillars") or profile["pillars"]
+    section_5_4_bullets = spec.get("section_5_4_bullets") or generate_section_5_4_narrative(profile, task_id=task_id)
+
+    # Save to workflow_spec.json
+    spec_data = {
+        "task_id": task_id,
+        "domain": clean_domain,
+        "url": target_url,
+        "archetype": profile["archetype"],
+        "archetype_label": archetype_label,
+        "root_nodes": root_nodes,
+        "pillars": pillars,
+        "section_5_4_bullets": section_5_4_bullets,
+        "updated_at": datetime.now(timezone.utc).isoformat()
+    }
+    with open(spec_path, "w", encoding="utf-8") as f:
+        json.dump(spec_data, f, indent=2, ensure_ascii=False)
+
+    # Compile high-definition canvas
+    from engine.workflow_diagram_generator import generate_workflow_diagram, generate_drawio_xml
+    generate_workflow_diagram(
+        domain=clean_domain,
+        url=target_url,
+        app_type="Online Money Game / Wagering Service",
+        archetype_label=archetype_label,
+        root_nodes=root_nodes,
+        pillars=pillars,
+        output_path=diagram_path
+    )
+
+    # Compile Draw.io XML
+    try:
+        generate_drawio_xml(
+            domain=clean_domain,
+            archetype_label=archetype_label,
+            root_nodes=root_nodes,
+            pillars=pillars,
+            output_path=drawio_path
+        )
+    except Exception as d_err:
+        logger.debug(f"Draw.io XML generation notice: {d_err}")
+
+    # Sync into final_summary.json if present
+    final_sum_path = os.path.join(output_dir, "final_summary.json")
+    if os.path.exists(final_sum_path):
+        try:
+            with open(final_sum_path, "r", encoding="utf-8") as f:
+                fsum = json.load(f)
+            fsum["section_5_4_bullets"] = section_5_4_bullets
+            with open(final_sum_path, "w", encoding="utf-8") as f:
+                json.dump(fsum, f, indent=2, ensure_ascii=False)
+        except Exception as fsum_err:
+            logger.debug(f"Could not update final_summary.json: {fsum_err}")
+
+    file_size_kb = round(os.path.getsize(diagram_path) / 1024, 1) if os.path.exists(diagram_path) else 0
+
+    return {
+        "status": "ready",
+        "task_id": task_id,
+        "domain": clean_domain,
+        "url": target_url,
+        "diagram_url": f"/outputs/{task_id}/workflow_diagram.png",
+        "diagram_filename": "workflow_diagram.png",
+        "file_size_kb": file_size_kb,
+        "resolution": "300 DPI High-Definition Canvas",
+        "archetype": profile["archetype"],
+        "archetype_label": archetype_label,
+        "root_nodes": root_nodes,
+        "pillars": pillars,
+        "section_5_4_bullets": section_5_4_bullets,
+        "is_customized": True,
         "compliance": {
             "ogai_section": "Section 5.4",
             "annexure_code": "ANN-07",

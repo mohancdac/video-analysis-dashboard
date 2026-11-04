@@ -11,10 +11,26 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
 
   useEffect(() => {
-    if (!isLoaded) return;
+    if (!isLoaded) {
+      // Safety fail-safe: never let the verification screen hang for more than 1.5s
+      const timer = setTimeout(() => {
+        if (!isAuthenticated && pathname !== "/login") {
+          if (typeof window !== "undefined") {
+            window.location.href = "/login";
+          }
+        }
+      }, 1500);
+      return () => clearTimeout(timer);
+    }
 
     if (!isAuthenticated && pathname !== "/login") {
       router.replace("/login");
+      const fallbackTimer = setTimeout(() => {
+        if (typeof window !== "undefined" && window.location.pathname !== "/login") {
+          window.location.href = "/login";
+        }
+      }, 500);
+      return () => clearTimeout(fallbackTimer);
     }
   }, [isLoaded, isAuthenticated, pathname, router]);
 

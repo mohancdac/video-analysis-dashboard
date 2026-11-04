@@ -14,6 +14,8 @@ const allowedOrigins = [
   "127.0.0.1:3000",
   "0.0.0.0",
   "0.0.0.0:3000",
+  "172.20.168.225",
+  "172.20.168.225:3000",
   ...localIps,
   ...localIps.map((ip) => `${ip}:3000`),
   // Also include standard private network IP patterns

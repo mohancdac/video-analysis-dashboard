@@ -103,7 +103,11 @@ const QUICK_PRESETS = [
   { label: "+ 12-Digit UTR Entry", targetType: "cashier", text: "Submit 12-Digit Banking UTR Number", bold: false },
   { label: "+ Instant Wallet Credit", targetType: "cashier", text: "Wallet Balance Updated (₹ Real-Money Available)", bold: true, terminal: true },
   { label: "+ WhatsApp Khaiwal", targetType: "satta", text: "WhatsApp Channel Direct Number Booking", bold: true },
-  { label: "+ APK Direct Download", targetType: "apk", text: "Download Signed Android APK Package", bold: true }
+  { label: "+ APK Direct Download", targetType: "apk", text: "Download Signed Android APK Package", bold: true },
+  { label: "+ Video OCR Deal", targetType: "social", text: "Frame-by-Frame OCR & Deal Attribution", bold: true },
+  { label: "+ Pinned Referral Link", targetType: "social", text: "Affiliate Tracking Link via Pinned Comments", bold: true },
+  { label: "+ Telegram VIP Channel", targetType: "social", text: "Telegram Private Broadcaster / VIP Channel", bold: false },
+  { label: "+ Promoter CPA Bounty", targetType: "cashier", text: "Promoter CPA Bounty / Commission Settlement", bold: true, terminal: true }
 ];
 
 export function WorkflowDiagramTab({
@@ -443,8 +447,11 @@ export function WorkflowDiagramTab({
       const sportsIdx = pillars.findIndex((p) => p.title.toLowerCase().includes("sports") || p.title.toLowerCase().includes("book"));
       if (sportsIdx !== -1) targetIdx = sportsIdx;
     } else if (preset.targetType === "cashier") {
-      const cashIdx = pillars.findIndex((p) => p.title.toLowerCase().includes("cash") || p.title.toLowerCase().includes("pay") || p.title.toLowerCase().includes("financial"));
+      const cashIdx = pillars.findIndex((p) => p.title.toLowerCase().includes("cash") || p.title.toLowerCase().includes("pay") || p.title.toLowerCase().includes("financial") || p.title.toLowerCase().includes("monetization"));
       if (cashIdx !== -1) targetIdx = cashIdx;
+    } else if (preset.targetType === "social") {
+      const socialIdx = pillars.findIndex((p) => p.title.toLowerCase().includes("video") || p.title.toLowerCase().includes("referral") || p.title.toLowerCase().includes("funnel") || p.title.toLowerCase().includes("telemetry"));
+      if (socialIdx !== -1) targetIdx = socialIdx;
     }
 
     addPillarNode(targetIdx, preset.text, preset.bold, preset.terminal);
@@ -574,8 +581,8 @@ export function WorkflowDiagramTab({
           <div className="flex items-start gap-2.5 max-w-4xl">
             <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
             <div className="text-xs leading-relaxed text-emerald-900 dark:text-emerald-200">
-              <span className="font-bold">Court & MeitY Section 5.4 Mandatory Mandate: </span>
-              In the 7th OGAI cycle, 56 out of 125 manual submissions faced reassessment due to missing or inaccurate technical architecture diagrams. This Studio guarantees that every vertical (Casino, Sportsbook, Cashier Rails) accurately mirrors the target website, with automatic integration into Section 5.4 of the generated Word and PDF reports.
+              <span className="font-bold">Section 5.4 Architecture Verification: </span>
+              Ensures all captured functional components (Casino, Sportsbook, Cashier Rails) accurately reflect the target website, with automatic synchronization into Section 5.4 of the generated report.
             </div>
           </div>
           {data?.is_customized && (

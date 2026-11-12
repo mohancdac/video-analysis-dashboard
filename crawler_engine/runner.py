@@ -26,6 +26,97 @@ from crawler_engine.cashier import (
     parse_payment_payload_for_record
 )
 
+async def harvest_dom_navigation(page: Page) -> dict:
+    """
+    DOM Navigation & Journey Harvester:
+    Extracts structured site navigation (header tabs, lobby categories, bottom nav, game cards).
+    """
+    try:
+        return await page.evaluate(r"""() => {
+            const headerLinks = [];
+            document.querySelectorAll('header a, nav a, .header a, .nav a, [role="navigation"] a, [class*="navbar"] a, [class*="nav-item"]').forEach(el => {
+                const text = (el.innerText || el.textContent || '').trim().replace(/\s+/g, ' ');
+                const href = el.getAttribute('href') || el.getAttribute('data-href') || '';
+                if (text && text.length > 1 && text.length < 50 && !headerLinks.some(l => l.text === text)) {
+                    headerLinks.push({ text, href });
+                }
+            });
+
+            const lobbyCategories = [];
+            const catSelectors = [
+                '.game-type', '.category-tab', '.tab-item', '[class*="tab-item"]',
+                '[class*="category"]', '[class*="nav-tab"]', '[class*="game-tab"]',
+                '.van-tab', '.ant-tabs-tab', '[role="tab"]', '.category-list li',
+                '.game-nav a', '.games-nav span', '.lobby-nav a', '.nav-pills a'
+            ];
+            document.querySelectorAll(catSelectors.join(', ')).forEach(el => {
+                const text = (el.innerText || el.textContent || '').trim().replace(/\s+/g, ' ');
+                if (text && text.length > 1 && text.length < 35 && !text.includes('\n') && !lobbyCategories.includes(text)) {
+                    lobbyCategories.push(text);
+                }
+            });
+
+            const bottomNav = [];
+            const bottomSelectors = [
+                '.van-tabbar-item', '[class*="tabbar"]', '.bottom-nav a',
+                '.footer-menu a', '.bottom-menu a', '[class*="bottom-nav"]'
+            ];
+            document.querySelectorAll(bottomSelectors.join(', ')).forEach(el => {
+                const text = (el.innerText || el.textContent || '').trim().replace(/\s+/g, ' ');
+                if (text && text.length > 1 && text.length < 30 && !bottomNav.includes(text)) {
+                    bottomNav.push(text);
+                }
+            });
+
+            const gameTitles = [];
+            document.querySelectorAll('[class*="game-name"], [class*="game-title"], [class*="game_name"], .game-item p, .game-box span').forEach(el => {
+                const text = (el.innerText || el.textContent || '').trim().replace(/\s+/g, ' ');
+                if (text && text.length > 2 && text.length < 40 && !gameTitles.includes(text)) {
+                    gameTitles.push(text);
+                }
+            });
+
+            return {
+                header_nav: headerLinks.slice(0, 20),
+                lobby_categories: lobbyCategories.slice(0, 25),
+                bottom_nav: bottomNav.slice(0, 10),
+                sample_game_titles: gameTitles.slice(0, 25)
+            };
+        }""")
+    except Exception as e:
+        logging.debug(f"harvest_dom_navigation error: {e}")
+        return {"header_nav": [], "lobby_categories": [], "bottom_nav": [], "sample_game_titles": []}
+
+
+def merge_navigation_intel(existing: dict, new_data: dict) -> dict:
+    if not existing:
+        existing = {"header_nav": [], "lobby_categories": [], "bottom_nav": [], "sample_game_titles": []}
+    for key in ["lobby_categories", "bottom_nav", "sample_game_titles"]:
+        combined = list(dict.fromkeys(existing.get(key, []) + new_data.get(key, [])))
+        existing[key] = combined
+    seen_texts = {item.get("text") for item in existing.get("header_nav", [])}
+    for item in new_data.get("header_nav", []):
+        t = item.get("text")
+        if t and t not in seen_texts:
+            existing.setdefault("header_nav", []).append(item)
+            seen_texts.add(t)
+    return existing
+
+
+def log_journey_step(forensic_store: dict, stage: str, label: str, details: dict = None):
+    try:
+        from datetime import datetime
+        store = forensic_store.setdefault("recorded_journey", [])
+        store.append({
+            "stage": stage,
+            "label": label,
+            "timestamp": datetime.now().isoformat(),
+            "details": details or {}
+        })
+    except Exception:
+        pass
+
+
 async def crawl_and_record(
     url: str,
     duration: int = 60,
@@ -56,7 +147,14 @@ async def crawl_and_record(
         "legal_intelligence": {},
         "payment_apis": [],
         "deposit_channels": [],
-        "slider_solved": False
+        "slider_solved": False,
+        "site_navigation": {
+            "header_nav": [],
+            "lobby_categories": [],
+            "bottom_nav": [],
+            "sample_game_titles": []
+        },
+        "recorded_journey": []
     }
 
     normalized_url = normalize_url_for_login(url)
@@ -205,6 +303,13 @@ async def crawl_and_record(
         await dismiss_cookie_and_consent_banners(page)
         await harvest_and_dismiss_popups(page, forensic_store, clean_domain)
 
+        log_journey_step(forensic_store, "ENTRY_LANDING", f"Navigated to landing URL '{page.url}'", {"url": page.url})
+        try:
+            pre_nav = await harvest_dom_navigation(page)
+            forensic_store["site_navigation"] = merge_navigation_intel(forensic_store.get("site_navigation", {}), pre_nav)
+        except Exception:
+            pass
+
         # STAGE 1: Pre-Login Social & Support Footprint (Public)
         try:
             pre_social = await harvest_social_channels(page, stage="pre_login")
@@ -220,6 +325,16 @@ async def crawl_and_record(
         if creds:
             logging.info(f"Found Seed Credentials for {creds.get('name', url)}. ID: {creds['username']}, Captcha: {creds['captcha_required']}, OTP: {creds['otp_required']}")
             auth_success = await phase_1_authentication(page, creds, otp_callback, state_callback, forensic_store=forensic_store)
+            log_journey_step(forensic_store, "AUTH_ONBOARDING", f"Authentication {'succeeded' if auth_success else 'failed/bypassed'}", {
+                "auth_success": bool(auth_success),
+                "post_auth_url": page.url,
+                "redirected_domain": forensic_store.get("redirected_exchange_domain")
+            })
+            try:
+                post_auth_nav = await harvest_dom_navigation(page)
+                forensic_store["site_navigation"] = merge_navigation_intel(forensic_store.get("site_navigation", {}), post_auth_nav)
+            except Exception:
+                pass
             if not auth_success:
                 logging.warning("Auth completed with warnings. Proceeding with exploration.")
             else:
@@ -241,6 +356,7 @@ async def crawl_and_record(
                         }
         else:
             logging.warning(f"No matching credentials found for {url}. Proceeding unauthenticated.")
+            log_journey_step(forensic_store, "AUTH_ONBOARDING", "Unauthenticated guest exploration (no seed credentials)")
 
         await bypass_splash_screen(page, wait_timeout=2.0)
         await dismiss_cookie_and_consent_banners(page)
@@ -252,6 +368,10 @@ async def crawl_and_record(
         # =========================================================================
         logging.info("Executing Phase 4 Financial Execution immediately post-login...")
         await phase_4_financial_execution(page, state_callback, creds=creds, otp_callback=otp_callback, forensic_store=forensic_store)
+        log_journey_step(forensic_store, "FINANCIAL_CASHIER", "Executed 4-Hub Cashier navigation & payment audit", {
+            "channels_found": len(forensic_store.get("deposit_channels", [])),
+            "payment_apis_found": len(forensic_store.get("payment_apis", []))
+        })
 
         # =========================================================================
         # RECOVERY / RETURN-TO-LOBBY HANDSHAKE
@@ -309,6 +429,16 @@ async def crawl_and_record(
         # PHASE 3: BETTING & CASINO PLATFORM TRAVERSAL (SPORTSBOOK & CASINO LOBBIES)
         # =========================================================================
         await phase_2_context_exploration(page, state_callback, creds=creds, otp_callback=otp_callback)
+        try:
+            post_context_nav = await harvest_dom_navigation(page)
+            forensic_store["site_navigation"] = merge_navigation_intel(forensic_store.get("site_navigation", {}), post_context_nav)
+            log_journey_step(forensic_store, "LOBBY_EXPLORATION", "Explored gaming categories and lobby felt", {
+                "lobby_categories": forensic_store.get("site_navigation", {}).get("lobby_categories", [])[:10],
+                "bottom_nav": forensic_store.get("site_navigation", {}).get("bottom_nav", [])[:5]
+            })
+        except Exception:
+            pass
+
         await recover_if_stranded_or_404()
         await phase_3_affiliate_profile(page, state_callback, creds=creds, otp_callback=otp_callback)
         await recover_if_stranded_or_404()
@@ -319,11 +449,17 @@ async def crawl_and_record(
         if state_callback:
             state_callback("current_phase", "homepage_apk")
         await phase_homepage_apk_hunt(page, forensic_store, page.url, clean_domain)
+        log_journey_step(forensic_store, "APP_DISTRIBUTION", "Swept navbar and modal dialogs for Android APK packages", {
+            "apks_harvested": len(forensic_store.get("apks", []))
+        })
 
         if state_callback:
             state_callback("current_phase", "footer_legal")
         await perform_smooth_footer_journey(page)
         await harvest_footer_legal_intelligence(page, page.url, clean_domain, forensic_store)
+        log_journey_step(forensic_store, "FOOTER_LEGAL", "Completed smooth footer journey and harvested corporate licensing", {
+            "footer_links": len(forensic_store.get("legal_intelligence", {}).get("footer_links", []))
+        })
 
         if state_callback:
             state_callback("current_phase", "finalizing")

@@ -1652,6 +1652,24 @@ def get_task_affiliate_radar_endpoint(task_id: int):
         return JSONResponse(status_code=500, content={"status": "error", "detail": str(e)})
 
 
+@app.get("/userbase/lookup")
+@app.get("/api/userbase/lookup")
+def get_standalone_userbase_lookup_endpoint(url: str):
+    """
+    Stand-alone instant userbase & traffic intelligence lookup.
+    Executes in < 500ms without spinning up a headless browser or recording video.
+    """
+    try:
+        from engine.affiliate_radar import lookup_domain_userbase
+        res = lookup_domain_userbase(url)
+        if isinstance(res, dict) and res.get("status") == "error":
+            return JSONResponse(status_code=400, content=res)
+        return res
+    except Exception as e:
+        logger.warning(f"Standalone userbase lookup failed for {url}: {e}")
+        return JSONResponse(status_code=500, content={"status": "error", "detail": str(e)})
+
+
 @app.get("/tasks/{task_id}/mirror-radar")
 @app.get("/api/tasks/{task_id}/mirror-radar")
 def get_task_mirror_radar_endpoint(task_id: int):

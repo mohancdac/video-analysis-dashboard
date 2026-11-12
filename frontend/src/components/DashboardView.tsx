@@ -36,7 +36,8 @@ import {
   ExternalLink,
   Copy,
   Check,
-  Workflow
+  Workflow,
+  Users
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -64,6 +65,7 @@ import { OgPratsMonitorView } from "./operations/OgPratsMonitorView";
 import { PastReportsArchiveView } from "./operations/PastReportsArchiveView";
 import { BenchmarkView } from "./operations/BenchmarkView";
 import { UserManagementView } from "./operations/UserManagementView";
+import { UserbaseLookupView } from "./operations/UserbaseLookupView";
 import { ActiveInvestigationHUD } from "./investigation/ActiveInvestigationHUD";
 import { useAuth } from "@/context/AuthContext";
 
@@ -362,6 +364,17 @@ export default function DashboardView() {
           <Sparkles className="w-3.5 h-3.5" />
           <span>Seed Benchmark Suite</span>
         </button>
+        <button
+          onClick={() => router.push("/?view=userbase_lookup")}
+          className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+            !taskId && activeView === "userbase_lookup"
+              ? "bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-xs font-bold"
+              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/50 dark:hover:bg-slate-800/40"
+          }`}
+        >
+          <Globe className="w-3.5 h-3.5" />
+          <span>Userbase Lookup</span>
+        </button>
       </div>
     </div>
   );
@@ -377,6 +390,7 @@ export default function DashboardView() {
         {activeView === "reports" && <PastReportsArchiveView />}
         {activeView === "benchmark" && <BenchmarkView />}
         {activeView === "users" && <UserManagementView />}
+        {activeView === "userbase_lookup" && <UserbaseLookupView />}
       </div>
     );
   }
@@ -655,14 +669,16 @@ export default function DashboardView() {
                 onClick={() => handleRetry(true)}
                 className="bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-all flex items-center gap-2 shadow-xs cursor-pointer"
               >
-                <span>⚡</span> Force Re-download
+                <Zap className="w-3.5 h-3.5" />
+                <span>Force Re-download</span>
               </button>
 
               <button
                 onClick={() => router.push("/?view=crawler")}
                 className="bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-bold text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
               >
-                <span>🌐</span> Web Investigator (Cookies)
+                <Globe className="w-3.5 h-3.5 text-blue-500" />
+                <span>Web Investigator (Cookies)</span>
               </button>
 
               <button
@@ -754,8 +770,8 @@ export default function DashboardView() {
               OCR Transcript Search
             </TabsTrigger>
             <TabsTrigger value="affiliate_radar" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:font-semibold data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
-              <Share2 className="w-3.5 h-3.5" />
-              Affiliate Radar
+              <Users className="w-3.5 h-3.5" />
+              Userbase
             </TabsTrigger>
             <TabsTrigger value="mirror_radar" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:font-semibold data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               <Radar className="w-3.5 h-3.5" />

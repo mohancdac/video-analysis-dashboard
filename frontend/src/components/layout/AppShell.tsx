@@ -21,8 +21,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Suspense fallback={<div className="w-72 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 hidden md:block" />}>
           <Sidebar />
         </Suspense>
-        <main className="flex-1 overflow-y-auto bg-slate-50/70 dark:bg-[#0b0f19] p-6 relative">
-          <div className="relative z-10 max-w-7xl mx-auto">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden bg-slate-50/70 dark:bg-[#0b0f19] p-6 relative">
+          <div className="relative z-10 max-w-7xl mx-auto w-full">
             {children}
           </div>
         </main>

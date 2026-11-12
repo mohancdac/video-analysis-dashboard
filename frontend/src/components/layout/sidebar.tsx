@@ -66,7 +66,7 @@ export function Sidebar() {
 
   const [tasks, setTasks] = useState<AnalysisTask[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
-  const [evidenceFilter, setEvidenceFilter] = useState("All Completed Cases 📁");
+  const [evidenceFilter, setEvidenceFilter] = useState("All Completed Cases");
   const [retryingTaskId, setRetryingTaskId] = useState<string | null>(null);
   const [stoppingTaskId, setStoppingTaskId] = useState<string | null>(null);
   const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null);
@@ -311,14 +311,14 @@ export function Sidebar() {
             className={cn(
               "w-full justify-start text-xs font-semibold h-9 transition-all cursor-pointer",
               !activeTaskId && activeView === "crawler"
-                ? "bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs border-transparent dark:bg-blue-600 dark:hover:bg-blue-500"
+                ? "bg-slate-900 hover:bg-slate-800 text-white font-semibold shadow-xs border-transparent dark:bg-slate-800 dark:text-white"
                 : "bg-white dark:bg-slate-900/50 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
             )}
             onClick={() => {
               router.push("/?view=crawler");
             }}
           >
-            <Globe className="w-3.5 h-3.5 mr-2 text-blue-500 dark:text-blue-400 shrink-0" />
+            <Globe className={cn("w-3.5 h-3.5 mr-2 shrink-0", !activeTaskId && activeView === "crawler" ? "text-blue-400" : "text-blue-500 dark:text-blue-400")} />
             <span className="truncate">Web Investigator</span>
           </Button>
 
@@ -327,14 +327,14 @@ export function Sidebar() {
             className={cn(
               "w-full justify-start text-xs font-semibold h-9 transition-all cursor-pointer",
               !activeTaskId && activeView === "upload"
-                ? "bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs border-transparent dark:bg-blue-600 dark:hover:bg-blue-500"
+                ? "bg-slate-900 hover:bg-slate-800 text-white font-semibold shadow-xs border-transparent dark:bg-slate-800 dark:text-white"
                 : "bg-white dark:bg-slate-900/50 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
             )}
             onClick={() => {
               router.push("/?view=upload");
             }}
           >
-            <UploadCloud className="w-3.5 h-3.5 mr-2 text-amber-500 dark:text-amber-400 shrink-0" />
+            <UploadCloud className={cn("w-3.5 h-3.5 mr-2 shrink-0", !activeTaskId && activeView === "upload" ? "text-amber-400" : "text-amber-500 dark:text-amber-400")} />
             <span className="truncate">Manual Evidence Upload</span>
           </Button>
 
@@ -343,14 +343,14 @@ export function Sidebar() {
             className={cn(
               "w-full justify-start text-xs font-semibold h-9 transition-all truncate cursor-pointer",
               !activeTaskId && activeView === "og_prats"
-                ? "bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs border-transparent dark:bg-blue-600 dark:hover:bg-blue-500"
+                ? "bg-slate-900 hover:bg-slate-800 text-white font-semibold shadow-xs border-transparent dark:bg-slate-800 dark:text-white"
                 : "bg-white dark:bg-slate-900/50 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
             )}
             onClick={() => {
               router.push("/?view=og_prats");
             }}
           >
-            <Radio className="w-3.5 h-3.5 mr-2 text-cyan-500 dark:text-cyan-400 shrink-0" />
+            <Radio className={cn("w-3.5 h-3.5 mr-2 shrink-0", !activeTaskId && activeView === "og_prats" ? "text-cyan-400" : "text-cyan-500 dark:text-cyan-400")} />
             <span className="truncate">OG-PRATS Web Monitor</span>
           </Button>
 
@@ -359,14 +359,14 @@ export function Sidebar() {
             className={cn(
               "w-full justify-start text-xs font-semibold h-9 transition-all truncate cursor-pointer",
               !activeTaskId && activeView === "reports"
-                ? "bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs border-transparent dark:bg-blue-600 dark:hover:bg-blue-500"
+                ? "bg-slate-900 hover:bg-slate-800 text-white font-semibold shadow-xs border-transparent dark:bg-slate-800 dark:text-white"
                 : "bg-white dark:bg-slate-900/50 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
             )}
             onClick={() => {
               router.push("/?view=reports");
             }}
           >
-            <ClipboardList className="w-3.5 h-3.5 mr-2 text-emerald-500 dark:text-emerald-400 shrink-0" />
+            <ClipboardList className={cn("w-3.5 h-3.5 mr-2 shrink-0", !activeTaskId && activeView === "reports" ? "text-emerald-400" : "text-emerald-500 dark:text-emerald-400")} />
             <span className="truncate">Past Reports Library</span>
           </Button>
 
@@ -375,17 +375,36 @@ export function Sidebar() {
             className={cn(
               "w-full justify-start text-xs font-semibold h-9 transition-all truncate cursor-pointer",
               !activeTaskId && activeView === "users"
-                ? "bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs border-transparent dark:bg-blue-600 dark:hover:bg-blue-500"
+                ? "bg-slate-900 hover:bg-slate-800 text-white font-semibold shadow-xs border-transparent dark:bg-slate-800 dark:text-white"
                 : "bg-white dark:bg-slate-900/50 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
             )}
             onClick={() => {
               router.push("/?view=users");
             }}
           >
-            <Users className="w-3.5 h-3.5 mr-2 text-indigo-500 dark:text-indigo-400 shrink-0" />
+            <Users className={cn("w-3.5 h-3.5 mr-2 shrink-0", !activeTaskId && activeView === "users" ? "text-indigo-400" : "text-indigo-500 dark:text-indigo-400")} />
             <span className="truncate">Users &amp; Team</span>
             <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80">
               {users.length}
+            </span>
+          </Button>
+
+          <Button
+            variant={!activeTaskId && activeView === "userbase_lookup" ? "default" : "outline"}
+            className={cn(
+              "w-full justify-start text-xs font-semibold h-9 transition-all truncate cursor-pointer",
+              !activeTaskId && activeView === "userbase_lookup"
+                ? "bg-slate-900 hover:bg-slate-800 text-white font-semibold shadow-xs border-transparent dark:bg-slate-800 dark:text-white"
+                : "bg-white dark:bg-slate-900/50 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
+            )}
+            onClick={() => {
+              router.push("/?view=userbase_lookup");
+            }}
+          >
+            <Globe className={cn("w-3.5 h-3.5 mr-2 shrink-0", !activeTaskId && activeView === "userbase_lookup" ? "text-blue-400" : "text-blue-500 dark:text-blue-400")} />
+            <span className="truncate">Instant Userbase Lookup</span>
+            <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/80">
+              Fast
             </span>
           </Button>
         </div>
@@ -575,10 +594,10 @@ export function Sidebar() {
                           <User className="w-2.5 h-2.5 text-blue-500" />
                           <span className="truncate max-w-[90px]">{task.investigator_name || "Satyam"}</span>
                         </span>
-                        {isKixo && <span className="text-amber-500 font-bold">⭐ Merchant QR</span>}
-                        {isGameexch && <span className="text-blue-500 font-bold">⭐ Verified Auth</span>}
+                        {isKixo && <span className="text-amber-600 dark:text-amber-400 font-semibold">Merchant QR</span>}
+                        {isGameexch && <span className="text-blue-600 dark:text-blue-400 font-semibold">Verified Auth</span>}
                         {task.status === "error" && (
-                          <span className="text-rose-500 font-medium">Failed • Click 🔄</span>
+                          <span className="text-rose-500 font-medium">Failed</span>
                         )}
                       </div>
                       {task.status === "processing" && (

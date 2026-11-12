@@ -2267,6 +2267,12 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         except Exception:
             pass
 
+    task_id_int = None
+    try:
+        task_id_int = int(forensic_data.get("case_metadata", {}).get("task_id", 0))
+    except Exception:
+        pass
+
     if custom_spec and custom_spec.get("section_5_4_bullets"):
         s54_bullets = []
         for b in custom_spec["section_5_4_bullets"]:
@@ -2280,6 +2286,19 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
                     s54_bullets.append((parts[0].strip(), parts[1].strip()))
                 else:
                     s54_bullets.append(("Component", b.strip()))
+    elif task_id_int:
+        try:
+            from crawler_engine.forensic_intel import extract_site_workflow_archetype, generate_section_5_4_narrative
+            arch_prof = extract_site_workflow_archetype(task_id_int)
+            narrative_items = generate_section_5_4_narrative(arch_prof, task_id=task_id_int)
+            s54_bullets = [(item["title"], item["description"]) for item in narrative_items]
+        except Exception:
+            s54_bullets = [
+                ("Architecture & Infrastructure", f"The investigated target {target_domain} functions as an active mirror and reverse-proxy deployment for the offshore {brand_disp} platform, hosted on an Angie edge web server{ip_disp}{affiliate_str}."),
+                ("User Interface & Game Types", f"The website is designed for both mobile and desktop browsers, giving users two main areas to place real-money bets: Sports Betting (live {sports_disp}) and Online Casino ({casinos_disp})."),
+                ("Payment & Cashier Gateway", "User deposits are processed through an integrated cashier utilizing dynamic Indian UPI QR codes and P2P intermediary bank accounts, requiring a 12-digit UTR confirmation to credit wallet balances."),
+                ("Core Engine & Settlement", f"All stakes, real-time odds, and outcome settlements are managed centrally via the {engine_name} betting engine, as mapped in the Section 5.4 workflow diagram below.")
+            ]
     else:
         s54_bullets = [
             ("Architecture & Infrastructure", f"The investigated target {target_domain} functions as an active mirror and reverse-proxy deployment for the offshore {brand_disp} platform, hosted on an Angie edge web server{ip_disp}{affiliate_str}."),
@@ -2323,22 +2342,63 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
                     output_path=wf_img_path
                 )
         elif not os.path.exists(wf_img_path) or os.path.getsize(wf_img_path) == 0:
-            slabs_disp = ", ".join(mule.get("deposit_slabs", [])) if mule.get("deposit_slabs") else ""
-            if not slabs_disp and mule.get("min_deposit"):
-                slabs_disp = f"Min: Rs. {mule['min_deposit']}"
-            merchant_str = mule.get("account_holder_name") or (upis[0] if upis else None)
+            if task_id_int:
+                try:
+                    from crawler_engine.forensic_intel import extract_site_workflow_archetype
+                    from engine.workflow_diagram_generator import generate_drawio_xml
+                    arch_prof = extract_site_workflow_archetype(task_id_int)
+                    generate_workflow_diagram(
+                        domain=arch_prof["domain"],
+                        url=arch_prof["url"],
+                        app_type=origin_type_str,
+                        archetype_label=arch_prof["archetype_label"],
+                        root_nodes=arch_prof["root_nodes"],
+                        pillars=arch_prof["pillars"],
+                        output_path=wf_img_path
+                    )
+                    drawio_p = os.path.join(output_dir, "workflow_diagram.drawio")
+                    generate_drawio_xml(
+                        domain=arch_prof["domain"],
+                        archetype_label=arch_prof["archetype_label"],
+                        root_nodes=arch_prof["root_nodes"],
+                        pillars=arch_prof["pillars"],
+                        output_path=drawio_p
+                    )
+                except Exception as ex_arch:
+                    logging.warning(f"Archetype diagram generation fallback: {ex_arch}")
+                    slabs_disp = ", ".join(mule.get("deposit_slabs", [])) if mule.get("deposit_slabs") else ""
+                    if not slabs_disp and mule.get("min_deposit"):
+                        slabs_disp = f"Min: Rs. {mule['min_deposit']}"
+                    merchant_str = mule.get("account_holder_name") or (upis[0] if upis else None)
 
-            generate_workflow_diagram(
-                domain=red_dom or target_domain,
-                url=target_url,
-                app_type=origin_type_str,
-                detected_games=detected_casinos if detected_casinos else None,
-                sports_categories=detected_sports if detected_sports else None,
-                payment_methods=modes if modes else None,
-                merchant_details=merchant_str,
-                deposit_limits=slabs_disp if slabs_disp else None,
-                output_path=wf_img_path
-            )
+                    generate_workflow_diagram(
+                        domain=red_dom or target_domain,
+                        url=target_url,
+                        app_type=origin_type_str,
+                        detected_games=detected_casinos if detected_casinos else None,
+                        sports_categories=detected_sports if detected_sports else None,
+                        payment_methods=modes if modes else None,
+                        merchant_details=merchant_str,
+                        deposit_limits=slabs_disp if slabs_disp else None,
+                        output_path=wf_img_path
+                    )
+            else:
+                slabs_disp = ", ".join(mule.get("deposit_slabs", [])) if mule.get("deposit_slabs") else ""
+                if not slabs_disp and mule.get("min_deposit"):
+                    slabs_disp = f"Min: Rs. {mule['min_deposit']}"
+                merchant_str = mule.get("account_holder_name") or (upis[0] if upis else None)
+
+                generate_workflow_diagram(
+                    domain=red_dom or target_domain,
+                    url=target_url,
+                    app_type=origin_type_str,
+                    detected_games=detected_casinos if detected_casinos else None,
+                    sports_categories=detected_sports if detected_sports else None,
+                    payment_methods=modes if modes else None,
+                    merchant_details=merchant_str,
+                    deposit_limits=slabs_disp if slabs_disp else None,
+                    output_path=wf_img_path
+                )
     except Exception as e_wf:
         logging.warning(f"Workflow diagram generation warning: {e_wf}")
 

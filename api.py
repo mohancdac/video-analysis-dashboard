@@ -2951,6 +2951,63 @@ def download_framework_zip():
     )
 
 
+@app.get("/api/download/similarity-csv")
+@app.get("/download/similarity-csv")
+def download_similarity_csv():
+    """Serves the 298 reference websites database as a CSV spreadsheet."""
+    csv_path = "exports/similarity_reference_298_websites.csv"
+    if not os.path.exists(csv_path):
+        return JSONResponse(status_code=404, content={"error": "Similarity sites CSV not found."})
+    return FileResponse(
+        csv_path,
+        media_type="text/csv",
+        filename="similarity_reference_298_websites.csv"
+    )
+
+
+@app.get("/api/download/similarity-links-csv")
+@app.get("/download/similarity-links-csv")
+def download_similarity_links_csv():
+    """Serves the similarity cross-linkage matches and score matrix as a CSV spreadsheet."""
+    csv_path = "exports/similarity_top_matches.csv"
+    if not os.path.exists(csv_path):
+        return JSONResponse(status_code=404, content={"error": "Similarity links CSV not found."})
+    return FileResponse(
+        csv_path,
+        media_type="text/csv",
+        filename="similarity_top_matches.csv"
+    )
+
+
+@app.get("/api/download/similarity-db")
+@app.get("/download/similarity-db")
+def download_similarity_db():
+    """Serves the standalone SQLite similarity database for offline cross-site checks on laptops."""
+    db_path = "exports/similarity.db"
+    if not os.path.exists(db_path):
+        return JSONResponse(status_code=404, content={"error": "Similarity SQLite database not found."})
+    return FileResponse(
+        db_path,
+        media_type="application/x-sqlite3",
+        filename="similarity.db"
+    )
+
+
+@app.get("/api/download/similarity-package")
+@app.get("/download/similarity-package")
+def download_similarity_package():
+    """Serves the complete 298-websites similarity dataset package (CSVs, SQLite DB, and PostgreSQL dump)."""
+    pkg_path = "exports/similarity_database_package.zip"
+    if not os.path.exists(pkg_path):
+        return JSONResponse(status_code=404, content={"error": "Similarity package zip not found."})
+    return FileResponse(
+        pkg_path,
+        media_type="application/zip",
+        filename="similarity_database_package.zip"
+    )
+
+
+
 
 
 

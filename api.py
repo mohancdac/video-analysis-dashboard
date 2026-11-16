@@ -2937,6 +2937,21 @@ def download_laptop_deployment_guide_docx():
     )
 
 
+@app.get("/api/download/framework-zip")
+@app.get("/download/framework-zip")
+def download_framework_zip():
+    """Serves the clean, portable 23 MB framework ZIP package with embedded database for laptop setup."""
+    zip_path = "exports/video_analysis_framework_package.zip"
+    if not os.path.exists(zip_path):
+        return JSONResponse(status_code=404, content={"error": "Framework zip package not found. Run scripts/build_laptop_zip_package.py first."})
+    return FileResponse(
+        zip_path,
+        media_type="application/zip",
+        filename="video_analysis_framework_package.zip"
+    )
+
+
+
 
 
 

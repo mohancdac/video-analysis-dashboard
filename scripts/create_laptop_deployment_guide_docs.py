@@ -345,9 +345,25 @@ def generate_laptop_deployment_guide():
     )
 
     # Phase 3
-    format_heading(doc, "Phase 3: Clone Code from GitLab or GitHub", level=1)
-    add_body_p(doc, "Choose Option A when connected to the C-DAC internal network/VPN, or Option B to clone from the private GitHub mirror:")
-    format_heading(doc, "Option A: From C-DAC Internal GitLab (Recommended inside C-DAC)", level=2)
+    format_heading(doc, "Phase 3: Get the Framework Code (ZIP Package vs Git Clone)", level=1)
+    add_body_p(doc, "You can either copy the portable 23 MB ZIP package directly to the laptop, or clone via Git:")
+    
+    format_heading(doc, "Option A: Portable ZIP Package (RECOMMENDED — FASTEST & NO GIT REQUIRED)", level=2)
+    add_callout_box(doc,
+        "Copy video_analysis_framework_package.zip (23 MB) via USB pendrive, LAN, or download. "
+        "It already includes the complete source code, zero-config SQLite database (video_analysis.db with 630+ past cases), "
+        "and pre-configured .env, so you can stand up the entire framework in minutes without needing Git or SSH credentials!",
+        level="success",
+        title="PORTABLE ZIP ADVANTAGE"
+    )
+    add_code_block(doc,
+        "# 3.1 Unzip the framework package:\n"
+        "unzip video_analysis_framework_package.zip\n\n"
+        "# 3.2 Enter the newly extracted directory:\n"
+        "cd video-analysis-dashboard"
+    )
+
+    format_heading(doc, "Option B: From C-DAC Internal GitLab (Inside C-DAC / VPN)", level=2)
     add_code_block(doc,
         "# Using SSH keys:\n"
         "git clone git@git-hyd.hyderabad.cdac.in:e-security/gaming-app-analysis.git\n\n"
@@ -356,7 +372,7 @@ def generate_laptop_deployment_guide():
         "# Navigate into the framework folder:\n"
         "cd gaming-app-analysis/video-analysis-dashboard"
     )
-    format_heading(doc, "Option B: From GitHub Mirror", level=2)
+    format_heading(doc, "Option C: From GitHub Mirror", level=2)
     add_code_block(doc,
         "git clone https://github.com/sahusatyam050/video-analysis-dashboard.git\n"
         "cd video-analysis-dashboard"

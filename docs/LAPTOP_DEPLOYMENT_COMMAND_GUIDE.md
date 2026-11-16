@@ -59,30 +59,40 @@ python3 --version  # Expected: Python 3.10, 3.11, or 3.12
 
 ---
 
-## Phase 3: Clone Repository from GitLab or GitHub
+## Phase 3: Get the Framework Code (ZIP File vs Git Clone)
 
-Choose **Option A** (C-DAC internal network) or **Option B** (GitHub mirror):
+You can either copy the **portable 23 MB ZIP package** directly to the laptop, or clone via Git:
 
-### Option A: From C-DAC Internal GitLab (Recommended inside C-DAC / VPN)
+### Option A: Using the Portable ZIP Package (**RECOMMENDED — FASTEST & NO GIT REQUIRED**)
+Copy `video_analysis_framework_package.zip` (23 MB) to your laptop via USB pendrive, LAN, or download link:
+```bash
+# 3.1 Unzip the framework package
+unzip video_analysis_framework_package.zip
+
+# 3.2 Enter the newly extracted directory
+cd video-analysis-dashboard
+```
+> **Bonus**: The ZIP package already comes bundled with the **zero-config SQLite database (`video_analysis.db` with 630+ past cases)** and **pre-configured `.env`**, so you can skip manual database copying!
+
+---
+
+### Option B: Clone from C-DAC Internal GitLab (Inside C-DAC / VPN)
 ```bash
 # Using SSH (if SSH keys are configured)
 git clone git@git-hyd.hyderabad.cdac.in:e-security/gaming-app-analysis.git
 
 # OR using HTTPS:
 git clone http://git-hyd.hyderabad.cdac.in/e-security/gaming-app-analysis.git
+
+# Navigate into the framework folder:
+cd gaming-app-analysis/video-analysis-dashboard
 ```
 
-### Option B: From GitHub Mirror
+---
+
+### Option C: Clone from GitHub Mirror
 ```bash
 git clone https://github.com/sahusatyam050/video-analysis-dashboard.git
-```
-
-### Enter the Project Directory:
-```bash
-# If cloned via monorepo (Option A):
-cd gaming-app-analysis/video-analysis-dashboard
-
-# If cloned via GitHub mirror (Option B):
 cd video-analysis-dashboard
 ```
 

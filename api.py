@@ -3007,6 +3007,35 @@ def download_similarity_package():
     )
 
 
+@app.get("/api/download/docker-guide-pdf")
+@app.get("/download/docker-guide-pdf")
+def download_docker_guide_pdf():
+    """Serves the printable PDF guide for hosting the dual-database Docker."""
+    pdf_path = "docs/DOCKER_DATABASE_HOSTING_GUIDE.pdf"
+    if not os.path.exists(pdf_path):
+        return JSONResponse(status_code=404, content={"error": "Docker guide PDF not found."})
+    return FileResponse(
+        pdf_path,
+        media_type="application/pdf",
+        filename="DOCKER_DATABASE_HOSTING_GUIDE.pdf"
+    )
+
+
+@app.get("/api/download/docker-guide-docx")
+@app.get("/download/docker-guide-docx")
+def download_docker_guide_docx():
+    """Serves the editable Word (DOCX) guide for hosting the dual-database Docker."""
+    docx_path = "docs/DOCKER_DATABASE_HOSTING_GUIDE.docx"
+    if not os.path.exists(docx_path):
+        return JSONResponse(status_code=404, content={"error": "Docker guide DOCX not found."})
+    return FileResponse(
+        docx_path,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        filename="DOCKER_DATABASE_HOSTING_GUIDE.docx"
+    )
+
+
+
 
 
 

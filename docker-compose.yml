@@ -1,18 +1,37 @@
 version: '3.8'
 
+# ==============================================================================
+# C-DAC Video Analysis & Forensic Intelligence Framework
+# PostgreSQL Dual-Database Docker Service (Turnkey Standup)
+#
+# Launches both databases automatically:
+#   1. 'video_analysis_db' (630+ cases, user scorecards, banking intelligence)
+#   2. 'similarity' (297+ reference websites, fingerprint graph, 248k crawl calls)
+#
+# Usage:
+#   docker-compose up -d db          # Start database in background
+#   docker-compose logs -f db        # Tail startup & restoration logs
+#   docker-compose down              # Stop container (data preserved in pgdata)
+#   docker-compose down -v           # Reset and wipe database volume completely
+# ==============================================================================
+
 services:
   db:
-    image: postgres:15
-    container_name: video_analysis_db
+    image: postgres:15-alpine
+    container_name: video_analysis_postgres
     restart: always
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: video_analysis_db
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./docker/init-db:/docker-entrypoint-initdb.d:ro
+      - ./exports/video_analysis_db_dump.sql.gz:/docker-entrypoint-initdb.d/video_analysis_db_dump.sql.gz:ro
+      - ./exports/similarity_db_dump.sql.gz:/docker-entrypoint-initdb.d/similarity_db_dump.sql.gz:ro
 
 volumes:
   pgdata:
+    name: video_analysis_pgdata

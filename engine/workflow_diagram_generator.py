@@ -140,50 +140,42 @@ def generate_workflow_diagram(
                     ]
                 }
             ]
-        else:
-            d_games = detected_games or ["Aviator (Crash Game)", "JetX Multiplier", "Andar Bahar / Teen Patti", "Mega Wheel / 777 Slots"]
-            d_sports = sports_categories or ["Cricket", "Football", "Tennis", "Basketball", "Esports", "Others"]
-            d_pay = payment_methods or ["UPI", "Bank Transfer", "QR Payment", "Cryptocurrency"]
-            dep_slab = deposit_limits or "₹300 - ₹50,000"
-
-            pillars = [
-                {
+        elif detected_games or sports_categories or payment_methods:
+            pillars = []
+            if detected_games:
+                pillars.append({
                     "title": "Casino / Instant Games",
                     "nodes": [
                         {"text": "Select Instant Game", "bold": False},
-                        {"text": d_games[0] if len(d_games) > 0 else "Aviator", "bold": True},
-                        {"text": d_games[1] if len(d_games) > 1 else "JetX", "bold": False},
-                        {"text": d_games[2] if len(d_games) > 2 else "Andar Bahar Live", "bold": False},
-                        {"text": d_games[3] if len(d_games) > 3 else "Mega Wheel / Slots", "bold": False},
+                        {"text": detected_games[0], "bold": True},
                         {"text": "Play Game\n(Real Money Wager)", "bold": True, "terminal": True}
                     ]
-                },
-                {
-                    "title": "Sports",
+                })
+            if sports_categories:
+                pillars.append({
+                    "title": "Sportsbook",
                     "nodes": [
-                        {"text": "Select Category", "bold": True, "bullets": d_sports[:6]},
-                        {"text": "Select Tournament &\nMatch Event", "bold": False},
-                        {"text": "Choose Betting Market\n(Match Odds / Fancy / Session)", "bold": False},
-                        {"text": "Odds Displayed\nEnter Stake Amount\nClick 'Bet'", "bold": False},
-                        {"text": "Place Bet", "bold": True},
-                        {"text": "Bet Added to\n'My Bets'", "bold": True, "terminal": True}
+                        {"text": "Select Category", "bold": True, "bullets": sports_categories[:4]},
+                        {"text": "Odds Displayed & Stake Placed", "bold": False},
+                        {"text": "Bet Added to 'My Bets'", "bold": True, "terminal": True}
                     ]
-                },
-                {
-                    "title": "Wallet / Deposit",
+                })
+            if payment_methods:
+                pillars.append({
+                    "title": "Cashier & Financial Rails",
                     "nodes": [
-                        {"text": "Tap Wallet Balance (₹0.00)\nTap Deposit", "bold": False},
-                        {"text": f"Select Deposit Amount\n({dep_slab})", "bold": False},
-                        {"text": "Choose Payment Method", "bold": True, "bullets": d_pay[:4]},
-                        {"text": "Merchant UPI ID /\nQR Code Generated", "bold": True},
-                        {"text": "Complete Payment\nvia Banking App", "bold": False},
-                        {"text": "Submit 12-Digit UTR /\nRef Number", "bold": False},
-                        {"text": "Wallet Balance Updated\n(Funds Available for Bets)", "bold": True, "terminal": True}
+                        {"text": "Tap Wallet & Deposit", "bold": False},
+                        {"text": f"Payment Rail: {payment_methods[0]}", "bold": True},
+                        {"text": "Submit Reference / UTR Number", "bold": False},
+                        {"text": "Wallet Balance Credited", "bold": True, "terminal": True}
                     ]
-                }
-            ]
+                })
+        else:
+            # ELIMINATE REPETITIVE COOKIE-CUTTER FALLBACK CHART:
+            # When nothing is detected, do NOT invent fake Aviator/Cricket/UPI pillars!
+            pillars = []
 
-    num_pillars = max(1, len(pillars))
+    num_pillars = len(pillars) if pillars else 0
 
     # Official C-DAC / MeitY Evidentiary Mint Palette
     BOX_FACE = "#F2F9F3"
@@ -196,7 +188,11 @@ def generate_workflow_diagram(
     # ==========================================
     # 1. DYNAMIC HORIZONTAL GRID LAYOUT
     # ==========================================
-    if num_pillars == 1:
+    if num_pillars == 0:
+        canvas_w = 90.0
+        col_w = 40.0
+        col_xs = []
+    elif num_pillars == 1:
         canvas_w = 100.0
         col_w = 46.0
         col_xs = [50.0]
@@ -318,12 +314,16 @@ def generate_workflow_diagram(
         total_root_h += rh + 3.5
 
     # Determine dynamic canvas height
-    needed_canvas_h = 7.5 + total_root_h + 4.5 + max_pillar_h + 8.5
-    canvas_h = max(135.0, needed_canvas_h)
-
-    # 300 DPI Canvas proportional sizing
-    fig_w = max(10.0, canvas_w / 9.5)
-    fig_h = max(13.5, canvas_h / 9.5)
+    if num_pillars == 0:
+        needed_canvas_h = 7.5 + total_root_h + 16.0
+        canvas_h = max(55.0, needed_canvas_h)
+        fig_w = max(8.5, canvas_w / 9.5)
+        fig_h = max(7.0, canvas_h / 9.5)
+    else:
+        needed_canvas_h = 7.5 + total_root_h + 4.5 + max_pillar_h + 8.5
+        canvas_h = max(135.0, needed_canvas_h)
+        fig_w = max(10.0, canvas_w / 9.5)
+        fig_h = max(13.5, canvas_h / 9.5)
 
     fig, ax = plt.subplots(figsize=(fig_w, fig_h), dpi=300)
     ax.set_xlim(0, canvas_w)
@@ -400,45 +400,55 @@ def generate_workflow_diagram(
         prev_bottom = ry - rh / 2.0
         curr_y = prev_bottom - 3.5
 
-    # Horizontal Branching Trunk
-    branch_y = prev_bottom - 3.2
-    if num_pillars > 1:
-        ax.plot([col_xs[0], col_xs[-1]], [branch_y, branch_y], color=ARROW_COLOR, lw=1.3, zorder=2)
-        ax.plot([center_x, center_x], [prev_bottom, branch_y], color=ARROW_COLOR, lw=1.3, zorder=2)
-        for cx in col_xs:
-            draw_arrow(cx, branch_y, cx, branch_y - 3.0)
+    if num_pillars > 0 and len(pillar_data) > 0:
+        # Horizontal Branching Trunk
+        branch_y = prev_bottom - 3.2
+        if num_pillars > 1:
+            ax.plot([col_xs[0], col_xs[-1]], [branch_y, branch_y], color=ARROW_COLOR, lw=1.3, zorder=2)
+            ax.plot([center_x, center_x], [prev_bottom, branch_y], color=ARROW_COLOR, lw=1.3, zorder=2)
+            for cx in col_xs:
+                draw_arrow(cx, branch_y, cx, branch_y - 3.0)
+        else:
+            draw_arrow(center_x, prev_bottom, center_x, branch_y - 3.0)
+
+        # 4. Parallel Adaptive Pillars
+        header_top = branch_y - 3.0
+
+        for p_idx, p_data in enumerate(pillar_data):
+            cx = col_xs[p_idx]
+            hdr_h = p_data["hdr_h"]
+            hdr_y = header_top - hdr_h / 2.0
+            draw_box(cx, hdr_y, col_w, hdr_h, p_data["hdr_lines"], fontsize=f_hdr, bold=True, edgecolor=BOX_EDGE_ACCENT)
+            col_bottom = hdr_y - hdr_h / 2.0
+
+            for n_info in p_data["nodes"]:
+                node = n_info["node"]
+                nh = n_info["h"]
+                ny = col_bottom - 3.5 - nh / 2.0
+                draw_arrow(cx, col_bottom, cx, ny + nh / 2.0)
+                bold = node.get("bold", False)
+                term = node.get("terminal", False)
+                edge = BOX_EDGE_ACCENT if term else BOX_EDGE
+                draw_box(
+                    cx, ny, col_w, nh,
+                    n_info["wrapped_lines"],
+                    fontsize=f_node,
+                    bold=bold or term,
+                    edgecolor=edge,
+                    wrapped_bullets=n_info["wrapped_bullets"]
+                )
+                col_bottom = ny - nh / 2.0
     else:
-        draw_arrow(center_x, prev_bottom, center_x, branch_y - 3.0)
-
-    # ==========================================
-    # 4. PARALLEL ADAPTIVE PILLARS
-    # ==========================================
-    header_top = branch_y - 3.0
-
-    for p_idx, p_data in enumerate(pillar_data):
-        cx = col_xs[p_idx]
-        hdr_h = p_data["hdr_h"]
-        hdr_y = header_top - hdr_h / 2.0
-        draw_box(cx, hdr_y, col_w, hdr_h, p_data["hdr_lines"], fontsize=f_hdr, bold=True, edgecolor=BOX_EDGE_ACCENT)
-        col_bottom = hdr_y - hdr_h / 2.0
-
-        for n_info in p_data["nodes"]:
-            node = n_info["node"]
-            nh = n_info["h"]
-            ny = col_bottom - 3.5 - nh / 2.0
-            draw_arrow(cx, col_bottom, cx, ny + nh / 2.0)
-            bold = node.get("bold", False)
-            term = node.get("terminal", False)
-            edge = BOX_EDGE_ACCENT if term else BOX_EDGE
-            draw_box(
-                cx, ny, col_w, nh,
-                n_info["wrapped_lines"],
-                fontsize=f_node,
-                bold=bold or term,
-                edgecolor=edge,
-                wrapped_bullets=n_info["wrapped_bullets"]
-            )
-            col_bottom = ny - nh / 2.0
+        # NO FALLBACK PILLARS - TRUTHFUL STATE AWAITING ANALYST CURATION
+        notice_w = min(canvas_w - 20.0, 68.0)
+        notice_h = 6.2
+        notice_y = prev_bottom - 5.0
+        draw_arrow(center_x, prev_bottom, center_x, notice_y + notice_h / 2.0)
+        draw_box(
+            center_x, notice_y, notice_w, notice_h,
+            ["[!] Awaiting Analyst Evidence Curation", "Automated sweep found no explicit wagering modules on landing page.", "Select an architecture model or add custom steps in Analyst Studio."],
+            fontsize=8.0, bold=True, facecolor="#FEF3C7", edgecolor="#D97706"
+        )
 
     plt.tight_layout()
     plt.savefig(output_path, dpi=300, bbox_inches="tight", facecolor="white")
@@ -479,6 +489,7 @@ def generate_drawio_xml(
     """
     BOX_STYLE = "rounded=1;whiteSpace=wrap;html=1;fillColor=%23F2F9F3;strokeColor=%2348A366;strokeWidth=1.5;fontColor=%231B4332;fontSize=11;align=center;verticalAlign=middle;"
     HEADER_STYLE = "rounded=1;whiteSpace=wrap;html=1;fillColor=%23E8F5E9;strokeColor=%232D6A4F;strokeWidth=2;fontColor=%231B4332;fontStyle=1;fontSize=12;align=center;verticalAlign=middle;"
+    TERMINAL_STYLE = "rounded=1;whiteSpace=wrap;html=1;fillColor=%23D1E7DD;strokeColor=%230F5132;strokeWidth=2;fontColor=%230F5132;fontStyle=1;fontSize=11;align=center;verticalAlign=middle;"
     EDGE_STYLE = "edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=%23D9534F;strokeWidth=2;"
 
     def cell_xml(cell_id, val, x, y, w, h, style=BOX_STYLE):
@@ -545,17 +556,14 @@ def generate_drawio_xml(
                 }
             ]
         else:
-            pillars = [
-                {"title": "Vertical 1", "nodes": [{"text": "Action 1"}]},
-                {"title": "Vertical 2", "nodes": [{"text": "Action 2"}]}
-            ]
+            pillars = []
 
-    num_pillars = len(pillars)
+    num_pillars = len(pillars) if pillars else 0
     pillar_w = 240
     gap_x = 40
-    total_w = num_pillars * pillar_w + (num_pillars - 1) * gap_x
+    total_w = max(480, num_pillars * pillar_w + max(0, num_pillars - 1) * gap_x)
     center_x = max(600, total_w // 2 + 100)
-    start_x = center_x - total_w // 2
+    start_x = center_x - (num_pillars * pillar_w + max(0, num_pillars - 1) * gap_x) // 2 if num_pillars > 0 else center_x
 
     cells = []
     # Title Label
@@ -583,48 +591,57 @@ def generate_drawio_xml(
 
     last_root_id = prev_root_id
 
-    # 2. Pillars
-    pillar_head_y = curr_y + 20
+    # 2. Pillars (or Notice if 0 pillars)
+    if num_pillars > 0:
+        pillar_head_y = curr_y + 20
 
-    for p_idx, pillar in enumerate(pillars):
-        px = start_x + p_idx * (pillar_w + gap_x)
-        p_hdr_id = f"p_hdr_{p_idx + 1}"
-        p_title = pillar.get("title", f"Pillar {p_idx + 1}")
-        hdr_lines = wrap_text(p_title, 28)
-        hdr_h = max(48, len(hdr_lines) * 20 + 20)
-        hdr_val = "&lt;br&gt;".join([html.escape(l) for l in hdr_lines])
+        for p_idx, pillar in enumerate(pillars):
+            px = start_x + p_idx * (pillar_w + gap_x)
+            p_hdr_id = f"p_hdr_{p_idx + 1}"
+            p_title = pillar.get("title", f"Pillar {p_idx + 1}")
+            hdr_lines = wrap_text(p_title, 28)
+            hdr_h = max(48, len(hdr_lines) * 20 + 20)
+            hdr_val = "&lt;br&gt;".join([html.escape(l) for l in hdr_lines])
 
-        cells.append(cell_xml(p_hdr_id, hdr_val, px, pillar_head_y, pillar_w, hdr_h, HEADER_STYLE))
+            cells.append(cell_xml(p_hdr_id, hdr_val, px, pillar_head_y, pillar_w, hdr_h, HEADER_STYLE))
+            if last_root_id:
+                cells.append(edge_xml(f"e_root_{p_hdr_id}", last_root_id, p_hdr_id))
+
+            node_y = pillar_head_y + hdr_h + 25
+            prev_node_id = p_hdr_id
+
+            for n_idx, node in enumerate(pillar.get("nodes", [])):
+                n_id = f"p{p_idx + 1}_n{n_idx + 1}"
+                n_text = node.get("text", "")
+                bullets = node.get("bullets")
+                lines = wrap_text(n_text, 28)
+                n_bold = node.get("bold", False) or node.get("terminal", False)
+                style = TERMINAL_STYLE if node.get("terminal") else (HEADER_STYLE if n_bold else BOX_STYLE)
+
+                if bullets:
+                    b_lines = []
+                    for b in bullets:
+                        for bl in wrap_text(f"• {b}", 26):
+                            b_lines.append(bl)
+                    combined_lines = lines + [""] + b_lines
+                    nh = max(56, len(combined_lines) * 18 + 24)
+                    val = "&lt;br&gt;".join([html.escape(l) for l in combined_lines])
+                else:
+                    nh = max(48, len(lines) * 19 + 20)
+                    val = "&lt;br&gt;".join([html.escape(l) for l in lines])
+
+                cells.append(cell_xml(n_id, val, px, node_y, pillar_w, nh, style))
+                cells.append(edge_xml(f"e_{prev_node_id}_{n_id}", prev_node_id, n_id))
+                prev_node_id = n_id
+                node_y += nh + 25
+    else:
+        # Notice box
+        notice_id = "notice_awaiting_curation"
+        notice_val = "&lt;b&gt;[!] Awaiting Analyst Evidence Curation&lt;/b&gt;&lt;br&gt;No automated wagering verticals discovered.&lt;br&gt;Select an archetype or add custom steps in Analyst Studio."
+        notice_style = "rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#FEF3C7;strokeColor=#D97706;fontColor=#92400E;fontSize=11;align=center;"
+        cells.append(cell_xml(notice_id, notice_val, center_x - 180, curr_y + 20, 360, 60, notice_style))
         if last_root_id:
-            cells.append(edge_xml(f"e_root_{p_hdr_id}", last_root_id, p_hdr_id))
-
-        node_y = pillar_head_y + hdr_h + 25
-        prev_node_id = p_hdr_id
-
-        for n_idx, node in enumerate(pillar.get("nodes", [])):
-            n_id = f"p{p_idx + 1}_n{n_idx + 1}"
-            bullets = node.get("bullets")
-            text = node.get("text", "")
-            node_lines = wrap_text(text, 30)
-
-            if bullets:
-                wrapped_bullets = [wrap_text(b, 28) for b in bullets]
-                total_b_lines = sum(len(bl) for bl in wrapped_bullets)
-                bullet_rows = []
-                for bl in wrapped_bullets:
-                    bullet_rows.append("&lt;br&gt;• " + "&lt;br&gt;&amp;nbsp;&amp;nbsp;".join([html.escape(line) for line in bl]))
-                bullet_str = "".join(bullet_rows)
-                val = f"&lt;b&gt;{'&lt;br&gt;'.join([html.escape(l) for l in node_lines])}&lt;/b&gt;{bullet_str}"
-                nh = max(55, len(node_lines) * 20 + total_b_lines * 18 + 25)
-            else:
-                val = "&lt;br&gt;".join([html.escape(l) for l in node_lines])
-                nh = max(46, len(node_lines) * 20 + 20)
-
-            n_style = HEADER_STYLE if (node.get("bold") or node.get("terminal")) else BOX_STYLE
-            cells.append(cell_xml(n_id, val, px, node_y, pillar_w, nh, n_style))
-            cells.append(edge_xml(f"e_{prev_node_id}_{n_id}", prev_node_id, n_id))
-            prev_node_id = n_id
-            node_y += nh + 25
+            cells.append(edge_xml("e_root_notice", last_root_id, notice_id))
 
     # Assemble complete mxfile XML
     cells_xml = "\n      ".join(cells)

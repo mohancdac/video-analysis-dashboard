@@ -118,9 +118,15 @@ deno.lock
 .streamlit/secrets.toml
 .agents/
 
-# Archives
+# Archives & Large Exports
 *.zip
 *.tar.gz
+exports/
+*.dump
+*.sql
+*.sql.gz
+git_mastery_*.docx
+
 # Local editor workspace files
 *.code-workspace
 pixel_repair_details.md

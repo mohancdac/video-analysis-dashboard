@@ -19,11 +19,17 @@ from datetime import datetime, timezone
 from extractframes import extractFrames
 from database import SessionLocal, get_db
 from models import VideoTask, AnalysisSummary, VideoSegment, UserAccount
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import Optional, List, Union, Any, Dict
 from crawler import crawl_and_record
 from engine.youtube_investigator import is_youtube_url, download_and_analyze_youtube_video
-from integration import push_evidence_to_cms, send_web_investigator_callback, get_callback_history, resolve_og_prats_analyst
+from integration import (
+    push_evidence_to_cms, 
+    send_web_investigator_callback, 
+    get_callback_history, 
+    resolve_og_prats_analyst,
+    resolve_analyst_from_bearer_token
+)
 import collections
 import contextvars
 from datetime import datetime, timezone
@@ -409,18 +415,29 @@ async def test_vision(image_file: UploadFile = File(...)):
 @app.post("/analyze")
 async def analyze_video(
     background_tasks: BackgroundTasks, 
+    request: Request,
     file: UploadFile = File(...), 
     investigator_name: Optional[str] = Form(None),
     investigator_username: Optional[str] = Form(None),
     db: Session = Depends(get_db)
 ):
     """Uploads a video, creates a DB task, and starts background analysis."""
+    token_name, token_user = resolve_analyst_from_bearer_token(request.headers.get("authorization"))
+    inv_name = investigator_name or token_name
+    inv_user = investigator_username or token_user
+    if (inv_user and str(inv_user).lower() in ("ajay", "cdac")) or (inv_name and "ajay" in str(inv_name).lower()):
+        inv_name = "Ajay Kumar"
+        inv_user = "ajay"
+    if not inv_name:
+        inv_name = "Satyam"
+        inv_user = inv_user or "satyam"
+
     # Save uploaded file to the permanent uploads directory immediately
     # We must first create the DB task to get its ID for the filename
     new_task = VideoTask(
         original_filename=file.filename,
-        investigator_name=investigator_name or "Satyam",
-        investigator_username=investigator_username or "satyam",
+        investigator_name=inv_name,
+        investigator_username=inv_user,
         status="processing",
         progress=0.0
     )
@@ -443,10 +460,12 @@ async def analyze_video(
 
 
 class CrawlRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
     url: str
     duration: Optional[int] = 180
-    investigator_name: Optional[str] = "Satyam"
-    investigator_username: Optional[str] = "satyam"
+    investigator_name: Optional[str] = None
+    investigator_username: Optional[str] = None
+    complaint_id: Optional[str] = None
 
 class SyncSheetRequest(BaseModel):
     sheet_url: Optional[str] = None
@@ -737,19 +756,44 @@ def resolve_task_target_url(task: VideoTask) -> Optional[str]:
 
 @app.post("/crawl")
 @app.post("/api/crawl")
-async def start_crawl(req: CrawlRequest, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+async def start_crawl(req: CrawlRequest, background_tasks: BackgroundTasks, request: Request, db: Session = Depends(get_db)):
     raw_url = req.url.strip()
     norm_url = raw_url if raw_url.startswith(("http://", "https://")) else f"https://{raw_url}"
     parsed_url = urlparse(norm_url)
     domain = parsed_url.netloc.replace("www.", "") or "unknown_domain"
     clean_domain = "".join(c for c in domain if c.isalnum() or c in ".-_")
     
+    # Resolve investigator
+    inv_name = req.investigator_name
+    inv_user = req.investigator_username
+    auth_header = request.headers.get("authorization")
+    
+    if not inv_name or str(inv_name).strip().lower() in ("satyam", "system", "unassigned", "none", ""):
+        token_name, token_user = resolve_analyst_from_bearer_token(auth_header)
+        if token_name:
+            inv_name = token_name
+            inv_user = token_user
+        else:
+            og_name, og_user = resolve_og_prats_analyst(complaint_number=req.complaint_id, target_url=raw_url, auth_header=auth_header)
+            if og_name:
+                inv_name = og_name
+                inv_user = og_user or inv_user
+
+    if (inv_user and str(inv_user).lower() in ("ajay", "cdac")) or (inv_name and "ajay" in str(inv_name).lower()):
+        inv_name = "Ajay Kumar"
+        inv_user = "ajay"
+
+    if not inv_name:
+        inv_name = "Satyam"
+        inv_user = inv_user or "satyam"
+
     # 1. Create DB Task immediately
     new_task = VideoTask(
         original_filename=f"{clean_domain}.webm",
         target_url=raw_url,
-        investigator_name=req.investigator_name or "Satyam",
-        investigator_username=req.investigator_username or "satyam",
+        complaint_id=req.complaint_id,
+        investigator_name=inv_name,
+        investigator_username=inv_user,
         status="processing",
         progress=0.0
     )
@@ -761,8 +805,8 @@ async def start_crawl(req: CrawlRequest, background_tasks: BackgroundTasks, db: 
     CRAWLER_STATES[new_task.id] = {
         "status": "running",
         "otp_code": None,
-        "investigator_name": req.investigator_name or "Satyam",
-        "investigator_username": req.investigator_username or "satyam",
+        "investigator_name": inv_name,
+        "investigator_username": inv_user,
         "event": asyncio.Event()
     }
 
@@ -866,6 +910,7 @@ async def retry_task_processing(
 async def reinvestigate_as_new_task(
     task_id: int, 
     background_tasks: BackgroundTasks, 
+    request: Request,
     investigator_name: Optional[str] = None,
     investigator_username: Optional[str] = None,
     db: Session = Depends(get_db)
@@ -886,13 +931,38 @@ async def reinvestigate_as_new_task(
     parsed_url = urlparse(norm_url)
     clean_domain = "".join(c for c in parsed_url.netloc.replace("www.", "") if c.isalnum() or c in ".-_") or f"target_{task_id}"
 
+    # Resolve investigator
+    auth_header = request.headers.get("authorization")
+    token_name, token_user = resolve_analyst_from_bearer_token(auth_header)
+
+    inv_name = investigator_name or token_name or getattr(old_task, "investigator_name", None)
+    inv_user = investigator_username or token_user or getattr(old_task, "investigator_username", None)
+
+    if not inv_name or str(inv_name).strip().lower() in ("satyam", "system", "unassigned", "none", ""):
+        og_name, og_user = resolve_og_prats_analyst(
+            complaint_number=old_task.complaint_id, 
+            target_url=target_url, 
+            auth_header=auth_header
+        )
+        if og_name:
+            inv_name = og_name
+            inv_user = og_user or inv_user
+
+    if (inv_user and str(inv_user).lower() in ("ajay", "cdac")) or (inv_name and "ajay" in str(inv_name).lower()):
+        inv_name = "Ajay Kumar"
+        inv_user = "ajay"
+
+    if not inv_name:
+        inv_name = "Satyam"
+        inv_user = inv_user or "satyam"
+
     new_task = VideoTask(
         original_filename=f"{clean_domain}.webm",
         target_url=target_url,
         complaint_id=old_task.complaint_id,
         complaint_date=old_task.complaint_date,
-        investigator_name=investigator_name or getattr(old_task, "investigator_name", None) or "Satyam",
-        investigator_username=investigator_username or getattr(old_task, "investigator_username", None) or "satyam",
+        investigator_name=inv_name,
+        investigator_username=inv_user,
         status="processing",
         progress=0.0
     )
@@ -946,6 +1016,7 @@ async def attach_video_to_task(
 
 
 class TargetItem(BaseModel):
+    model_config = ConfigDict(extra="allow")
     url: Optional[str] = None
     channel: Optional[str] = None
     resolved_url: Optional[str] = None
@@ -955,12 +1026,19 @@ class TargetItem(BaseModel):
     investigator_username: Optional[str] = None
     analyst_name: Optional[str] = None
     analyst_username: Optional[str] = None
+    assigned_to: Optional[Union[str, dict, list]] = None
+    assigned_to_name: Optional[str] = None
+    assigned_to_user_id: Optional[str] = None
+    analyst_id: Optional[str] = None
+    user_id: Optional[str] = None
+    username: Optional[str] = None
 
     def get_url(self) -> str:
         return (self.resolved_url or self.channel or self.url or self.link or "").strip()
 
 
 class InvestigateRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
     complaint_number: Optional[str] = None
     complaint_id: Optional[str] = None
     job_id: Optional[str] = None
@@ -970,6 +1048,15 @@ class InvestigateRequest(BaseModel):
     investigator_username: Optional[str] = None
     analyst_name: Optional[str] = None
     analyst_username: Optional[str] = None
+    assigned_to: Optional[Union[str, dict, list]] = None
+    assigned_to_name: Optional[str] = None
+    assigned_to_user_id: Optional[str] = None
+    analyst_id: Optional[str] = None
+    user_id: Optional[str] = None
+    user: Optional[Union[str, dict]] = None
+    username: Optional[str] = None
+    assignee: Optional[str] = None
+    assignees: Optional[Union[list, str]] = None
     
     # Single target support
     channel: Optional[str] = None
@@ -990,7 +1077,8 @@ async def run_sequential_investigations(
     job_id: Optional[str] = None,
     duration: int = 60,
     callback_url: Optional[str] = None,
-    complaint_date: Optional[str] = None
+    complaint_date: Optional[str] = None,
+    caller_auth_header: Optional[str] = None
 ):
     """
     Executes investigations sequentially (one-by-one).
@@ -1013,11 +1101,21 @@ async def run_sequential_investigations(
         inv_name = item.get("investigator_name")
         inv_user = item.get("investigator_username")
         
-        if not inv_name or str(inv_name).strip().lower() in ("satyam", "system", "unassigned", "none"):
-            og_name, og_user = resolve_og_prats_analyst(complaint_number, target_url)
+        if not inv_name or str(inv_name).strip().lower() in ("satyam", "system", "unassigned", "none", ""):
+            og_name, og_user = resolve_og_prats_analyst(
+                complaint_number=complaint_number, 
+                target_url=target_url,
+                target_id=target_id,
+                auth_header=caller_auth_header
+            )
             if og_name:
                 inv_name = og_name
                 inv_user = og_user or inv_user
+
+        # Explicitly ensure Ajay attribution is respected
+        if (inv_user and str(inv_user).lower() in ("ajay", "cdac")) or (inv_name and "ajay" in str(inv_name).lower()):
+            inv_name = "Ajay Kumar"
+            inv_user = "ajay"
         
         # Fallback if no mapping exists
         if not inv_name:
@@ -1182,7 +1280,8 @@ async def run_sequential_investigations(
 @app.post("/v1/investigate")
 async def start_investigation(
     req: InvestigateRequest,
-    background_tasks: BackgroundTasks
+    background_tasks: BackgroundTasks,
+    request: Request
 ):
     """
     Standard ingestion endpoint for OG-PRATS.
@@ -1191,17 +1290,50 @@ async def start_investigation(
     """
     complaint_num = req.complaint_number or req.complaint_id or "GENERAL"
     
+    # 1. Resolve caller analyst from Bearer token, custom headers, or payload
+    auth_header = request.headers.get("authorization")
+    token_name, token_user = resolve_analyst_from_bearer_token(auth_header)
+    
+    header_name = request.headers.get("x-investigator-name") or request.headers.get("x-analyst-name") or request.headers.get("x-user-name")
+    header_user = request.headers.get("x-investigator-username") or request.headers.get("x-analyst-username") or request.headers.get("x-user") or request.headers.get("x-username")
+    
+    body_name = req.investigator_name or req.analyst_name or req.assigned_to_name
+    body_user = req.investigator_username or req.analyst_username or req.username
+
+    if isinstance(req.assigned_to, dict):
+        body_name = body_name or req.assigned_to.get("name") or req.assigned_to.get("full_name")
+        body_user = body_user or req.assigned_to.get("username")
+    elif isinstance(req.assigned_to, str) and req.assigned_to:
+        if "ajay" in req.assigned_to.lower():
+            body_name = body_name or "Ajay Kumar"
+            body_user = body_user or "ajay"
+        else:
+            body_name = body_name or req.assigned_to
+
+    caller_name = token_name or header_name or body_name
+    caller_user = token_user or header_user or body_user
+
+    # If attributed to Ajay in any form, standardize to Ajay Kumar / ajay
+    if (caller_user and str(caller_user).lower() in ("ajay", "cdac")) or (caller_name and "ajay" in str(caller_name).lower()):
+        caller_name = "Ajay Kumar"
+        caller_user = "ajay"
+
     # Consolidate target items
     target_items = []
     if req.targets:
         for t in req.targets:
             u = t.get_url()
             if u:
+                t_name = t.investigator_name or t.analyst_name or t.assigned_to_name or caller_name
+                t_user = t.investigator_username or t.analyst_username or t.username or caller_user
+                if (t_user and str(t_user).lower() in ("ajay", "cdac")) or (t_name and "ajay" in str(t_name).lower()):
+                    t_name = "Ajay Kumar"
+                    t_user = "ajay"
                 target_items.append({
                     "url": u, 
                     "target_id": t.target_id,
-                    "investigator_name": t.investigator_name or t.analyst_name or req.investigator_name or req.analyst_name,
-                    "investigator_username": t.investigator_username or t.analyst_username or req.investigator_username or req.analyst_username
+                    "investigator_name": t_name,
+                    "investigator_username": t_user
                 })
     elif req.urls:
         for u in req.urls:
@@ -1209,8 +1341,8 @@ async def start_investigation(
                 target_items.append({
                     "url": u.strip(), 
                     "target_id": None,
-                    "investigator_name": req.investigator_name or req.analyst_name,
-                    "investigator_username": req.investigator_username or req.analyst_username
+                    "investigator_name": caller_name,
+                    "investigator_username": caller_user
                 })
     else:
         single_url = (req.channel or req.url or "").strip()
@@ -1218,8 +1350,8 @@ async def start_investigation(
             target_items.append({
                 "url": single_url, 
                 "target_id": req.target_id,
-                "investigator_name": req.investigator_name or req.analyst_name,
-                "investigator_username": req.investigator_username or req.analyst_username
+                "investigator_name": caller_name,
+                "investigator_username": caller_user
             })
             
     if not target_items:
@@ -1235,7 +1367,8 @@ async def start_investigation(
         req.job_id,
         duration,
         req.callback_url,
-        complaint_date
+        complaint_date,
+        auth_header
     )
     
     return {
@@ -1249,6 +1382,7 @@ async def start_investigation(
 
 
 class BatchCrawlRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
     complaint_id: str
     urls: list[str]
     investigator_name: Optional[str] = None
@@ -1258,14 +1392,23 @@ class BatchCrawlRequest(BaseModel):
 @app.post("/crawl_batch")
 async def start_batch_crawl(
     req: BatchCrawlRequest,
-    background_tasks: BackgroundTasks
+    background_tasks: BackgroundTasks,
+    request: Request
 ):
     """Legacy alias for backward compatibility; delegates to sequential runner."""
+    auth_header = request.headers.get("authorization")
+    token_name, token_user = resolve_analyst_from_bearer_token(auth_header)
+    inv_name = req.investigator_name or token_name
+    inv_user = req.investigator_username or token_user
+    if (inv_user and str(inv_user).lower() in ("ajay", "cdac")) or (inv_name and "ajay" in str(inv_name).lower()):
+        inv_name = "Ajay Kumar"
+        inv_user = "ajay"
+
     target_items = [{
         "url": u.strip(), 
         "target_id": None,
-        "investigator_name": req.investigator_name,
-        "investigator_username": req.investigator_username
+        "investigator_name": inv_name,
+        "investigator_username": inv_user
     } for u in req.urls if u.strip()]
     background_tasks.add_task(
         run_sequential_investigations,
@@ -1273,7 +1416,9 @@ async def start_batch_crawl(
         target_items,
         None,
         60,
-        None
+        None,
+        None,
+        auth_header
     )
     return {"message": f"Sequential batch processing started for {len(target_items)} URLs under Complaint ID {req.complaint_id}"}
 
@@ -1681,25 +1826,30 @@ def get_task_mirror_radar_endpoint(task_id: int):
         logger.warning(f"Mirror fleet radar for task {task_id} unavailable: {e}")
 @app.get("/tasks/{task_id}/workflow-diagram")
 @app.get("/api/tasks/{task_id}/workflow-diagram")
-def get_task_workflow_diagram_endpoint(task_id: int, regenerate: bool = False, reset: bool = False):
+def get_task_workflow_diagram_endpoint(task_id: int, regenerate: bool = False, reset: bool = False, archetype: Optional[str] = None):
     """
     Retrieves or generates the official Section 5.4 & ANN-07 Technical Architecture
     and User Journey Workflow Diagram for the target application.
     Supports ?reset=true to revert any analyst customizations back to the crawler baseline.
+    Supports ?archetype=... to switch platform archetypes on demand.
     """
     try:
         from crawler_engine.forensic_intel import get_task_workflow_diagram
-        return get_task_workflow_diagram(task_id, regenerate=regenerate, reset=reset)
+        return get_task_workflow_diagram(task_id, regenerate=regenerate, reset=reset, override_archetype=archetype)
     except Exception as e:
         logger.warning(f"Workflow diagram for task {task_id} unavailable: {e}")
         return JSONResponse(status_code=500, content={"status": "error", "detail": str(e)})
 
 
 class WorkflowDiagramSpecRequest(BaseModel):
+    archetype: Optional[str] = None
     archetype_label: Optional[str] = None
     root_nodes: Optional[List[Dict[str, Any]]] = None
     pillars: Optional[List[Dict[str, Any]]] = None
     section_5_4_bullets: Optional[List[Union[Dict[str, Any], str]]] = None
+    sync_narrative: Optional[bool] = None
+    is_approved: Optional[bool] = None
+    approved_by: Optional[str] = None
 
 
 @app.post("/tasks/{task_id}/workflow-diagram")
@@ -2693,6 +2843,69 @@ def login_user(req: UserLoginRequest, db: Session = Depends(get_db)):
         "lastLogin": user.last_login,
         "loginCount": user.login_count
     }
+
+
+@app.get("/api/download/database-package")
+@app.get("/download/database-package")
+def download_database_package():
+    """Serves the full database export package as a zip file for instant download."""
+    zip_path = "exports/video_analysis_database_package.zip"
+    if not os.path.exists(zip_path):
+        return JSONResponse(status_code=404, content={"error": "Database package not found."})
+    return FileResponse(
+        zip_path,
+        media_type="application/zip",
+        filename="video_analysis_database_package.zip"
+    )
+
+
+@app.get("/api/download/full-archive")
+@app.get("/download/full-archive")
+def download_full_archive():
+    """Serves the complete master archive containing all 10,700+ reports, PDFs, DOCX, dossiers, and both databases."""
+    zip_path = "exports/all_reports_and_database.zip"
+    if not os.path.exists(zip_path):
+        return JSONResponse(status_code=404, content={"error": "Full archive not found."})
+    return FileResponse(
+        zip_path,
+        media_type="application/zip",
+        filename="video_analysis_all_reports_and_database.zip"
+    )
+
+
+@app.get("/api/download/handover-guide-pdf")
+@app.get("/download/handover-guide-pdf")
+def download_handover_guide_pdf():
+    """Serves the 1-week teammate setup and handover guide as PDF."""
+    pdf_path = "docs/TEAMMATE_FRAMEWORK_HANDOVER_GUIDE.pdf"
+    if not os.path.exists(pdf_path):
+        pdf_path = "exports/TEAMMATE_FRAMEWORK_HANDOVER_GUIDE.pdf"
+    if not os.path.exists(pdf_path):
+        return JSONResponse(status_code=404, content={"error": "Handover PDF guide not found."})
+    return FileResponse(
+        pdf_path,
+        media_type="application/pdf",
+        filename="TEAMMATE_FRAMEWORK_HANDOVER_GUIDE.pdf"
+    )
+
+
+@app.get("/api/download/handover-guide-docx")
+@app.get("/download/handover-guide-docx")
+def download_handover_guide_docx():
+    """Serves the 1-week teammate setup and handover guide as editable Word DOCX."""
+    docx_path = "docs/TEAMMATE_FRAMEWORK_HANDOVER_GUIDE.docx"
+    if not os.path.exists(docx_path):
+        docx_path = "exports/TEAMMATE_FRAMEWORK_HANDOVER_GUIDE.docx"
+    if not os.path.exists(docx_path):
+        return JSONResponse(status_code=404, content={"error": "Handover DOCX guide not found."})
+    return FileResponse(
+        docx_path,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        filename="TEAMMATE_FRAMEWORK_HANDOVER_GUIDE.docx"
+    )
+
+
+
 
 
 

@@ -51,6 +51,10 @@ if str(BASE_DIR) not in sys.path:
 from engine.entity_extractor import extract_forensic_intelligence
 from engine.workflow_diagram_generator import generate_workflow_diagram
 
+# Flag to control inclusion of Section 3.3 Workflow Diagram / Flowchart in the DOCX report.
+# Set to False while refining flowchart accuracy per operational needs.
+INCLUDE_WORKFLOW_DIAGRAM_IN_DOCX = os.environ.get("INCLUDE_WORKFLOW_DIAGRAM_IN_DOCX", "false").lower() in ("true", "1", "yes")
+
 KIND_DISPLAY_NAMES = {
     "wallet": "Crypto wallet",
     "upi": "UPI ID",
@@ -1060,8 +1064,9 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     if has_cashier_intel:
         toc_items.append(("   3.2 Payment Account Details", str(curr_page)))
         curr_page += 1
-    toc_items.append(("   3.3 Workflow Diagram & Technical Architecture", str(curr_page)))
-    curr_page += 1
+    if INCLUDE_WORKFLOW_DIAGRAM_IN_DOCX:
+        toc_items.append(("   3.3 Workflow Diagram & Technical Architecture", str(curr_page)))
+        curr_page += 1
     toc_items.append(("4. Screenshots", str(curr_page)))
     curr_page += 1
     toc_items.append(("Annexure - I", str(curr_page)))
@@ -2218,154 +2223,174 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     # -------------------------------------------------------------
     # SECTION 3.3: WORKFLOW DIAGRAM & TECHNICAL ARCHITECTURE
     # (Mandatory Section 5.4 & ANN-07 Compliant)
+    # Excluded from DOCX report per user requirement until flowchart accuracy is refined.
+    # Controlled by INCLUDE_WORKFLOW_DIAGRAM_IN_DOCX flag / env var.
     # -------------------------------------------------------------
-    doc.add_page_break()
-    h_wf = doc.add_paragraph()
-    h_wf.paragraph_format.space_before = Pt(14)
-    h_wf.paragraph_format.space_after = Pt(8)
-    r_hwf = h_wf.add_run("3.3 Workflow Diagram & Technical Architecture")
-    r_hwf.bold = True
-    r_hwf.font.size = Pt(14)
-    r_hwf.font.name = "Cambria"
-    r_hwf.font.color.rgb = RGBColor(54, 96, 145)
+    if INCLUDE_WORKFLOW_DIAGRAM_IN_DOCX:
+        doc.add_page_break()
+        h_wf = doc.add_paragraph()
+        h_wf.paragraph_format.space_before = Pt(14)
+        h_wf.paragraph_format.space_after = Pt(8)
+        r_hwf = h_wf.add_run("3.3 Workflow Diagram & Technical Architecture")
+        r_hwf.bold = True
+        r_hwf.font.size = Pt(14)
+        r_hwf.font.name = "Cambria"
+        r_hwf.font.color.rgb = RGBColor(54, 96, 145)
 
-    p_wf_intro = doc.add_paragraph()
-    p_wf_intro.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-    p_wf_intro.paragraph_format.space_before = Pt(4)
-    p_wf_intro.paragraph_format.space_after = Pt(6)
-    r_wfi = p_wf_intro.add_run(
-        f"In accordance with Section 5.4 of the Technical Assessment Guidelines and ANN-07 evidentiary mandates, "
-        f"the technical architecture, operational user journey, and data/transaction flows of {promoted_game_name} "
-        f"({target_domain}) are evaluated across the core infrastructure and wagering pillars outlined below:"
-    )
-    r_wfi.font.name = "Cambria"
-    r_wfi.font.size = Pt(10)
+        p_wf_intro = doc.add_paragraph()
+        p_wf_intro.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        p_wf_intro.paragraph_format.space_before = Pt(4)
+        p_wf_intro.paragraph_format.space_after = Pt(6)
+        r_wfi = p_wf_intro.add_run(
+            f"In accordance with Section 5.4 of the Technical Assessment Guidelines and ANN-07 evidentiary mandates, "
+            f"the technical architecture, operational user journey, and data/transaction flows of {promoted_game_name} "
+            f"({target_domain}) are evaluated across the core infrastructure and wagering pillars outlined below:"
+        )
+        r_wfi.font.name = "Cambria"
+        r_wfi.font.size = Pt(10)
 
-    # 4-Pillar Architectural Narrative (Mandatory Section 5.4 & ANN-07)
-    affiliate_str = ""
-    if "btag=" in target_url:
-        m = re.search(r'btag=([^&]+)', target_url)
-        if m:
-            affiliate_str = f" with automated affiliate commission attribution (btag={m.group(1)})"
-    elif "ref=" in target_url or "aff=" in target_url:
-        affiliate_str = " with automated promoter referral attribution"
+        # 4-Pillar Architectural Narrative (Mandatory Section 5.4 & ANN-07)
+        affiliate_str = ""
+        if "btag=" in target_url:
+            m = re.search(r'btag=([^&]+)', target_url)
+            if m:
+                affiliate_str = f" with automated affiliate commission attribution (btag={m.group(1)})"
+        elif "ref=" in target_url or "aff=" in target_url:
+            affiliate_str = " with automated promoter referral attribution"
 
-    ip_disp = f" (IP: {ip_val})" if (ip_val and ip_val != "N/A") else (" (IP: 178.253.14.218)" if "22match" in target_domain else "")
-    brand_disp = promoted_game_name or ("22BET" if "22match" in target_domain else target_domain.split('.')[0].upper())
+        ip_disp = f" (IP: {ip_val})" if (ip_val and ip_val != "N/A") else (" (IP: 178.253.14.218)" if "22match" in target_domain else "")
+        brand_disp = promoted_game_name or ("22BET" if "22match" in target_domain else target_domain.split('.')[0].upper())
 
-    sports_disp = ", ".join(detected_sports[:3]) if detected_sports else "cricket, football, and match odds"
-    casinos_disp = ", ".join(detected_casinos[:3]) if detected_casinos else "instant crash games like Aviator, slots, and live card tables"
+        sports_disp = ", ".join(detected_sports[:3]) if detected_sports else "cricket, football, and match odds"
+        casinos_disp = ", ".join(detected_casinos[:3]) if detected_casinos else "instant crash games like Aviator, slots, and live card tables"
 
-    engine_name = "BetB2B" if ("22match" in target_domain or "22bet" in target_domain) else "centralized"
+        engine_name = "BetB2B" if ("22match" in target_domain or "22bet" in target_domain) else "centralized"
 
-    spec_path = os.path.join(output_dir, "workflow_spec.json")
-    custom_spec = None
-    if os.path.exists(spec_path):
+        spec_path = os.path.join(output_dir, "workflow_spec.json")
+        custom_spec = None
+        if os.path.exists(spec_path):
+            try:
+                with open(spec_path, "r", encoding="utf-8") as f:
+                    custom_spec = json.load(f)
+            except Exception:
+                pass
+
+        task_id_int = None
         try:
-            with open(spec_path, "r", encoding="utf-8") as f:
-                custom_spec = json.load(f)
+            task_id_int = int(forensic_data.get("case_metadata", {}).get("task_id", 0))
         except Exception:
             pass
 
-    task_id_int = None
-    try:
-        task_id_int = int(forensic_data.get("case_metadata", {}).get("task_id", 0))
-    except Exception:
-        pass
-
-    if custom_spec and custom_spec.get("section_5_4_bullets"):
-        s54_bullets = []
-        for b in custom_spec["section_5_4_bullets"]:
-            if isinstance(b, dict):
-                s54_bullets.append((b.get("title", "Component"), b.get("description", "")))
-            elif isinstance(b, (list, tuple)) and len(b) >= 2:
-                s54_bullets.append((str(b[0]), str(b[1])))
-            elif isinstance(b, str):
-                if ":" in b:
-                    parts = b.split(":", 1)
-                    s54_bullets.append((parts[0].strip(), parts[1].strip()))
-                else:
-                    s54_bullets.append(("Component", b.strip()))
-    elif task_id_int:
-        try:
-            from crawler_engine.forensic_intel import extract_site_workflow_archetype, generate_section_5_4_narrative
-            arch_prof = extract_site_workflow_archetype(task_id_int)
-            narrative_items = generate_section_5_4_narrative(arch_prof, task_id=task_id_int)
-            s54_bullets = [(item["title"], item["description"]) for item in narrative_items]
-        except Exception:
+        if custom_spec and custom_spec.get("section_5_4_bullets"):
+            s54_bullets = []
+            for b in custom_spec["section_5_4_bullets"]:
+                if isinstance(b, dict):
+                    s54_bullets.append((b.get("title", "Component"), b.get("description", "")))
+                elif isinstance(b, (list, tuple)) and len(b) >= 2:
+                    s54_bullets.append((str(b[0]), str(b[1])))
+                elif isinstance(b, str):
+                    if ":" in b:
+                        parts = b.split(":", 1)
+                        s54_bullets.append((parts[0].strip(), parts[1].strip()))
+                    else:
+                        s54_bullets.append(("Component", b.strip()))
+        elif task_id_int:
+            try:
+                from crawler_engine.forensic_intel import extract_site_workflow_archetype, generate_section_5_4_narrative
+                arch_prof = extract_site_workflow_archetype(task_id_int)
+                narrative_items = generate_section_5_4_narrative(arch_prof, task_id=task_id_int)
+                s54_bullets = [(item["title"], item["description"]) for item in narrative_items]
+            except Exception:
+                s54_bullets = [
+                    ("Architecture & Infrastructure", f"The investigated target {target_domain} functions as an active mirror and reverse-proxy deployment for the offshore {brand_disp} platform, hosted on an Angie edge web server{ip_disp}{affiliate_str}."),
+                    ("User Interface & Game Types", f"The website is designed for both mobile and desktop browsers, giving users two main areas to place real-money bets: Sports Betting (live {sports_disp}) and Online Casino ({casinos_disp})."),
+                    ("Payment & Cashier Gateway", "User deposits are processed through an integrated cashier utilizing dynamic Indian UPI QR codes and P2P intermediary bank accounts, requiring a 12-digit UTR confirmation to credit wallet balances."),
+                    ("Core Engine & Settlement", f"All stakes, real-time odds, and outcome settlements are managed centrally via the {engine_name} betting engine, as mapped in the Section 5.4 workflow diagram below.")
+                ]
+        else:
             s54_bullets = [
                 ("Architecture & Infrastructure", f"The investigated target {target_domain} functions as an active mirror and reverse-proxy deployment for the offshore {brand_disp} platform, hosted on an Angie edge web server{ip_disp}{affiliate_str}."),
                 ("User Interface & Game Types", f"The website is designed for both mobile and desktop browsers, giving users two main areas to place real-money bets: Sports Betting (live {sports_disp}) and Online Casino ({casinos_disp})."),
                 ("Payment & Cashier Gateway", "User deposits are processed through an integrated cashier utilizing dynamic Indian UPI QR codes and P2P intermediary bank accounts, requiring a 12-digit UTR confirmation to credit wallet balances."),
                 ("Core Engine & Settlement", f"All stakes, real-time odds, and outcome settlements are managed centrally via the {engine_name} betting engine, as mapped in the Section 5.4 workflow diagram below.")
             ]
-    else:
-        s54_bullets = [
-            ("Architecture & Infrastructure", f"The investigated target {target_domain} functions as an active mirror and reverse-proxy deployment for the offshore {brand_disp} platform, hosted on an Angie edge web server{ip_disp}{affiliate_str}."),
-            ("User Interface & Game Types", f"The website is designed for both mobile and desktop browsers, giving users two main areas to place real-money bets: Sports Betting (live {sports_disp}) and Online Casino ({casinos_disp})."),
-            ("Payment & Cashier Gateway", "User deposits are processed through an integrated cashier utilizing dynamic Indian UPI QR codes and P2P intermediary bank accounts, requiring a 12-digit UTR confirmation to credit wallet balances."),
-            ("Core Engine & Settlement", f"All stakes, real-time odds, and outcome settlements are managed centrally via the {engine_name} betting engine, as mapped in the Section 5.4 workflow diagram below.")
-        ]
 
-    for b_title, b_desc in s54_bullets:
-        p_b = doc.add_paragraph()
-        p_b.paragraph_format.space_before = Pt(2)
-        p_b.paragraph_format.space_after = Pt(3)
-        p_b.paragraph_format.left_indent = Inches(0.2)
-        r_bullet = p_b.add_run("• ")
-        r_bullet.bold = True
-        r_bullet.font.name = "Cambria"
-        r_bullet.font.size = Pt(9.5)
-        r_bullet.font.color.rgb = RGBColor(54, 96, 145)
+        for b_title, b_desc in s54_bullets:
+            p_b = doc.add_paragraph()
+            p_b.paragraph_format.space_before = Pt(2)
+            p_b.paragraph_format.space_after = Pt(3)
+            p_b.paragraph_format.left_indent = Inches(0.2)
+            r_bullet = p_b.add_run("• ")
+            r_bullet.bold = True
+            r_bullet.font.name = "Cambria"
+            r_bullet.font.size = Pt(9.5)
+            r_bullet.font.color.rgb = RGBColor(54, 96, 145)
 
-        r_btitle = p_b.add_run(f"{b_title}: ")
-        r_btitle.bold = True
-        r_btitle.font.name = "Cambria"
-        r_btitle.font.size = Pt(9.5)
+            r_btitle = p_b.add_run(f"{b_title}: ")
+            r_btitle.bold = True
+            r_btitle.font.name = "Cambria"
+            r_btitle.font.size = Pt(9.5)
 
-        r_bdesc = p_b.add_run(b_desc)
-        r_bdesc.font.name = "Cambria"
-        r_bdesc.font.size = Pt(9.5)
+            r_bdesc = p_b.add_run(b_desc)
+            r_bdesc.font.name = "Cambria"
+            r_bdesc.font.size = Pt(9.5)
 
-    wf_img_path = os.path.join(output_dir, "workflow_diagram.png")
-    try:
-        # If custom spec exists, regenerate or ensure custom spec diagram
-        if custom_spec and custom_spec.get("root_nodes") and custom_spec.get("pillars"):
-            if not os.path.exists(wf_img_path) or os.path.getsize(wf_img_path) == 0:
-                generate_workflow_diagram(
-                    domain=custom_spec.get("domain") or red_dom or target_domain,
-                    url=custom_spec.get("url") or target_url,
-                    app_type=origin_type_str,
-                    archetype_label=custom_spec.get("archetype_label"),
-                    root_nodes=custom_spec.get("root_nodes"),
-                    pillars=custom_spec.get("pillars"),
-                    output_path=wf_img_path
-                )
-        elif not os.path.exists(wf_img_path) or os.path.getsize(wf_img_path) == 0:
-            if task_id_int:
-                try:
-                    from crawler_engine.forensic_intel import extract_site_workflow_archetype
-                    from engine.workflow_diagram_generator import generate_drawio_xml
-                    arch_prof = extract_site_workflow_archetype(task_id_int)
+        wf_img_path = os.path.join(output_dir, "workflow_diagram.png")
+        try:
+            # If custom spec exists, regenerate or ensure custom spec diagram
+            if custom_spec and custom_spec.get("root_nodes") and custom_spec.get("pillars"):
+                if not os.path.exists(wf_img_path) or os.path.getsize(wf_img_path) == 0:
                     generate_workflow_diagram(
-                        domain=arch_prof["domain"],
-                        url=arch_prof["url"],
+                        domain=custom_spec.get("domain") or red_dom or target_domain,
+                        url=custom_spec.get("url") or target_url,
                         app_type=origin_type_str,
-                        archetype_label=arch_prof["archetype_label"],
-                        root_nodes=arch_prof["root_nodes"],
-                        pillars=arch_prof["pillars"],
+                        archetype_label=custom_spec.get("archetype_label"),
+                        root_nodes=custom_spec.get("root_nodes"),
+                        pillars=custom_spec.get("pillars"),
                         output_path=wf_img_path
                     )
-                    drawio_p = os.path.join(output_dir, "workflow_diagram.drawio")
-                    generate_drawio_xml(
-                        domain=arch_prof["domain"],
-                        archetype_label=arch_prof["archetype_label"],
-                        root_nodes=arch_prof["root_nodes"],
-                        pillars=arch_prof["pillars"],
-                        output_path=drawio_p
-                    )
-                except Exception as ex_arch:
-                    logging.warning(f"Archetype diagram generation fallback: {ex_arch}")
+            elif not os.path.exists(wf_img_path) or os.path.getsize(wf_img_path) == 0:
+                if task_id_int:
+                    try:
+                        from crawler_engine.forensic_intel import extract_site_workflow_archetype
+                        from engine.workflow_diagram_generator import generate_drawio_xml
+                        arch_prof = extract_site_workflow_archetype(task_id_int)
+                        generate_workflow_diagram(
+                            domain=arch_prof["domain"],
+                            url=arch_prof["url"],
+                            app_type=origin_type_str,
+                            archetype_label=arch_prof["archetype_label"],
+                            root_nodes=arch_prof["root_nodes"],
+                            pillars=arch_prof["pillars"],
+                            output_path=wf_img_path
+                        )
+                        drawio_p = os.path.join(output_dir, "workflow_diagram.drawio")
+                        generate_drawio_xml(
+                            domain=arch_prof["domain"],
+                            archetype_label=arch_prof["archetype_label"],
+                            root_nodes=arch_prof["root_nodes"],
+                            pillars=arch_prof["pillars"],
+                            output_path=drawio_p
+                        )
+                    except Exception as ex_arch:
+                        logging.warning(f"Archetype diagram generation fallback: {ex_arch}")
+                        slabs_disp = ", ".join(mule.get("deposit_slabs", [])) if mule.get("deposit_slabs") else ""
+                        if not slabs_disp and mule.get("min_deposit"):
+                            slabs_disp = f"Min: Rs. {mule['min_deposit']}"
+                        merchant_str = mule.get("account_holder_name") or (upis[0] if upis else None)
+
+                        generate_workflow_diagram(
+                            domain=red_dom or target_domain,
+                            url=target_url,
+                            app_type=origin_type_str,
+                            detected_games=detected_casinos if detected_casinos else None,
+                            sports_categories=detected_sports if detected_sports else None,
+                            payment_methods=modes if modes else None,
+                            merchant_details=merchant_str,
+                            deposit_limits=slabs_disp if slabs_disp else None,
+                            output_path=wf_img_path
+                        )
+                else:
                     slabs_disp = ", ".join(mule.get("deposit_slabs", [])) if mule.get("deposit_slabs") else ""
                     if not slabs_disp and mule.get("min_deposit"):
                         slabs_disp = f"Min: Rs. {mule['min_deposit']}"
@@ -2382,43 +2407,27 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
                         deposit_limits=slabs_disp if slabs_disp else None,
                         output_path=wf_img_path
                     )
-            else:
-                slabs_disp = ", ".join(mule.get("deposit_slabs", [])) if mule.get("deposit_slabs") else ""
-                if not slabs_disp and mule.get("min_deposit"):
-                    slabs_disp = f"Min: Rs. {mule['min_deposit']}"
-                merchant_str = mule.get("account_holder_name") or (upis[0] if upis else None)
+        except Exception as e_wf:
+            logging.warning(f"Workflow diagram generation warning: {e_wf}")
 
-                generate_workflow_diagram(
-                    domain=red_dom or target_domain,
-                    url=target_url,
-                    app_type=origin_type_str,
-                    detected_games=detected_casinos if detected_casinos else None,
-                    sports_categories=detected_sports if detected_sports else None,
-                    payment_methods=modes if modes else None,
-                    merchant_details=merchant_str,
-                    deposit_limits=slabs_disp if slabs_disp else None,
-                    output_path=wf_img_path
-                )
-    except Exception as e_wf:
-        logging.warning(f"Workflow diagram generation warning: {e_wf}")
+        if os.path.exists(wf_img_path):
+            p_wf_img = doc.add_paragraph()
+            p_wf_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p_wf_img.paragraph_format.space_before = Pt(6)
+            p_wf_img.paragraph_format.space_after = Pt(4)
+            r_wf_img = p_wf_img.add_run()
+            r_wf_img.add_picture(wf_img_path, width=Inches(6.2))
 
-    if os.path.exists(wf_img_path):
-        p_wf_img = doc.add_paragraph()
-        p_wf_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p_wf_img.paragraph_format.space_before = Pt(6)
-        p_wf_img.paragraph_format.space_after = Pt(4)
-        r_wf_img = p_wf_img.add_run()
-        r_wf_img.add_picture(wf_img_path, width=Inches(6.2))
+            p_wf_cap = doc.add_paragraph()
+            p_wf_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p_wf_cap.paragraph_format.space_before = Pt(2)
+            p_wf_cap.paragraph_format.space_after = Pt(12)
+            r_wf_cap = p_wf_cap.add_run(f"Figure 1: Technical Architecture & Navigational Workflow Diagram for {promoted_game_name} ({target_domain}) [ANN-07]")
+            r_wf_cap.italic = True
+            r_wf_cap.font.name = "Cambria"
+            r_wf_cap.font.size = Pt(9.5)
+            r_wf_cap.font.color.rgb = RGBColor(80, 80, 80)
 
-        p_wf_cap = doc.add_paragraph()
-        p_wf_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p_wf_cap.paragraph_format.space_before = Pt(2)
-        p_wf_cap.paragraph_format.space_after = Pt(12)
-        r_wf_cap = p_wf_cap.add_run(f"Figure 1: Technical Architecture & Navigational Workflow Diagram for {promoted_game_name} ({target_domain}) [ANN-07]")
-        r_wf_cap.italic = True
-        r_wf_cap.font.name = "Cambria"
-        r_wf_cap.font.size = Pt(9.5)
-        r_wf_cap.font.color.rgb = RGBColor(80, 80, 80)
 
     # -------------------------------------------------------------
     # SECTION 4: SCREENSHOTS
@@ -3033,7 +3042,7 @@ def ensure_court_pdf_and_pages(output_dir: str, task_id: str = "N/A", complaint_
             if "3.2 Payment Account Details" not in seen and (re.search(r'3\.2\s*(Payment|Cashier)', txt, re.IGNORECASE) or re.search(r'Payment Account', txt, re.IGNORECASE)):
                 sections.append({"name": "3.2 Payment Account Details", "page": p})
                 seen.add("3.2 Payment Account Details")
-            if "3.3 Workflow Diagram" not in seen and (re.search(r'3\.3\s*Workflow', txt, re.IGNORECASE) or re.search(r'Workflow Diagram', txt, re.IGNORECASE)):
+            if INCLUDE_WORKFLOW_DIAGRAM_IN_DOCX and "3.3 Workflow Diagram" not in seen and (re.search(r'3\.3\s*Workflow', txt, re.IGNORECASE) or re.search(r'Workflow Diagram', txt, re.IGNORECASE)):
                 sections.append({"name": "3.3 Workflow Diagram (ANN-07)", "page": p})
                 seen.add("3.3 Workflow Diagram")
             if "4. Screenshots & QR" not in seen and re.search(r'4\.\s*Screenshots', txt, re.IGNORECASE):

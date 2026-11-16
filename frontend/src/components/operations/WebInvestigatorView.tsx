@@ -111,6 +111,11 @@ export function WebInvestigatorView() {
 
   useEffect(() => {
     fetchCookieStatus();
+    fetchSeeds();
+    fetchSyncStatus();
+  }, []);
+
+  useEffect(() => {
     if (crawlMode === "sync") {
       fetchSeeds();
       fetchSyncStatus();

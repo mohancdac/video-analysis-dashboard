@@ -35,6 +35,7 @@ import {
   Check,
   X,
   ShieldAlert,
+  Download,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -127,8 +128,9 @@ export function UserManagementView() {
       const taskName = (t.investigator_name || "").toLowerCase().trim();
       const matchUser = taskUser && taskUser === aUsername;
       const matchName = taskName && taskName === aName;
-      // Also match Ajay if tasks were tagged @ajay or @cdac
-      const matchAjay = (aUsername === "cdac" || aUsername === "ajay") && (taskUser === "cdac" || taskUser === "ajay");
+      // Also match Ajay if tasks were tagged @ajay or @cdac or Ajay Kumar
+      const matchAjay = (aUsername === "cdac" || aUsername === "ajay") && 
+        (taskUser === "cdac" || taskUser === "ajay" || taskName.includes("ajay"));
       return matchUser || matchName || matchAjay;
     });
 
@@ -420,6 +422,16 @@ export function UserManagementView() {
               <span>Analyst Performance</span>
             </button>
           </div>
+
+          <a
+            href="/api/download/database-package"
+            download="video_analysis_database_package.zip"
+            className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs px-3.5 py-2 rounded-lg flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
+            title="Download full database package (.zip containing PostgreSQL SQL dump, SQLite .db, and CSV spreadsheets)"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Export Database (.zip)</span>
+          </a>
 
           <button
             onClick={() => {

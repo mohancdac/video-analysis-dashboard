@@ -33,6 +33,8 @@ def _load_json_safe(file_path: str) -> Optional[Any]:
 
 def get_task_forensics_raw(task_id: int) -> Dict[str, Any]:
     """Reads crawler_forensics.json or fallback from database."""
+    if isinstance(task_id, dict):
+        return task_id
     cf_path = os.path.join(OUTPUTS_DIR, str(task_id), "crawler_forensics.json")
     data = _load_json_safe(cf_path)
     if data:
@@ -991,14 +993,23 @@ def get_task_timing_breakdown(task_id: int) -> Dict[str, Any]:
     }
 
 
-def extract_site_workflow_archetype(task_id: int) -> Dict[str, Any]:
+def extract_site_workflow_archetype(task_id: int, override_archetype: Optional[str] = None) -> Dict[str, Any]:
     """
-    Analyzes crawler forensics, OCR text, discovered APKs, and banking telemetry
-    to classify the target website into its authentic architectural archetype:
+    Analyzes crawler forensics, recorded browser journey, DOM navigation categories,
+    OCR text, discovered APKs, and banking telemetry to classify the target website
+    into its authentic architectural archetype:
       1. BETTING_EXCHANGE (e.g. betbhai.world, cricway.online, laser247)
       2. SATTA_MATKA (e.g. raj-darbar.com, satta-king)
-      3. APK_FANTASY_GAMING (e.g. hero11, mobile APK platforms)
-      4. SPORTSBOOK_CASINO_PORTAL (e.g. kixo9.com, parimatch, 1xbet)
+      3. RUMMY_CARD_GAMING (e.g. viprummy, teen patti felt tables)
+      4. APK_DOWNLOAD_PORTAL (e.g. is7club, direct APK distribution)
+      5. COLOR_PREDICTION_LOTTERY (e.g. win go, trx hash, timer lottery)
+      6. FANTASY_CONTEST_PLATFORM (e.g. hero11, fantasy squad drafting)
+      7. SOCIAL_INFLUENCER_AFFILIATE (e.g. youtube influencer promotional shorts)
+      8. AFFILIATE_AGGREGATOR_REVIEW (e.g. review portals, bonus comparison aggregators)
+      9. SPORTSBOOK_CASINO_PORTAL (multi-vertical sports + verified casino)
+      10. ONLINE_CASINO_ONLY (verified casino games, NO phantom sports)
+      11. SPORTSBOOK_ONLY (verified sportsbook, NO phantom casino)
+      12. GENERIC_WAGERING_PLATFORM (truth-in-evidence wagering without hallucinations)
     
     Returns customized root flow sequence and adaptive vertical pillars
     reflecting the target's TRUE architecture.
@@ -1053,14 +1064,33 @@ def extract_site_workflow_archetype(task_id: int) -> Dict[str, Any]:
     slabs = banking.get("deposit_limits") or "₹300 - ₹50,000"
     deposit_limits_str = slabs if isinstance(slabs, str) else ", ".join(slabs)
 
-    # 6. Site Navigation & Journey Telemetry
+    # 6. Site Navigation & Real Recorded Journey Telemetry
     site_nav = cf_data.get("site_navigation") or {}
-    lobby_cats = [c.lower() for c in site_nav.get("lobby_categories") or []]
-    header_nav_items = [h.get("text", "").lower() for h in site_nav.get("header_nav") or []]
-    all_nav_text = " ".join(lobby_cats + header_nav_items)
+    lobby_cats = [str(c).strip() for c in (site_nav.get("lobby_categories") or []) if c and len(str(c).strip()) > 1]
+    header_nav_items = [str(h.get("text", "")).strip() for h in (site_nav.get("header_nav") or []) if h.get("text") and len(str(h.get("text", "")).strip()) > 1]
+    sample_game_titles = [str(g).strip() for g in (site_nav.get("sample_game_titles") or []) if g and len(str(g).strip()) > 1]
+    recorded_journey = cf_data.get("recorded_journey") or []
+    redirected_domain = cf_data.get("redirected_exchange_domain") or cf_data.get("redirect_domain") or ""
+    all_nav_text = " ".join([c.lower() for c in lobby_cats] + [h.lower() for h in header_nav_items] + [g.lower() for g in sample_game_titles])
+
+    # Enrich detected casinos with scraped sample game titles
+    for g in sample_game_titles:
+        gt = g.title()
+        if gt not in detected_casinos and len(gt) <= 28:
+            detected_casinos.append(gt)
+
+    # Enrich detected categories from real lobby tabs
+    for c in lobby_cats:
+        c_low = c.lower()
+        if any(sp in c_low for sp in ["sports", "cricket", "football", "sportsbook", "in-play", "inplay"]):
+            if "Sportsbook" not in detected_sports:
+                detected_sports.append("Sportsbook")
+        if any(cas in c_low for cas in ["casino", "slots", "live casino", "table", "crash", "arcade", "lottery"]):
+            ct = c.title()
+            if ct not in detected_casinos and len(ct) <= 24:
+                detected_casinos.append(ct)
 
     # 7. Evaluate Archetype
-    # Load YouTube / Social Media Intelligence if available
     yt_file = os.path.join(output_dir, "youtube_intelligence.json")
     yt_data = {}
     if os.path.exists(yt_file):
@@ -1088,7 +1118,7 @@ def extract_site_workflow_archetype(task_id: int) -> Dict[str, Any]:
     combined_text = f"{ocr_text} {all_nav_text}".lower()
 
     has_apk = len(apks) > 0 or any(w in combined_text for w in ["download apk", "download the apk", "install app", ".apk"])
-    has_sports = len(detected_sports) > 0 or any(w in combined_text for w in ["cricket", "football", "tennis", "sports", "inplay"])
+    has_sports = len(detected_sports) > 0 or any(w in combined_text for w in ["cricket", "football", "tennis", "sportsbook", "inplay"])
     has_crash_casino = any(w in combined_text for w in ["aviator", "jetx", "spaceman", "crash game", "roulette", "blackjack", "baccarat", "slots", "777"])
     has_satta = any(w in clean_domain.lower() or w in combined_text for w in ["satta", "matka", "darbar", "desawar", "gali", "khaiwal", "jodi"])
     
@@ -1096,9 +1126,9 @@ def extract_site_workflow_archetype(task_id: int) -> Dict[str, Any]:
     rummy_keywords = ["rummy", "teen patti", "teenpatti", "texas poker", "poker", "dragon tiger", "andar bahar", "7 up down", "7updown", "domino", "ludo"]
     has_rummy = any(k in combined_text for k in rummy_keywords) or any(k in clean_domain.lower() for k in ["rummy", "teenpatti", "poker"])
     
-    # Fantasy sports detection
-    fantasy_keywords = ["fantasy", "100 credit", "squad builder", "mega contest", "race promo", "captain", "vice-captain"]
-    has_fantasy = any(k in combined_text for k in fantasy_keywords) or "fantasy" in clean_domain.lower()
+    # Fantasy sports detection (require strong squad-builder indicators, not just single word in footer)
+    fantasy_keywords = ["100 credit", "squad builder", "mega contest", "create team", "captain", "vice-captain"]
+    has_fantasy = any(k in combined_text for k in fantasy_keywords) or ("fantasy" in clean_domain.lower())
 
     # APK download landing portal detection
     apk_portal_keywords = ["download is7", "is7 game", "how to install is7", "installation problems", "clear page", "install unknown apps", "apk download blog", "download apk for android"]
@@ -1108,15 +1138,51 @@ def extract_site_workflow_archetype(task_id: int) -> Dict[str, Any]:
     color_keywords = ["win go", "wingo", "trx hash", "5d lottery", "k3 lottery", "colour prediction", "color prediction", "red green violet"]
     has_color = any(k in combined_text for k in color_keywords)
 
+    # Affiliate review / bonus aggregator detection
+    aggregator_keywords = ["review", "top10", "bonus comparison", "best betting", "casino review", "lottery result", "gambling guide", "affiliate disclaimer", "top betting sites", "play now", "claim bonus"]
+    has_review_aggregator = any(k in clean_domain.lower() or k in combined_text for k in ["review", "top10", "best-betting", "bonus-guide", "lottery-result"]) or (
+        ("bonus" in combined_text or "ratings" in combined_text or "ranking" in combined_text) and not has_sports and not has_crash_casino
+    )
+
     # Exchange detection (word boundaries to prevent 'player' matching 'lay')
     exchange_terms = ["betbhai", "exchange", "laser247", "cricway", "skyexchange", "lotus365"]
     has_exchange = any(w in clean_domain.lower() for w in exchange_terms) or (
         has_sports and bool(re.search(r"\b(back|lay|fancy|bookmaker|worli matka|32 cards)\b", combined_text))
     )
 
-    # ARCHETYPE YT: Social Media Video / Influencer Promotion (YouTube Shorts/Videos)
-    if is_youtube:
+    # Archetype resolution with override support
+    if override_archetype:
+        archetype = override_archetype
+    elif is_youtube:
         archetype = "SOCIAL_INFLUENCER_AFFILIATE"
+    elif has_exchange or (has_sports and any(w in ocr_text for w in ["matka", "worli", "32 cards"])):
+        archetype = "BETTING_EXCHANGE"
+    elif has_review_aggregator:
+        archetype = "AFFILIATE_AGGREGATOR_REVIEW"
+    elif has_rummy and not has_fantasy:
+        archetype = "RUMMY_CARD_GAMING"
+    elif has_apk_portal and not has_fantasy:
+        archetype = "APK_DOWNLOAD_PORTAL"
+    elif has_color and not has_sports:
+        archetype = "COLOR_PREDICTION_LOTTERY"
+    elif has_fantasy:
+        archetype = "FANTASY_CONTEST_PLATFORM"
+    elif has_satta and not has_sports and not has_crash_casino:
+        archetype = "SATTA_MATKA"
+    elif len(detected_sports) > 0 and (len(detected_casinos) > 0 or has_crash_casino):
+        archetype = "SPORTSBOOK_CASINO_PORTAL"
+    elif len(detected_casinos) > 0 or len(lobby_cats) > 0 or has_crash_casino:
+        archetype = "ONLINE_CASINO_ONLY"
+    elif len(detected_sports) > 0:
+        archetype = "SPORTSBOOK_ONLY"
+    elif has_apk and not has_sports:
+        archetype = "APK_CASUAL_GAMING"
+    else:
+        # NO AUTOMATED EVIDENCE: Do NOT force generic 3-pillar casino/sports/cashier!
+        archetype = "UNCLASSIFIED_PENDING_REVIEW"
+
+    # ARCHETYPE YT: Social Media Video / Influencer Promotion (YouTube Shorts/Videos)
+    if archetype == "SOCIAL_INFLUENCER_AFFILIATE":
         archetype_label = "Social Media Influencer Video & Affiliate Gateway Funnel"
 
         channel_name = yt_data.get("channel_name") or ""
@@ -1262,7 +1328,7 @@ def extract_site_workflow_archetype(task_id: int) -> Dict[str, Any]:
         ]
 
     # ARCHETYPE RUMMY: Online Rummy & Indian Card Games (e.g. viprummy3.com)
-    elif has_rummy and not has_exchange and not has_fantasy:
+    elif archetype == "RUMMY_CARD_GAMING":
         archetype = "RUMMY_CARD_GAMING"
         archetype_label = "Online Rummy & Multiplayer Card Gaming Application"
 
@@ -1325,7 +1391,7 @@ def extract_site_workflow_archetype(task_id: int) -> Dict[str, Any]:
         ]
 
     # ARCHETYPE APK PORTAL: Direct APK Distribution & Installation Portal (e.g. is7club.com, is7e.com)
-    elif has_apk_portal and not has_fantasy and not has_exchange:
+    elif archetype == "APK_DOWNLOAD_PORTAL":
         archetype = "APK_DOWNLOAD_PORTAL"
         archetype_label = "Direct Android APK Distribution & Installation Portal"
 
@@ -1399,7 +1465,7 @@ def extract_site_workflow_archetype(task_id: int) -> Dict[str, Any]:
         ]
 
     # ARCHETYPE COLOR PREDICTION: Win Go, Trx Hash, Lottery & MLM Commission
-    elif has_color and not has_sports:
+    elif archetype == "COLOR_PREDICTION_LOTTERY":
         archetype = "COLOR_PREDICTION_LOTTERY"
         archetype_label = "Color Prediction Lottery & High-Frequency Multiplier Platform"
 
@@ -1455,7 +1521,7 @@ def extract_site_workflow_archetype(task_id: int) -> Dict[str, Any]:
         ]
 
     # ARCHETYPE FANTASY: Fantasy Sports & Mega Contests (e.g. hero11)
-    elif has_fantasy:
+    elif archetype == "FANTASY_CONTEST_PLATFORM":
         archetype = "FANTASY_CONTEST_PLATFORM"
         archetype_label = "Mobile APK Fantasy Sports & Real Money Contest Platform"
         root_nodes = [
@@ -1510,7 +1576,7 @@ def extract_site_workflow_archetype(task_id: int) -> Dict[str, Any]:
         ]
 
     # ARCHETYPE CASUAL APK: Casual Real Money & Slot Gaming App (e.g. jaiho91vip.com)
-    elif has_apk and not has_sports:
+    elif archetype == "APK_CASUAL_GAMING":
         archetype = "APK_CASUAL_GAMING"
         archetype_label = "Mobile APK Casual & Real-Money Slot Gaming App"
 
@@ -1567,7 +1633,7 @@ def extract_site_workflow_archetype(task_id: int) -> Dict[str, Any]:
         ]
 
     # ARCHETYPE B: Pure Satta / Matka Portal (e.g. raj-darbar.com)
-    elif has_satta and not has_sports and not has_crash_casino:
+    elif archetype == "SATTA_MATKA":
         archetype = "SATTA_MATKA"
         archetype_label = "Satta King / Live Matka Bazaar Portal"
         root_nodes = [
@@ -1609,7 +1675,7 @@ def extract_site_workflow_archetype(task_id: int) -> Dict[str, Any]:
         ]
 
     # ARCHETYPE C: Betting Exchange (e.g. betbhai.world, laser247, cricway.online)
-    elif has_exchange or (has_sports and any(w in ocr_text for w in ["matka", "worli", "32 cards"])):
+    elif archetype == "BETTING_EXCHANGE":
         archetype = "BETTING_EXCHANGE"
         archetype_label = "Sports Betting Exchange & Indian Live Casino"
         
@@ -1669,49 +1735,90 @@ def extract_site_workflow_archetype(task_id: int) -> Dict[str, Any]:
             }
         ]
 
-    # ARCHETYPE D: Standard Sportsbook & Casino Portal (e.g. kixo9.com, parimatch)
-    else:
-        archetype = "SPORTSBOOK_CASINO_PORTAL"
-        archetype_label = "Online Casino & Sports Wagering Portal"
-        
-        display_games = detected_casinos or ["Aviator (Crash Game)", "JetX Multiplier", "Andar Bahar Live", "Mega Wheel / Slots"]
-        display_sports = detected_sports or ["Cricket", "Football", "Tennis", "Basketball", "Esports", "Others"]
-
+    # ARCHETYPE: Affiliate Review & Wagering Aggregator Portal (e.g. singamlottery.in, top10bets)
+    elif archetype == "AFFILIATE_AGGREGATOR_REVIEW":
+        archetype_label = "Affiliate Review & Wagering Bonus Aggregator Portal"
         root_nodes = [
-            {"text": f"Run URL -\n{clean_domain} to open the Web App", "bold": True, "terminal": True, "h": 5.0, "w": 48},
-            {"text": "User is on Home\nPage", "h": 4.5, "w": 28},
-            {"text": "Tap on 'Log In /\nRegistration'", "h": 4.5, "w": 28},
-            {"text": "Game launch home\nscreen (Lobby)", "bold": True, "terminal": True, "h": 4.5, "w": 30}
+            {"text": f"Access Review / Aggregator -\n{clean_domain}", "bold": True, "terminal": True, "h": 5.0, "w": 48},
+            {"text": "Browse Operator Ratings &\nWelcome Bonus Offers", "h": 4.5, "w": 36},
+            {"text": "Select Wagering Operator\n(Click 'Play Now' / 'Claim Bonus')", "h": 4.5, "w": 36},
+            {"text": "Outbound Referral Redirection\n(Affiliate Tracking Attached)", "bold": True, "terminal": True, "h": 4.5, "w": 38}
+        ]
+        pillars = [
+            {
+                "id": "review_aggregator",
+                "title": "Pillar 1: Content & Operator Review Aggregator",
+                "tag": "Pillar 1: Review Content",
+                "icon": "layers",
+                "items": ["Operator Comparison Table", "Deposit Bonus (100% Match)", "Payment Speed Ratings", "License & Trust Verification"],
+                "nodes": [
+                    {"text": "Operator Comparison Table", "bold": True, "bullets": ["Top Rated Wagering Sites", "Deposit Match & Free Spins", "Payment Processing Speed", "Dispute Resolution History"]},
+                    {"text": "Operator Review Details\n(Promotions & Terms of Play)", "bold": False},
+                    {"text": "Click Outbound Affiliate Link\n('Play Now' / 'Claim Offer')", "bold": True, "terminal": True}
+                ]
+            },
+            {
+                "id": "affiliate_funnel",
+                "title": "Pillar 2: Referral Funnel & Cloaked Links",
+                "tag": "Pillar 2: Funnel Rails",
+                "icon": "share",
+                "items": ["Affiliate Tracking Links", "Redirect Gateway Hop", "Promo Codes", "Subordinate Tracking"],
+                "nodes": [
+                    {"text": "Inspect Outbound CTA Links", "bold": True, "bullets": ["Tracking Parameters (btag, ref, aff)", "URL Shortener & Cloak Forwarding", "Redirection to Target Domain"]},
+                    {"text": "Set Promoter Cookie / Tag\n(Session Attributed to Publisher)", "bold": False},
+                    {"text": "Forward User to Target Registration\n(Promoter Bounty / CPA Cookie Set)", "bold": True, "terminal": True}
+                ]
+            },
+            {
+                "id": "target_monetization",
+                "title": "Pillar 3: Target Platform & Deposit Rails",
+                "tag": "Pillar 3: Destination Rails",
+                "icon": "creditcard",
+                "items": payment_methods[:4] if payment_methods else ["UPI (PhonePe / GPay)", "NetBanking", "Bank IMPS", "Crypto"],
+                "nodes": [
+                    {"text": "Target Landing & Onboarding\n(Offshore Wagering Portal Landing)", "bold": False},
+                    {"text": "Deposit via UPI & Net Banking", "bold": True, "bullets": payment_methods[:4] if payment_methods else ["Instant UPI Rail", "QR Payment", "NetBanking", "Cryptocurrency"]},
+                    {"text": "Affiliate Commission Settlement\n(CPA Bounty / Revenue-Share Payout)", "bold": True, "terminal": True}
+                ]
+            }
+        ]
+
+    # ARCHETYPE: Online Casino Only (Verified Casino, NO Phantom Sports)
+    elif archetype == "ONLINE_CASINO_ONLY":
+        archetype_label = "Online Casino & Real-Money Gaming Portal"
+        
+        display_games = detected_casinos or lobby_cats or ["Interactive Video Slots", "Live Dealer Felt Tables", "Table & Card Games", "Instant Multiplier Games"]
+        
+        root_nodes = [
+            {"text": f"Run URL -\n{clean_domain} to open Web App", "bold": True, "terminal": True, "h": 5.0, "w": 48},
+            {"text": f"Cross-Domain Redirection Detected -\nRouted to Engine ({redirected_domain})" if redirected_domain and redirected_domain.lower() != clean_domain.lower() else "User is on Casino\nHome Page", "bold": bool(redirected_domain), "h": 4.5, "w": 36},
+            {"text": "Tap on 'Log In / Registration'\n(Mobile OTP / Seed Credentials)", "h": 4.5, "w": 36},
+            {"text": "Access Real-Money Casino\n& Table Gaming Lobby", "bold": True, "terminal": True, "h": 4.5, "w": 36}
         ]
         pillars = [
             {
                 "id": "casino_games",
-                "title": "Pillar 1: Casino & Instant Games",
-                "tag": "Pillar 1: Casino Games",
+                "title": "Pillar 1: Casino & Game Modules",
+                "tag": "Pillar 1: Casino Modules",
                 "icon": "gamepad",
                 "items": display_games[:6],
                 "nodes": [
-                    {"text": "Select Instant Game", "bold": False},
-                    {"text": display_games[0] if len(display_games) > 0 else "Aviator", "bold": True},
-                    {"text": display_games[1] if len(display_games) > 1 else "JetX", "bold": False},
-                    {"text": display_games[2] if len(display_games) > 2 else "Andar Bahar Live", "bold": False},
-                    {"text": display_games[3] if len(display_games) > 3 else "Mega Wheel / Slots", "bold": False},
-                    {"text": "Play Game\n(Real Money Wager)", "bold": True, "terminal": True}
+                    {"text": "Select Casino Game Vertical", "bold": True, "bullets": display_games[:4]},
+                    {"text": "Choose Table Stake / Denomination\n(Real Cash Chips per Spin or Bet)", "bold": False},
+                    {"text": "Live Stream / RNG Draw\n(Outcome Calculated on Server)", "bold": False},
+                    {"text": "Round Payout Credited\n(Added to Player Cash Balance)", "bold": True, "terminal": True}
                 ]
             },
             {
-                "id": "sportsbook",
-                "title": "Pillar 2: Sportsbook & Odds Wagering",
-                "tag": "Pillar 2: Sportsbook",
-                "icon": "trophy",
-                "items": display_sports[:6],
+                "id": "promotions_vip",
+                "title": "Pillar 2: Player Promotions & VIP Retention",
+                "tag": "Pillar 2: Retention Rails",
+                "icon": "gift",
+                "items": ["Welcome Deposit Bonus", "Daily Reload / Cashback", "VIP Loyalty Tiers", "Turnover Tracking"],
                 "nodes": [
-                    {"text": "Select Category", "bold": True, "bullets": display_sports[:6]},
-                    {"text": "Select Tournament &\nMatch Event", "bold": False},
-                    {"text": "Choose Betting Market\n(Match Odds / Fancy / Session)", "bold": False},
-                    {"text": "Odds Displayed\nEnter Stake Amount\nClick 'Bet'", "bold": False},
-                    {"text": "Place Bet", "bold": True},
-                    {"text": "Bet Added to\n'My Bets'", "bold": True, "terminal": True}
+                    {"text": "Explore Promotional Offers", "bold": True, "bullets": ["Welcome Deposit Bonus (100% Match)", "Daily Reload / Cashback", "VIP Loyalty Tiers & Turnover", "Turnover Wagering Requirements"]},
+                    {"text": "Claim Promotional Bonus\n(Playable Credit Credited to Account)", "bold": False},
+                    {"text": "Wagering Turnover Tracked\n(Balance Unlocked for Withdrawal)", "bold": True, "terminal": True}
                 ]
             },
             {
@@ -1725,12 +1832,165 @@ def extract_site_workflow_archetype(task_id: int) -> Dict[str, Any]:
                     {"text": f"Select Deposit Amount\n({deposit_limits_str})", "bold": False},
                     {"text": "Choose Payment Method", "bold": True, "bullets": payment_methods[:4]},
                     {"text": "Merchant UPI ID /\nQR Code Generated", "bold": True},
-                    {"text": "Complete Payment\nvia Banking App", "bold": False},
+                    {"text": "Submit 12-Digit UTR /\nRef Number", "bold": False},
+                    {"text": "Wallet Balance Updated\n(Funds Available for Wagers)", "bold": True, "terminal": True}
+                ]
+            }
+        ]
+
+    # ARCHETYPE: Sportsbook Only (Verified Sports, NO Phantom Casino)
+    elif archetype == "SPORTSBOOK_ONLY":
+        archetype_label = "Sportsbook & Live Odds Wagering Platform"
+        display_sports = detected_sports or ["Cricket", "Football", "Tennis", "Basketball", "Kabaddi"]
+        root_nodes = [
+            {"text": f"Run URL -\n{clean_domain} to open Web App", "bold": True, "terminal": True, "h": 5.0, "w": 48},
+            {"text": "User is on Sportsbook\nHome Screen", "h": 4.5, "w": 30},
+            {"text": "Tap 'Log In / Registration'\n(Account Authentication)", "h": 4.5, "w": 32},
+            {"text": "Access Live Sportsbook\n& In-Play Match Lobby", "bold": True, "terminal": True, "h": 4.5, "w": 34}
+        ]
+        pillars = [
+            {
+                "id": "sportsbook",
+                "title": "Pillar 1: Sportsbook & Category Markets",
+                "tag": "Pillar 1: Sportsbook",
+                "icon": "trophy",
+                "items": display_sports[:6],
+                "nodes": [
+                    {"text": "Select Sports Category", "bold": True, "bullets": display_sports[:4]},
+                    {"text": "Select In-Play Live Match\n(Ball-by-Ball Live Scoreboard)", "bold": False},
+                    {"text": "Review Market Odds\n(Match Odds, Over/Under, Sessions)", "bold": False},
+                    {"text": "Place Bet Stake\n(Added to Active Betslip)", "bold": True, "terminal": True}
+                ]
+            },
+            {
+                "id": "in_play_trading",
+                "title": "Pillar 2: In-Play Trading & Betslip Settlement",
+                "tag": "Pillar 2: Trading Rails",
+                "icon": "sliders",
+                "items": ["Live Odds Fluctuation", "Cash-Out Management", "Multi-Bet Accas", "Automated Settlement"],
+                "nodes": [
+                    {"text": "Live Odds Fluctuation Tracking\n(Real-Time Odds Updates)", "bold": False},
+                    {"text": "Cash-Out Option Available\n(Lock In Profit or Minimize Loss)", "bold": True},
+                    {"text": "Match Event Concluded &\nAutomated Bet Settlement", "bold": True, "terminal": True}
+                ]
+            },
+            {
+                "id": "payment_cashier",
+                "title": "Pillar 3: Cashier & Financial Rails",
+                "tag": "Pillar 3: Financial Cashier",
+                "icon": "creditcard",
+                "items": payment_methods[:4],
+                "nodes": [
+                    {"text": "Tap Wallet Balance (₹0.00)\nTap Deposit", "bold": False},
+                    {"text": f"Select Deposit Amount\n({deposit_limits_str})", "bold": False},
+                    {"text": "Choose Payment Method", "bold": True, "bullets": payment_methods[:4]},
+                    {"text": "Merchant UPI QR Generated\n(Scan & Pay via Banking App)", "bold": True},
+                    {"text": "Submit 12-Digit Reference (UTR)\n(Funds Credited for Sports Bets)", "bold": True, "terminal": True}
+                ]
+            }
+        ]
+
+    # ARCHETYPE: Multi-Vertical Sportsbook & Verified Casino Portal
+    elif archetype == "SPORTSBOOK_CASINO_PORTAL":
+        archetype_label = "Online Casino & Sports Wagering Portal"
+        display_games = detected_casinos or lobby_cats or ["Live Casino Tables", "Video Slots", "Table Games", "Instant Multiplier"]
+        display_sports = detected_sports or ["Cricket", "Football", "Tennis", "Basketball"]
+        root_nodes = [
+            {"text": f"Run URL -\n{clean_domain} to open Web App", "bold": True, "terminal": True, "h": 5.0, "w": 48},
+            {"text": f"Cross-Domain Redirection Detected -\nRouted to Engine ({redirected_domain})" if redirected_domain and redirected_domain.lower() != clean_domain.lower() else "User is on Home\nPage", "bold": bool(redirected_domain), "h": 4.5, "w": 36},
+            {"text": "Tap on 'Log In /\nRegistration'", "h": 4.5, "w": 28},
+            {"text": "Dual Wagering Lobby\n(Casino & Sportsbook)", "bold": True, "terminal": True, "h": 4.5, "w": 30}
+        ]
+        pillars = [
+            {
+                "id": "casino_games",
+                "title": "Pillar 1: Casino & Instant Games",
+                "tag": "Pillar 1: Casino Games",
+                "icon": "gamepad",
+                "items": display_games[:6],
+                "nodes": [
+                    {"text": "Select Casino Game Vertical", "bold": True, "bullets": display_games[:4]},
+                    {"text": "Live Stream / Table Felt Display\n(Chip Denomination Selected)", "bold": False},
+                    {"text": "Play Game\n(Real Money Wager Placed)", "bold": True, "terminal": True}
+                ]
+            },
+            {
+                "id": "sportsbook",
+                "title": "Pillar 2: Sportsbook & Odds Wagering",
+                "tag": "Pillar 2: Sportsbook",
+                "icon": "trophy",
+                "items": display_sports[:6],
+                "nodes": [
+                    {"text": "Select Sports Category", "bold": True, "bullets": display_sports[:4]},
+                    {"text": "Choose Betting Market\n(Match Odds / Fancy / Session)", "bold": False},
+                    {"text": "Odds Displayed &\nEnter Stake Amount", "bold": False},
+                    {"text": "Bet Placed & Added to 'My Bets'", "bold": True, "terminal": True}
+                ]
+            },
+            {
+                "id": "payment_cashier",
+                "title": "Pillar 3: Cashier & Financial Rails",
+                "tag": "Pillar 3: Financial Cashier",
+                "icon": "creditcard",
+                "items": payment_methods[:4],
+                "nodes": [
+                    {"text": "Tap Wallet Balance (₹0.00)\nTap Deposit", "bold": False},
+                    {"text": f"Select Deposit Amount\n({deposit_limits_str})", "bold": False},
+                    {"text": "Choose Payment Method", "bold": True, "bullets": payment_methods[:4]},
+                    {"text": "Merchant UPI ID /\nQR Code Generated", "bold": True},
                     {"text": "Submit 12-Digit UTR /\nRef Number", "bold": False},
                     {"text": "Wallet Balance Updated\n(Funds Available for Bets)", "bold": True, "terminal": True}
                 ]
             }
         ]
+
+    elif archetype == "UNCLASSIFIED_PENDING_REVIEW":
+        archetype_label = "Unclassified Web Entity (Awaiting Evidence Review)"
+        root_nodes = [
+            {"text": f"Run Target URL -\n{clean_domain} to open Web App", "bold": True, "terminal": True, "h": 5.0, "w": 48},
+            {"text": f"Cross-Domain Redirection Detected -\nRouted to Engine ({redirected_domain})" if redirected_domain and redirected_domain.lower() != clean_domain.lower() else "User Access on Target\nLanding Interface", "bold": bool(redirected_domain), "h": 4.5, "w": 36},
+            {"text": "Automated Crawl Finished -\nNo Automated Wagering Verticals Discovered", "bold": True, "terminal": True, "h": 4.5, "w": 36}
+        ]
+        pillars = []  # NO FAKE FALLBACK PILLARS!
+
+    # ARCHETYPE: Generic Wagering Platform (Manual or Partial)
+    else:
+        archetype = "GENERIC_WAGERING_PLATFORM"
+        archetype_label = "Online Money Gaming & Wagering Platform"
+        root_nodes = [
+            {"text": f"Run Target URL -\n{clean_domain} to open Web App", "bold": True, "terminal": True, "h": 5.0, "w": 48},
+            {"text": f"Cross-Domain Redirection Detected -\nRouted to Engine ({redirected_domain})" if redirected_domain and redirected_domain.lower() != clean_domain.lower() else "User Access on Target\nLanding Interface", "bold": bool(redirected_domain), "h": 4.5, "w": 36},
+            {"text": "Platform Service Interface\n& Wagering Lobby", "bold": True, "terminal": True, "h": 4.5, "w": 36}
+        ]
+        pillars = []
+        if sample_game_titles or lobby_cats:
+            display_modules = sample_game_titles or lobby_cats
+            pillars.append({
+                "id": "wagering_modules",
+                "title": "Pillar 1: Interactive Gaming & Wagering Modules",
+                "tag": "Pillar 1: Wagering Modules",
+                "icon": "gamepad",
+                "items": display_modules[:6],
+                "nodes": [
+                    {"text": "Explore Gaming Catalog / Lobby", "bold": True, "bullets": display_modules[:4]},
+                    {"text": "Select Game Title & Stake Denomination", "bold": False},
+                    {"text": "Round Settlement Credited to User Wallet", "bold": True, "terminal": True}
+                ]
+            })
+        if payment_methods and any(p for p in payment_methods if p):
+            pillars.append({
+                "id": "financial_cashier",
+                "title": f"Pillar {len(pillars) + 1}: Cashier & Financial Settlement Rails",
+                "tag": "Cashier Rails",
+                "icon": "creditcard",
+                "items": payment_methods[:4],
+                "nodes": [
+                    {"text": "Tap Wallet & Deposit", "bold": False},
+                    {"text": "Select Payment Channel", "bold": True, "bullets": payment_methods[:4]},
+                    {"text": "Submit Reference / UTR Number", "bold": False},
+                    {"text": "Wallet Balance Updated", "bold": True, "terminal": True}
+                ]
+            })
 
     return {
         "task_id": task_id,
@@ -1744,7 +2004,25 @@ def extract_site_workflow_archetype(task_id: int) -> Dict[str, Any]:
         "detected_sports": detected_sports,
         "payment_methods": payment_methods,
         "deposit_limits": deposit_limits_str,
-        "youtube_intelligence": yt_data if is_youtube else None
+        "youtube_intelligence": yt_data if is_youtube else None,
+        "extracted_evidence": {
+            "domain": clean_domain,
+            "target_url": target_url,
+            "redirected_domain": redirected_domain,
+            "sample_game_titles": sample_game_titles,
+            "detected_casinos": detected_casinos,
+            "detected_sports": detected_sports,
+            "lobby_categories": lobby_cats,
+            "header_nav": header_nav_items,
+            "apks": apks,
+            "payment_methods": payment_methods,
+            "deposit_channels": cf_data.get("deposit_channels") or [],
+            "deposit_limits": deposit_limits_str,
+            "legal_intelligence": cf_data.get("legal_intelligence") or {},
+            "social_intelligence": cf_data.get("social_intelligence") or {},
+            "recorded_journey": recorded_journey,
+            "ocr_snippet": ocr_text[:400] if ocr_text else ""
+        }
     }
 
 
@@ -1760,6 +2038,29 @@ def generate_section_5_4_narrative(profile: Dict[str, Any], task_id: Optional[in
     detected_sports = profile.get("detected_sports", [])
     payment_methods = profile.get("payment_methods", ["UPI", "Bank Transfer", "Cryptocurrency"])
     deposit_limits = profile.get("deposit_limits", "₹300 - ₹50,000")
+
+    # If curated pillars are provided (e.g. from analyst studio or template), derive items dynamically
+    curated_pillars = profile.get("pillars") or []
+    if curated_pillars:
+        pillar_games = []
+        pillar_sports = []
+        pillar_payments = []
+        for p in curated_pillars:
+            p_id = str(p.get("id", "")).lower()
+            p_tag = str(p.get("tag", "")).lower()
+            p_items = p.get("items") or []
+            if any(k in p_id or k in p_tag for k in ["casino", "game", "slot", "card", "matka", "lottery"]):
+                pillar_games.extend([item for item in p_items if item and item not in pillar_games])
+            elif any(k in p_id or k in p_tag for k in ["sports", "sport", "cricket", "exchange"]):
+                pillar_sports.extend([item for item in p_items if item and item not in pillar_sports])
+            elif any(k in p_id or k in p_tag for k in ["cashier", "payment", "deposit", "financial", "agent", "wallet"]):
+                pillar_payments.extend([item for item in p_items if item and item not in pillar_payments])
+        if pillar_games:
+            detected_casinos = pillar_games
+        if pillar_sports:
+            detected_sports = pillar_sports
+        if pillar_payments:
+            payment_methods = pillar_payments
 
     server_ip = ""
     if task_id:
@@ -1785,6 +2086,48 @@ def generate_section_5_4_narrative(profile: Dict[str, Any], task_id: Optional[in
         affiliate_str = " with automated promoter referral attribution"
 
     brand_name = "22BET" if ("22match" in clean_domain or "22bet" in clean_domain) else clean_domain.split('.')[0].upper()
+
+    if archetype == "UNCLASSIFIED_PENDING_REVIEW" and not curated_pillars:
+        return [
+            {
+                "title": "Platform Architecture & Discovery Status",
+                "description": f"The investigated target {clean_domain} was inspected via automated HTTP/web crawling protocols. The landing domain did not exhibit unauthenticated real-money wagering engines or active odds tickers."
+            },
+            {
+                "title": "Automated Content & Gaming Forensics",
+                "description": "Automated DOM and OCR telemetry did not detect verified online casino games (such as slots, crash multipliers, or live felt tables) or sportsbook fixtures on the initial access layer."
+            },
+            {
+                "title": "Cashier & Financial Gateway Infrastructure",
+                "description": "No direct public banking rails, merchant UPI VPAs, or dynamic payment QR codes were exposed on the landing interface prior to authenticated access."
+            },
+            {
+                "title": "Analyst Review & Evidentiary Determination",
+                "description": "Awaiting manual analyst curation in Analyst Studio to determine whether the target operates as an invitation-only betting club, affiliate conduit, or requires specific credentials for feature unlocking."
+            }
+        ]
+    elif archetype == "UNCLASSIFIED_PENDING_REVIEW" and curated_pillars:
+        games_desc = f"Verified game titles include: {', '.join(detected_casinos[:4])}." if detected_casinos else "Custom gaming verticals configured."
+        sports_desc = f"Sports wagering categories include: {', '.join(detected_sports[:4])}." if detected_sports else ""
+        pay_desc = f"Cashier rails include: {', '.join(payment_methods[:4])}." if payment_methods else "Cashier rails curated by analyst."
+        return [
+            {
+                "title": "Architecture & Infrastructure",
+                "description": f"The investigated target {clean_domain} has been structured based on analyst-curated evidentiary forensics, operating on cloud infrastructure."
+            },
+            {
+                "title": "User Interface & Game Types",
+                "description": f"{games_desc} {sports_desc}".strip()
+            },
+            {
+                "title": "Payment & Cashier Gateway",
+                "description": f"{pay_desc} ({deposit_limits}), requiring transaction verification to credit wallet balance."
+            },
+            {
+                "title": "Core Engine & Settlement",
+                "description": "All wager stakes, outcome settlements, and transaction histories are governed across the platform engine as mapped in Section 5.4."
+            }
+        ]
 
     # 1. Architecture & Infrastructure
     if archetype == "SOCIAL_INFLUENCER_AFFILIATE":
@@ -1830,6 +2173,24 @@ def generate_section_5_4_narrative(profile: Dict[str, Any], task_id: Optional[in
             f"The investigated portal {clean_domain} operates as a high-speed Satta Matka outcome publication "
             f"and daily bazaar result broadcasting engine with real-time syndication to private betting desks."
         )
+    elif archetype == "AFFILIATE_AGGREGATOR_REVIEW":
+        ip_disp = f" (IP: {server_ip})" if server_ip else ""
+        arch_desc = (
+            f"The investigated portal {clean_domain} operates as an affiliate review aggregator and bonus comparison portal{ip_disp}, "
+            f"directing web traffic to external gambling and real-money wagering operators via affiliate attribution funnels."
+        )
+    elif archetype == "ONLINE_CASINO_ONLY":
+        ip_disp = f" (IP: {server_ip})" if server_ip else ""
+        arch_desc = (
+            f"The investigated target {clean_domain} operates as an online casino and instant wagering platform{ip_disp}, "
+            f"deployed on cloud infrastructure with integrated mobile web felt tables and live dealer streams."
+        )
+    elif archetype == "SPORTSBOOK_ONLY":
+        ip_disp = f" (IP: {server_ip})" if server_ip else ""
+        arch_desc = (
+            f"The investigated target {clean_domain} functions as a dedicated sportsbook wagering portal{ip_disp}, "
+            f"offering in-play odds feeds, match session markets, and automated betslip settlement."
+        )
     elif archetype in ["MOBILE_APK", "APK_FANTASY_GAMING", "FANTASY_CONTEST_PLATFORM"]:
         arch_desc = (
             f"The investigated target {clean_domain} functions as an Android fantasy sports and real-money contest portal "
@@ -1849,6 +2210,23 @@ def generate_section_5_4_narrative(profile: Dict[str, Any], task_id: Optional[in
         ui_desc = (
             f"The user journey originates from streaming the video asset ('{v_title}'), engaging viewers with "
             f"commercial narrative hooks and prominent calls-to-action strategically placed within pinned comments, video descriptions, and on-screen overlays."
+        )
+    elif archetype == "AFFILIATE_AGGREGATOR_REVIEW":
+        ui_desc = (
+            "The web portal hosts comparative rankings, promotional bonus codes, and direct affiliate referral links ('Play Now', 'Claim Bonus') "
+            "funneling users to external wagering platforms and betting operators."
+        )
+    elif archetype == "ONLINE_CASINO_ONLY":
+        casinos_str = ", ".join(detected_casinos[:4]) if detected_casinos else "interactive video slots, live dealer table games, and multiplier titles"
+        ui_desc = (
+            f"The website provides an online casino lobby featuring {casinos_str}, giving users access to "
+            f"real-money wagering rounds with instant wallet stake deductions."
+        )
+    elif archetype == "SPORTSBOOK_ONLY":
+        sports_str = ", ".join(detected_sports[:4]) if detected_sports else "cricket, football, tennis, and match sessions"
+        ui_desc = (
+            f"The website provides a sports wagering interface covering {sports_str}, displaying real-time odds, "
+            f"in-play market tracking, and active betslip stake management."
         )
     elif archetype == "RUMMY_CARD_GAMING":
         ui_desc = (
@@ -1877,20 +2255,24 @@ def generate_section_5_4_narrative(profile: Dict[str, Any], task_id: Optional[in
             "within a 100-credit budget to compete in paid mega cash prize pools across live cricket and football leagues."
         )
     else:
-        sports_str = ", ".join(detected_sports[:3]) if detected_sports else "cricket, football, and match odds"
-        casinos_str = ", ".join(detected_casinos[:3]) if detected_casinos else "instant crash games like Aviator, slots, and live card tables"
-        if detected_sports and detected_casinos:
+        sports_str = ", ".join(detected_sports[:3]) if detected_sports else ""
+        casinos_str = ", ".join(detected_casinos[:3]) if detected_casinos else ""
+        if sports_str and casinos_str:
             ui_desc = (
                 f"The website is designed for both mobile and desktop browsers, giving users two main areas to place real-money bets: "
                 f"Sports Betting (live {sports_str}) and Online Casino ({casinos_str})."
             )
-        elif detected_casinos:
+        elif casinos_str:
             ui_desc = (
                 f"The website provides an online casino lobby featuring {casinos_str}, video slots, and live dealer table games with real-money wagering."
             )
+        elif sports_str:
+            ui_desc = (
+                f"The website provides a sports wagering portal featuring live odds on {sports_str}."
+            )
         else:
             ui_desc = (
-                f"The platform features interactive wagering lobbies, real-money wagering modules, and member reward tiers."
+                f"The landing interface was evaluated via automated crawler traversal without detecting explicit real-money wagering lobbies."
             )
 
     # 3. Payment & Cashier Gateway
@@ -1898,6 +2280,11 @@ def generate_section_5_4_narrative(profile: Dict[str, Any], task_id: Optional[in
         pay_desc = (
             "Audience traffic is directed through affiliate redirection gateways, promoter tracking links, and private "
             "messaging channels (Telegram/WhatsApp), onboarding users onto destination platforms backed by Indian UPI and merchant banking rails."
+        )
+    elif archetype == "AFFILIATE_AGGREGATOR_REVIEW":
+        pay_desc = (
+            "While the portal does not host direct banking rails, it directs users to third-party cashier gateways featuring "
+            "Indian UPI rails (PhonePe, GPay, Paytm) and net banking deposits on target destination platforms."
         )
     elif archetype == "SATTA_MATKA":
         pay_desc = (
@@ -1910,16 +2297,26 @@ def generate_section_5_4_narrative(profile: Dict[str, Any], task_id: Optional[in
             f"with automated transaction reconciliation and direct IMPS bank withdrawal rails for winning disbursements."
         )
     else:
-        pay_desc = (
-            "User deposits are processed through an integrated cashier utilizing dynamic Indian UPI QR codes "
-            "and P2P intermediary bank accounts, requiring a 12-digit UTR confirmation to credit wallet balances."
-        )
+        if payment_methods and any(p for p in payment_methods if p):
+            pay_desc = (
+                f"User deposits are processed through an integrated cashier utilizing {', '.join(payment_methods[:3])} "
+                f"({deposit_limits}), requiring transaction confirmation to credit wallet balances."
+            )
+        else:
+            pay_desc = (
+                f"No public payment methods, merchant VPAs, or cashier gateways were identified during the automated crawl of {clean_domain}."
+            )
 
     # 4. Core Engine & Settlement
     if archetype == "SOCIAL_INFLUENCER_AFFILIATE":
         core_desc = (
             "The operational lifecycle concludes with promoter attribution tracking, commission settlement (Cost-Per-Acquisition or Revenue Share), "
             "and player transaction reconciliation across destination financial accounts."
+        )
+    elif archetype == "AFFILIATE_AGGREGATOR_REVIEW":
+        core_desc = (
+            "Monetization is driven by Cost-Per-Acquisition (CPA) and Revenue-Share affiliate agreements, "
+            "tracking unique promoter identifiers attached to outbound click links."
         )
     elif archetype == "RUMMY_CARD_GAMING":
         core_desc = (
@@ -1951,11 +2348,12 @@ def generate_section_5_4_narrative(profile: Dict[str, Any], task_id: Optional[in
     ]
 
 
-def get_task_workflow_diagram(task_id: int, regenerate: bool = False, reset: bool = False) -> Dict[str, Any]:
+def get_task_workflow_diagram(task_id: int, regenerate: bool = False, reset: bool = False, override_archetype: Optional[str] = None) -> Dict[str, Any]:
     """
     Retrieves or dynamically generates the official Section 5.4 / ANN-07 Technical Architecture
     and User Journey Workflow Diagram tailored to the specific target website structure.
     Supports ?reset=true to discard analyst edits and revert to crawler baseline.
+    Supports ?archetype=... to switch platform archetypes on demand.
     """
     output_dir = os.path.join(OUTPUTS_DIR, str(task_id))
     os.makedirs(output_dir, exist_ok=True)
@@ -1972,8 +2370,11 @@ def get_task_workflow_diagram(task_id: int, regenerate: bool = False, reset: boo
         except Exception as e:
             logger.warning(f"Could not remove {spec_path}: {e}")
 
+    if override_archetype:
+        regenerate = True
+
     # 1. Profile site structure and baseline archetype
-    profile = extract_site_workflow_archetype(task_id)
+    profile = extract_site_workflow_archetype(task_id, override_archetype=override_archetype)
     clean_domain = profile["domain"]
     target_url = profile["url"]
     archetype_label = profile["archetype_label"]
@@ -1982,8 +2383,11 @@ def get_task_workflow_diagram(task_id: int, regenerate: bool = False, reset: boo
     section_5_4_bullets = generate_section_5_4_narrative(profile, task_id=task_id)
     is_customized = False
 
-    # Check for analyst custom spec
-    if os.path.exists(spec_path):
+    # Check for analyst custom spec (ignore if explicit override_archetype was requested)
+    is_approved = False
+    approved_at = None
+    approved_by = None
+    if not override_archetype and os.path.exists(spec_path):
         try:
             with open(spec_path, "r", encoding="utf-8") as f:
                 saved_spec = json.load(f)
@@ -1995,6 +2399,9 @@ def get_task_workflow_diagram(task_id: int, regenerate: bool = False, reset: boo
                 archetype_label = saved_spec["archetype_label"]
             if saved_spec.get("section_5_4_bullets"):
                 section_5_4_bullets = saved_spec["section_5_4_bullets"]
+            is_approved = bool(saved_spec.get("is_approved", False))
+            approved_at = saved_spec.get("approved_at")
+            approved_by = saved_spec.get("approved_by")
             is_customized = True
         except Exception as spec_err:
             logger.warning(f"Failed to read custom workflow_spec.json for task {task_id}: {spec_err}")
@@ -2076,6 +2483,10 @@ def get_task_workflow_diagram(task_id: int, regenerate: bool = False, reset: boo
         "pillars_dict": legacy_pillars_dict,
         "section_5_4_bullets": section_5_4_bullets,
         "is_customized": is_customized,
+        "is_approved": is_approved,
+        "approved_at": approved_at,
+        "approved_by": approved_by,
+        "extracted_evidence": profile.get("extracted_evidence") or {},
         "compliance": {
             "ogai_section": "Section 5.4",
             "annexure_code": "ANN-07",
@@ -2099,25 +2510,45 @@ def save_custom_workflow_diagram(task_id: int, spec: Dict[str, Any]) -> Dict[str
     spec_path = os.path.join(output_dir, "workflow_spec.json")
 
     # Baseline profile for fallback fields
-    profile = extract_site_workflow_archetype(task_id)
+    override_archetype = spec.get("archetype")
+    profile = extract_site_workflow_archetype(task_id, override_archetype=override_archetype)
     clean_domain = profile["domain"]
     target_url = profile["url"]
 
+    archetype = override_archetype or profile["archetype"]
     archetype_label = spec.get("archetype_label") or profile["archetype_label"]
-    root_nodes = spec.get("root_nodes") or profile["root_nodes"]
-    pillars = spec.get("pillars") or profile["pillars"]
-    section_5_4_bullets = spec.get("section_5_4_bullets") or generate_section_5_4_narrative(profile, task_id=task_id)
+    root_nodes = spec.get("root_nodes") if "root_nodes" in spec else profile["root_nodes"]
+    pillars = spec.get("pillars") if "pillars" in spec else profile["pillars"]
+    
+    # Update profile with curated components so narrative generator uses them
+    profile["archetype"] = archetype
+    profile["archetype_label"] = archetype_label
+    profile["root_nodes"] = root_nodes
+    profile["pillars"] = pillars
+
+    sync_narrative = bool(spec.get("sync_narrative", False))
+    if sync_narrative or not spec.get("section_5_4_bullets"):
+        section_5_4_bullets = generate_section_5_4_narrative(profile, task_id=task_id)
+    else:
+        section_5_4_bullets = spec.get("section_5_4_bullets")
+    
+    is_approved = bool(spec.get("is_approved", True))
+    approved_by = spec.get("approved_by") or "Investigative Analyst"
+    approved_at = datetime.now(timezone.utc).isoformat() if is_approved else None
 
     # Save to workflow_spec.json
     spec_data = {
         "task_id": task_id,
         "domain": clean_domain,
         "url": target_url,
-        "archetype": profile["archetype"],
+        "archetype": archetype,
         "archetype_label": archetype_label,
         "root_nodes": root_nodes,
         "pillars": pillars,
         "section_5_4_bullets": section_5_4_bullets,
+        "is_approved": is_approved,
+        "approved_at": approved_at,
+        "approved_by": approved_by,
         "updated_at": datetime.now(timezone.utc).isoformat()
     }
     with open(spec_path, "w", encoding="utf-8") as f:
@@ -2170,12 +2601,16 @@ def save_custom_workflow_diagram(task_id: int, spec: Dict[str, Any]) -> Dict[str
         "diagram_filename": "workflow_diagram.png",
         "file_size_kb": file_size_kb,
         "resolution": "300 DPI High-Definition Canvas",
-        "archetype": profile["archetype"],
+        "archetype": archetype,
         "archetype_label": archetype_label,
         "root_nodes": root_nodes,
         "pillars": pillars,
         "section_5_4_bullets": section_5_4_bullets,
         "is_customized": True,
+        "is_approved": is_approved,
+        "approved_at": approved_at,
+        "approved_by": approved_by,
+        "extracted_evidence": profile.get("extracted_evidence") or {},
         "compliance": {
             "ogai_section": "Section 5.4",
             "annexure_code": "ANN-07",

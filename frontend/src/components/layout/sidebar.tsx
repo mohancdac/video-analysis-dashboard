@@ -57,7 +57,7 @@ export function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { users } = useAuth();
+  const { users, currentUser } = useAuth();
 
 
   const activeTaskId = searchParams.get("task");
@@ -214,6 +214,8 @@ export function Sidebar() {
     setUploadProgress(0);
     const formData = new FormData();
     formData.append("file", file);
+    if (currentUser?.name) formData.append("investigator_name", currentUser.name);
+    if (currentUser?.username) formData.append("investigator_username", currentUser.username);
 
     try {
       const res = await axios.post("/api/analyze", formData, {
@@ -249,7 +251,9 @@ export function Sidebar() {
     try {
       const res = await axios.post("/api/crawl", {
         url: crawlUrl,
-        duration: crawlDuration
+        duration: crawlDuration,
+        investigator_name: currentUser?.name || "Ajay Kumar",
+        investigator_username: currentUser?.username || "ajay"
       });
       const taskId = res.data.task_id;
       setUploadProgress(100);

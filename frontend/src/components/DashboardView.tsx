@@ -125,6 +125,7 @@ export default function DashboardView() {
   
   const [taskData, setTaskData] = useState<any>(null);
   const [summaryData, setSummaryData] = useState<any>(null);
+  const { currentUser } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
@@ -152,7 +153,12 @@ export default function DashboardView() {
 
     setIsReinvestigating(true);
     try {
-      const res = await axios.post(`/api/tasks/${taskId}/reinvestigate`);
+      const res = await axios.post(`/api/tasks/${taskId}/reinvestigate`, null, {
+        params: {
+          investigator_name: currentUser?.name || "Ajay Kumar",
+          investigator_username: currentUser?.username || "ajay"
+        }
+      });
       const newId = res.data?.new_task_id;
       toast.success(res.data?.message || `Spawned fresh investigation Case #${newId}!`);
       if (newId) {
@@ -382,7 +388,7 @@ export default function DashboardView() {
   // If no task is selected, render the active Operations view
   if (!taskId) {
     return (
-      <div className="space-y-6 pb-20 font-sans">
+      <div className="space-y-4 pb-3 font-sans">
         <TopSectionSwitcher />
         {activeView === "crawler" && <WebInvestigatorView />}
         {activeView === "upload" && <ManualUploadView />}
@@ -733,10 +739,6 @@ export default function DashboardView() {
             <TabsTrigger value="explorer" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:font-semibold data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               Segment Explorer
             </TabsTrigger>
-            <TabsTrigger value="workflow_diagram" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:font-semibold data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
-              <Workflow className="w-3.5 h-3.5" />
-              Workflow Diagram
-            </TabsTrigger>
             <TabsTrigger value="reports" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:font-semibold data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               Reports
             </TabsTrigger>
@@ -777,6 +779,10 @@ export default function DashboardView() {
               <Radar className="w-3.5 h-3.5" />
               Mirror Radar
             </TabsTrigger>
+            <TabsTrigger value="workflow_diagram" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:font-semibold data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
+              <Workflow className="w-3.5 h-3.5" />
+              Workflow Diagram
+            </TabsTrigger>
             <TabsTrigger value="timing" className="data-[state=active]:bg-transparent data-[state=active]:border-blue-600 dark:data-[state=active]:border-blue-400 data-[state=active]:text-blue-600 dark:data-[state=active]:text-blue-400 data-[state=active]:font-semibold data-[state=active]:shadow-none border-b-2 border-transparent rounded-none h-full px-1 flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 whitespace-nowrap">
               <Clock className="w-3.5 h-3.5" />
               Execution Timing
@@ -801,9 +807,6 @@ export default function DashboardView() {
                 <p className="text-slate-500 text-xs">No video segment explorer data available for this task.</p>
               </div>
             )}
-          </TabsContent>
-          <TabsContent value="workflow_diagram">
-            <WorkflowDiagramTab taskId={taskId} summaryData={summaryData} />
           </TabsContent>
           <TabsContent value="reports">
             <ReportsTab summaryData={summaryData} taskId={taskId} />
@@ -837,6 +840,9 @@ export default function DashboardView() {
           </TabsContent>
           <TabsContent value="mirror_radar">
             <MirrorRadarTab taskId={taskId} />
+          </TabsContent>
+          <TabsContent value="workflow_diagram">
+            <WorkflowDiagramTab taskId={taskId} summaryData={summaryData} />
           </TabsContent>
           <TabsContent value="timing">
             <TimingMetricsTab

@@ -2905,6 +2905,39 @@ def download_handover_guide_docx():
     )
 
 
+@app.get("/api/download/laptop-deployment-guide-pdf")
+@app.get("/download/laptop-deployment-guide-pdf")
+def download_laptop_deployment_guide_pdf():
+    """Serves the complete CMD-wise laptop deployment guide as PDF."""
+    pdf_path = "docs/LAPTOP_DEPLOYMENT_COMMAND_GUIDE.pdf"
+    if not os.path.exists(pdf_path):
+        pdf_path = "exports/LAPTOP_DEPLOYMENT_COMMAND_GUIDE.pdf"
+    if not os.path.exists(pdf_path):
+        return JSONResponse(status_code=404, content={"error": "Laptop deployment PDF guide not found."})
+    return FileResponse(
+        pdf_path,
+        media_type="application/pdf",
+        filename="LAPTOP_DEPLOYMENT_COMMAND_GUIDE.pdf"
+    )
+
+
+@app.get("/api/download/laptop-deployment-guide-docx")
+@app.get("/download/laptop-deployment-guide-docx")
+def download_laptop_deployment_guide_docx():
+    """Serves the complete CMD-wise laptop deployment guide as editable Word DOCX."""
+    docx_path = "docs/LAPTOP_DEPLOYMENT_COMMAND_GUIDE.docx"
+    if not os.path.exists(docx_path):
+        docx_path = "exports/LAPTOP_DEPLOYMENT_COMMAND_GUIDE.docx"
+    if not os.path.exists(docx_path):
+        return JSONResponse(status_code=404, content={"error": "Laptop deployment DOCX guide not found."})
+    return FileResponse(
+        docx_path,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        filename="LAPTOP_DEPLOYMENT_COMMAND_GUIDE.docx"
+    )
+
+
+
 
 
 

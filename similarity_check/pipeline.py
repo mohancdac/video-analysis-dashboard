@@ -120,7 +120,7 @@ def site_values(session) -> dict:
     for site_id, kind, value, sources, last in session.query(
             SiteValue.site_id, Value.kind, Value.value, SiteValue.sources, SiteValue.last_capture_id) \
             .join(Value, Value.id == SiteValue.value_id):
-        if kind in LATEST_ONLY and last != latest.get(site_id):
+        if (kind in LATEST_ONLY and last != latest.get(site_id)) or ex.rejected_value(kind, value):
             continue
         out.setdefault(site_id, {})[(kind, value)] = set(sources or ())
     return out

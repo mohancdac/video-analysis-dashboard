@@ -59,9 +59,13 @@ VENDOR_DOMAINS = {
     "whatsapp.com", "apple.com", "seondnsresolve.com", "adform.net",
     "akamaized.net", "akamaihd.net", "akamai.net", "fastly.net", "azureedge.net", "b-cdn.net",
     "w3.org", "github.com", "signal.me", "signal.org",
-    # placeholders (RFC 2606): in every developer's code, never an operator's site
-    "example.com", "example.net", "example.org",
+    # placeholders (RFC 2606) and reference links: in every developer's code, never an operator's site
+    "example.com", "example.net", "example.org", "wikipedia.org",
 }
+# Loaded on deposit pages but not a payment service of the operator: a CMS, cloud storage, embeds,
+# a public gateway every merchant uses. Never an ownership clue.
+NOT_CASHIER = {"sanity.io", "aliyuncs.com", "yandex.com", "kick.com", "nfl.com", "contentabc.com", "ocms.cloud",
+               "razorpay.com"}
 # Link shorteners / link pages redirect to anyone's site: never an alias of the site they led to.
 SHORTENERS = {"bit.ly", "t.co", "goo.gl", "tinyurl.com", "cutt.ly", "rb.gy", "is.gd", "linktr.ee", "shorturl.at",
               "ow.ly", "rebrand.ly", "s.id", "tiny.cc", "wa.link"}
@@ -127,7 +131,8 @@ CODE_WORD_TLDS = {"name", "id", "email", "map", "stream", "data", "next"}
 # library's own (attribute names, docs links), never the operator's mirror list. IDs are still read from them.
 LIBRARY_FILE = re.compile(r"(?:^|[/._-])(?:vendors?|sentry|polyfills?|framework)(?:[._-]|$)", re.I)
 LIVECHAT = re.compile(r"(?:__lc\.license|\blicense)\s*[:=]\s*['\"]?(\d{7,9})\b")
-TELEGRAM_NOT_ACCOUNTS = {"share", "addstickers", "socks", "proxy", "joinchat", "iv", "setlanguage"}
+TELEGRAM_NOT_ACCOUNTS = {"share", "addstickers", "socks", "proxy", "joinchat", "iv", "setlanguage",
+                         "addlist", "addemoji", "addtheme", "boost", "confirmphone", "login"}  # t.me/<word>/... links
 VERIFY_META = re.compile(
     r"<meta[^>]+(?:name|property)=['\"](google-site-verification|facebook-domain-verification|"
     r"yandex-verification|msvalidate\.01|p:domain_verify|ahrefs-site-verification)['\"][^>]*>", re.I)
@@ -337,6 +342,13 @@ def _cert_history(session, own: set, add):
                     add("pubkey", cert["pubkey_sha256"], source)
 
 
+def rejected_value(kind: str, value: str) -> bool:
+    """A value an older extractor stored that today's rules reject: kept in the database, skipped by scoring
+    (re-extracting needs the crawl files, which are not on every machine)."""
+    return (kind == "upi" and not UPI.fullmatch(value)) or (kind == "cashier_host" and value in NOT_CASHIER) or \
+        (kind == "telegram" and value in TELEGRAM_NOT_ACCOUNTS)
+
+
 def site_identity(cap, pages, requests):
     """-> (domain, aliases): the crawl's website and the other domains that redirected into it."""
     domain = url_domain(pages[0].page_url)
@@ -466,7 +478,7 @@ def extract(session, capture_id: int, seed_tokens=frozenset()):
                 if r.resource_type == "script":
                     _tech(text, add)
     _ids_from("\n".join(url_text), add, "url")
-    for rd in cashier_hosts - other_hosts:  # loaded only on deposit/wallet pages: payment gateways
+    for rd in cashier_hosts - other_hosts - NOT_CASHIER:  # loaded only on deposit/wallet pages: payment gateways
         add("cashier_host", rd)
 
     # Pages: rendered HTML (identifiers, verification tags, DOM skeleton), screenshot, globals, cookies.

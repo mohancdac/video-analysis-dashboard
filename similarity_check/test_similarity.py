@@ -258,7 +258,10 @@ asked = []  # offline: pretend new lookups came back, and record what was asked
 enrich_module.enrich = lambda hosts: asked.extend(hosts) or [("alpha.com", "crtsh", "ok")]
 pipeline.on_crawl_finished(101)  # re-processes alpha's crawl with the (fake) new data
 assert asked == ["alpha.com"], f"only the site's own domains, never GTM / platformz.net / gatewayx.io: {asked}"
-from similarity_check.extract import own_domains  # noqa: E402
+from similarity_check.extract import own_domains, rejected_value  # noqa: E402
+assert rejected_value("upi", "e7c8@y") and not rejected_value("upi", "shop.pay@ybl")
+assert rejected_value("cashier_host", "sanity.io") and not rejected_value("cashier_host", "arbpay.vip")
+assert rejected_value("telegram", "addlist") and not rejected_value("telegram", "stakecasino")
 assert own_domains(s, [beta, gamma, cdn]) == {"beta.org", "beta-mirror.org", "gamma.net", "gamma-old.net"}
 assert pipeline.task_report(101)["similar"][0]["domain"] == "beta.org"
 enrich_module.enrich = lambda hosts: 1 / 0

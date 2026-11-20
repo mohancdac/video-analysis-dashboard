@@ -55,7 +55,9 @@ KINDS = {
 
 # Rarity: a value seen on up to RARE_SITES websites keeps its full weight; beyond that it fades
 # (an agency's GTM container or a big game provider is shared by many unrelated sites).
-RARE_SITES = 3
+# 5, not 3: one operator often runs 4-5 brands on one Sentry/Tawk/GTM account; at 3 the 4th brand
+# weakened the whole family (playveer/getpapapa/crorebet* fell 0.9 -> 0.68 when crorebetwebsite was crawled).
+RARE_SITES = 5
 # Screenshot hashes: 0 differing bits = identical, FUZZY_BITS or more = no evidence. Kept tight:
 # coarse hashes of unrelated pages behind a dark login overlay already come within ~8 bits.
 FUZZY_BITS = 6

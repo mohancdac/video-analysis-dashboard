@@ -59,6 +59,8 @@ VENDOR_DOMAINS = {
     "whatsapp.com", "apple.com", "seondnsresolve.com", "adform.net",
     "akamaized.net", "akamaihd.net", "akamai.net", "fastly.net", "azureedge.net", "b-cdn.net",
     "w3.org", "github.com", "signal.me", "signal.org",
+    # placeholders (RFC 2606) and reference links: in every developer's code, never an operator's site
+    "example.com", "example.net", "example.org", "wikipedia.org",
 }
 # Link shorteners / link pages redirect to anyone's site: never an alias of the site they led to.
 SHORTENERS = {"bit.ly", "t.co", "goo.gl", "tinyurl.com", "cutt.ly", "rb.gy", "is.gd", "linktr.ee", "shorturl.at",

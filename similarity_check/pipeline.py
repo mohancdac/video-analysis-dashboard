@@ -10,7 +10,7 @@ from itertools import combinations
 
 from sqlalchemy import func, or_, tuple_
 
-from crawler_engine.collector.models import CrawlCapture, CrawlHost
+from crawler_engine.collector.models import CrawlCapture
 from similarity_check import extract as ex
 from similarity_check.models import (
     Alias, SessionLocal, Site, SiteCapture, SiteLink, SiteValue, Value, ensure_tables, utcnow
@@ -75,7 +75,7 @@ def enrich_pending(session) -> int:
     done = {c for (c,) in session.query(SiteCapture.capture_id)}
     pending = [c for (c,) in session.query(CrawlCapture.id).filter(CrawlCapture.finished_at.isnot(None))
                if c not in done]
-    hosts = sorted({h for (h,) in session.query(CrawlHost.host).filter(CrawlHost.capture_id.in_(pending)) if h})
+    hosts = sorted(ex.own_domains(session, pending))
     return len(enrich(hosts)) if hosts else 0
 
 
@@ -89,8 +89,10 @@ def process_new(session) -> list:
         if cap.id in done:
             continue
         result = ex.extract(session, cap.id, seed)
-        if result is None:
-            session.add(SiteCapture(capture_id=cap.id, status="empty", extractor_version=ex.EXTRACTOR_VERSION))
+        if result is None or result["domain"] in ex.VENDOR_DOMAINS:
+            # a CDN / cloud domain (e.g. a crawl of x.cloudfront.net) is shared by thousands: never a website
+            session.add(SiteCapture(capture_id=cap.id, status="empty" if result is None else "vendor",
+                                    extractor_version=ex.EXTRACTOR_VERSION))
             session.commit()
             out.append((cap.id, None))
             continue
@@ -131,10 +133,13 @@ def rescore(session) -> int:
     ensure_tables()
     sites = site_values(session)
     df = Counter(k for values in sites.values() for k in values)
+    own = {site_id: {domain} for site_id, domain in session.query(Site.id, Site.domain)}
+    for alias, site_id in session.query(Alias.domain, Alias.site_id):
+        own.setdefault(site_id, set()).add(alias)
     session.query(SiteLink).delete()
     now = utcnow()
     for a, b in combinations(sorted(sites), 2):
-        tpl, op, tier, evidence = score_pair(sites[a], sites[b], df, len(sites))
+        tpl, op, tier, evidence = score_pair(sites[a], sites[b], df, len(sites), own.get(a, set()), own.get(b, set()))
         session.add(SiteLink(site_a=a, site_b=b, template_score=tpl, operator_score=op, tier=tier,
                              evidence=evidence, scored_at=now))
     session.commit()
@@ -186,7 +191,7 @@ def on_crawl_finished(task_id: int):
         with RUN_LOCK:
             run(s)
         captures = _task_captures(s, task_id)
-        hosts = sorted({h for (h,) in s.query(CrawlHost.host).filter(CrawlHost.capture_id.in_(captures)) if h})
+        hosts = sorted(ex.own_domains(s, captures))
         if not hosts:
             return
         from crawler_engine.collector.enrich import enrich

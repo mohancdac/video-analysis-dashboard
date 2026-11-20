@@ -78,6 +78,15 @@ def lookup_certspotter(domain: str, max_pages: int = 5):
 SOURCES = {"rdap": lookup_rdap, "crtsh": lookup_crtsh, "certspotter": lookup_certspotter}
 
 
+# Hosting platforms that give each customer its own subdomain (the public-suffix list's "private" part):
+# qqwin's dkh4qpfpvxkb.cloudfront.net is ONE website, cloudfront.net itself is Amazon's. Never fall back
+# to these, and their shared *.platform certificate is no evidence. similarity_check/extract.py reads it too.
+SHARED_HOSTING_SUFFIXES = {
+    "cloudfront.net", "github.io", "netlify.app", "vercel.app", "pages.dev", "workers.dev", "web.app",
+    "firebaseapp.com", "herokuapp.com", "azurewebsites.net", "blogspot.com", "onrender.com", "amplifyapp.com",
+}
+
+
 def domain_candidates(host: str) -> list:
     """host -> domains to look up: minus "www.", then the last two labels if it is a deeper subdomain.
     ponytail: no public-suffix list, so e.g. "x.co.uk" falls back to "co.uk"; add tldextract if that matters."""
@@ -86,7 +95,8 @@ def domain_candidates(host: str) -> list:
         return []  # IP addresses and localhost have no RDAP / CT domain records
     host = host.removeprefix("www.")
     labels = host.split(".")
-    return [host] + ([".".join(labels[-2:])] if len(labels) > 2 else [])
+    parent = ".".join(labels[-2:])
+    return [host] + ([parent] if len(labels) > 2 and parent not in SHARED_HOSTING_SUFFIXES else [])
 
 
 def _fetch(source: str, domain: str):

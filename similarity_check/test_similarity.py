@@ -67,7 +67,7 @@ PIXEL_FILE = b"fbq('init','111111111111111');fbq('init','222222222222222');fbq('
 
 
 def crawl(domain, title, html, *, platform, shot_color, mirror=None, pages=True, own_js=None, api_body=None,
-          first_url=None, scripts=(), favicon=None, task_id=None, finished=True):
+          first_url=None, scripts=(), favicon=None, task_id=None, finished=True, vendor_js=None, tls=None):
     cap = CrawlCapture(capture_uid=str(uuid.uuid4()), source="test", task_id=task_id,
                        first_url=first_url or f"https://{mirror or domain}/", started_at=NOW,
                        finished_at=NOW if finished else None, end_reason="finished", collector_version="test")
@@ -99,6 +99,9 @@ def crawl(domain, title, html, *, platform, shot_color, mirror=None, pages=True,
         req("https://pay.gatewayx.io/checkout", "document", page_url=f"https://www.{domain}/wallet/deposit")
     if own_js:
         req(f"https://www.{domain}/static/app.js", "script", body_sha256=blob(own_js, "js", "text/javascript"))
+    if vendor_js:
+        req(f"https://www.{domain}/assets/5.0.0-sentry.Bb1.js", "script",
+            body_sha256=blob(vendor_js, "js", "text/javascript"))
     for i, b in enumerate(scripts):
         req(f"https://www.{domain}/js/{i}.js", "script", body_sha256=blob(b, "js", "text/javascript"))
     if favicon:
@@ -107,7 +110,7 @@ def crawl(domain, title, html, *, platform, shot_color, mirror=None, pages=True,
         req(f"https://www.{domain}/api/config", "xhr", content_type="application/json",
             body_sha256=blob(api_body, "json", "application/json"))
     s.add(CrawlHost(capture_id=cap.id, host=f"www.{domain}", server_ip="104.16.1.1", asn={"asn": "13335"},
-                    tls={"sha256": uuid.uuid4().hex, "san": [domain, f"*.{domain}"]},
+                    tls=tls or {"sha256": uuid.uuid4().hex, "san": [domain, f"*.{domain}"]},
                     dns={"NS": [f"ns1.{domain}."]}, seen_at=NOW))
     return cap.id
 
@@ -117,11 +120,13 @@ PLATFORM_HTML = ('<html><body><div class="header-wrap"><a class="brand-logo" hre
                  '<div class="game-grid casino-tile"></div></body></html>')
 # alpha's own code names beta.org (a mirror list) + a backup domain; this.data / e.next are code, not domains
 ALPHA_JS = (b'var mirrors=["beta.org","alpha-backup.vip"];ym(12345678,"init",{});x=this.data||e.next;'
-            b'window.__NEXT_DATA__={};fetch("//cdn.alpha-assets.com/x.json");')
+            b'window.__NEXT_DATA__={};fetch("//cdn.alpha-assets.com/x.json");t["user.name"]=1;')
+# a library chunk (Sentry SDK) naming gamma.net and its own docs: never a mention
+ALPHA_VENDOR_JS = b'var docs="libdocs-site.org",k="sdk.name",h="gamma.net";'
 # a platform config listing every brand on the platform (gamma.net among 35): platform-wide, not one owner
 PLATFORM_LIST = ('{"brands":[' + ",".join(f'"brand{i}.com"' for i in range(34)) + ',"gamma.net"]}').encode()
 alpha = crawl("alpha.com", "Alpha Official Site | Online Casino & Sports", PLATFORM_HTML,
-              platform=True, shot_color=(10, 40, 90), own_js=ALPHA_JS, task_id=101)
+              platform=True, shot_color=(10, 40, 90), own_js=ALPHA_JS, task_id=101, vendor_js=ALPHA_VENDOR_JS)
 beta = crawl("beta.org", "Beta Official Site | Online Casino & Sports", PLATFORM_HTML.replace("alpha", "beta"),
              platform=True, shot_color=(10, 40, 90), mirror="beta-mirror.org", api_body=PLATFORM_LIST)
 # gamma.net was reached through a JavaScript redirect from gamma-old.net (no HTTP redirect_chain)
@@ -144,6 +149,15 @@ mirror2 = crawl("luckytwo.com", "Luckytwo Lucky Spins Casino Online", "<html><bo
                 shot_color=(0, 120, 0), scripts=MIRROR_BUNDLES, favicon=b"ICO-lucky")
 running = crawl("still.running", "", "", platform=False, shot_color=(0, 0, 0), pages=False, task_id=103,
                 finished=False)
+# a crawl of d123.cloudfront.net: a CDN shared by thousands, never a website (it named akamaized.net / beta-old.net)
+cdn = crawl("cloudfront.net", "", "<html><body></body></html>", platform=False, shot_color=(0, 0, 0),
+            own_js=b'var a="//x.akamaized.net/a.js",b="beta-old.net";')
+# two casinos hosted ON CloudFront: two websites, and Amazon's shared *.cloudfront.net certificate links nothing
+AMAZON_TLS = {"sha256": "aa" * 32, "san": ["*.cloudfront.net", "cloudfront.net"]}
+qq1 = crawl("qq1.cloudfront.net", "QQ1 Slots", "<html><body></body></html>", platform=False,
+            shot_color=(90, 0, 90), tls=AMAZON_TLS)
+qq2 = crawl("qq2.cloudfront.net", "QQ2 Poker", "<html><body></body></html>", platform=False,
+            shot_color=(0, 90, 90), tls=AMAZON_TLS)
 # what enrich.py would have stored for beta.org: its certificate history (one shared-hosting cert to ignore)
 PUBKEY = "ab" * 32
 s.add(DomainLookup(domain="beta.org", source="certspotter", fetched_at=NOW, status="ok", payload=[
@@ -157,8 +171,10 @@ s.commit()
 # --- run ---
 new = pipeline.run(s)
 assert [d for _, d in new] == ["alpha.com", "beta.org", "gamma.net", None, "alpha.com", "gamma.net",
-                               "luckyone.com", "luckytwo.com"], new
-assert s.query(Site).count() == 5, "two crawls of alpha.com (and of gamma.net) must be ONE website each"
+                               "luckyone.com", "luckytwo.com", None, "qq1.cloudfront.net",
+                               "qq2.cloudfront.net"], new
+assert s.query(Site).count() == 7, "two crawls of alpha.com (and of gamma.net) must be ONE website each"
+assert s.get(SiteCapture, cdn).status == "vendor" and pipeline.find_site(s, "cloudfront.net") is None
 assert s.get(Alias, "gamma-old.net").site_id == pipeline.find_site(s, "gamma.net").id, "JavaScript redirect"
 assert s.get(Alias, "bit.ly") is None, "a link shortener is never an alias"
 assert s.get(Alias, "beta-mirror.org").site_id == pipeline.find_site(s, "beta.org").id
@@ -179,6 +195,8 @@ assert not any(k == "ip" for k, _ in values), "Cloudflare IPs are never evidence
 # tlds.txt mentions, patterns.py IDs and tech, certificate history from enrich.py
 assert {("mention", "beta.org"), ("mention", "alpha-backup.vip"), ("mention", "alpha-assets.com")} <= values
 assert not any(k == "mention" and v.split(".")[0] in ("this", "e", "x") for k, v in values), "code is not a domain"
+assert ("mention", "user.name") not in values, '"user.name" is a property name, not a domain'
+assert ("mention", "libdocs-site.org") not in values and ("mention", "sdk.name") not in values, "library chunk"
 assert ("yandex", "12345678") in values and ("tech", "next_js") in values
 assert {("domain", "beta-old.net"), ("domain", "beta-promo.org"), ("pubkey", PUBKEY)} <= values
 gamma_id = pipeline.find_site(s, "gamma.net").id
@@ -211,9 +229,21 @@ ag = link("alpha.com", "gamma.net")
 assert ag.tier in ("none", "weak") and ag.operator_score == 0, (ag.tier, ag.evidence)
 bg = link("beta.org", "gamma.net")  # beta's platform list names gamma.net: same software at most, never owner
 assert bg.operator_score == 0 and any(e["kind"] == "platform_id" for e in bg.evidence), bg.evidence
-assert s.query(SiteLink).count() == 10, "every pair is stored"
+assert s.query(SiteLink).count() == 21, "every pair is stored"
+qq = link("qq1.cloudfront.net", "qq2.cloudfront.net")
+assert not {e["kind"] for e in qq.evidence} & {"cert", "pubkey", "domain"}, ("Amazon's shared cert", qq.evidence)
+from crawler_engine.collector.enrich import domain_candidates  # noqa: E402
+assert domain_candidates("dkh4qpfpvxkb.cloudfront.net") == ["dkh4qpfpvxkb.cloudfront.net"], "never cloudfront.net"
 assert link("luckyone.com", "luckytwo.com").tier == "mirror", link("luckyone.com", "luckytwo.com").evidence
 assert link("alpha.com", "beta.org").tier != "mirror", "no shared favicon: same owner, not one website"
+
+# mention: only the other site's OWN domain/aliases count, and a mention alone is never "same owner"
+from similarity_check.score import MENTION_ALONE_P, score_pair  # noqa: E402
+cdn_named = score_pair({("mention", "akamaized.net"): {"x"}}, {("domain", "akamaized.net"): {"crtsh"}},
+                       {}, 10, {"skyexch.biz"}, {"other.com"})
+assert cdn_named[1] == 0, "a name from the other site's certificate history is not that site"
+_, op, tier, _ = score_pair({("mention", "b.com"): {"x"}}, {}, {}, 10, {"a.com"}, {"b.com"})
+assert op == MENTION_ALONE_P and tier == "possible_link", (op, tier)
 
 # --- the dashboard: report per crawl task, hook after a crawl ---
 report = pipeline.task_report(101)
@@ -224,15 +254,19 @@ assert any(p["kind"] == "gtm" and p["group"] == "operator" for p in report["para
 assert pipeline.task_report(102) == {"status": "no_capture"}
 assert pipeline.task_report(103) == {"status": "crawling"}
 import crawler_engine.collector.enrich as enrich_module  # noqa: E402
-enrich_module.enrich = lambda hosts: [("alpha.com", "crtsh", "ok")]  # offline: pretend new lookups came back
+asked = []  # offline: pretend new lookups came back, and record what was asked
+enrich_module.enrich = lambda hosts: asked.extend(hosts) or [("alpha.com", "crtsh", "ok")]
 pipeline.on_crawl_finished(101)  # re-processes alpha's crawl with the (fake) new data
+assert asked == ["alpha.com"], f"only the site's own domains, never GTM / platformz.net / gatewayx.io: {asked}"
+from similarity_check.extract import own_domains  # noqa: E402
+assert own_domains(s, [beta, gamma, cdn]) == {"beta.org", "beta-mirror.org", "gamma.net", "gamma-old.net"}
 assert pipeline.task_report(101)["similar"][0]["domain"] == "beta.org"
 enrich_module.enrich = lambda hosts: 1 / 0
 pipeline.on_crawl_finished(101)  # must log, never raise
 
 # --- user confirms the mirror: merged into one website; survives a rebuild ---
 pipeline.confirm_alias(s, "luckytwo.com", "luckyone.com")
-assert s.query(Site).count() == 4 and s.get(Alias, "luckytwo.com").reason == "manual"
+assert s.query(Site).count() == 6 and s.get(Alias, "luckytwo.com").reason == "manual"
 pipeline.rebuild(s)
 assert s.get(Alias, "luckytwo.com").reason == "manual", "manual aliases survive a rebuild"
 assert pipeline.find_site(s, "luckytwo.com").domain == "luckyone.com"

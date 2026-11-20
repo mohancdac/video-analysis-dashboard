@@ -65,6 +65,9 @@ FUZZY_BITS = 6
 MIRROR_SHOT_P = KINDS["shot"][0] / 10 * (1 - 2 / FUZZY_BITS)
 # "set" overlap and "count" kinds need at least this many shared values to count fully.
 SET_MIN_SHARED = 5
+# A mention with no other owner clue beside it: exactly the possible_link line (0.5), never higher.
+# Naming another site's own domain is a real lead, but it can also be a link to a partner or competitor.
+MENTION_ALONE_P = 0.5
 
 
 def rarity(df: int) -> float:
@@ -75,9 +78,10 @@ def _is_platform(sources) -> bool:
     return any(str(s).startswith("multi:") for s in sources or ())
 
 
-def score_pair(a: dict, b: dict, df: dict, n_sites: int):
-    """a, b: {(kind, value): sources}; df: {(kind, value): number of sites that have it}.
-    -> (template_score, operator_score, tier, evidence[])"""
+def score_pair(a: dict, b: dict, df: dict, n_sites: int, own_a: set, own_b: set):
+    """a, b: {(kind, value): sources}; df: {(kind, value): number of sites that have it};
+    own_a, own_b: each site's own domain + aliases (a "mention" must name one of THESE, not a domain that
+    only appears in the other site's certificate history). -> (template_score, operator_score, tier, evidence[])"""
     by_kind_a, by_kind_b = {}, {}
     for (k, v), src in a.items():
         by_kind_a.setdefault(k, {})[v] = src
@@ -89,8 +93,7 @@ def score_pair(a: dict, b: dict, df: dict, n_sites: int):
     for kind, (weight, group, layer, mode) in KINDS.items():
         va, vb = by_kind_a.get(kind, {}), by_kind_b.get(kind, {})
         if mode == "cross":
-            named = {d: va[d] for d in set(va) & set(by_kind_b.get("domain", {}))} | \
-                    {d: vb[d] for d in set(vb) & set(by_kind_a.get("domain", {}))}
+            named = {d: va[d] for d in set(va) & own_b} | {d: vb[d] for d in set(vb) & own_a}
             platform = {d for d, src in named.items() if _is_platform(src)}  # a platform's list of all brands
             platform_shared += [f"{kind}:{d}" for d in sorted(platform)]
             if set(named) - platform:
@@ -135,6 +138,11 @@ def score_pair(a: dict, b: dict, df: dict, n_sites: int):
         evidence.append({"kind": "platform_id", "group": "template", "layer": "code", "p": weight / 10,
                          "detail": platform_shared[:5] + ([f"... {len(platform_shared)} in total"]
                                                           if len(platform_shared) > 5 else [])})
+
+    if {e["kind"] for e in evidence if e["group"] == "operator"} == {"mention"}:
+        for e in evidence:
+            if e["kind"] == "mention":
+                e["p"] = MENTION_ALONE_P
 
     def combine(group):
         return 1 - math.prod(1 - e["p"] for e in evidence if e["group"] == group)

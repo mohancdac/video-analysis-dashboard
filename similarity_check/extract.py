@@ -13,11 +13,12 @@ from html.parser import HTMLParser
 from urllib.parse import urlparse
 
 from crawler_engine.collector.collector import CASHIER_URL, read_blob
+from crawler_engine.collector.enrich import SHARED_HOSTING_SUFFIXES
 from crawler_engine.collector.models import (
     CrawlBlob, CrawlCapture, CrawlHost, CrawlPage, CrawlRequest, DomainLookup
 )
 
-EXTRACTOR_VERSION = "3"
+EXTRACTOR_VERSION = "4"
 
 # --- domains -------------------------------------------------------------------------------------
 
@@ -27,7 +28,7 @@ TWO_LEVEL_SUFFIXES = {
     "co.in", "net.in", "org.in", "firm.in", "gen.in", "ind.in", "co.uk", "org.uk", "com.au", "net.au",
     "co.nz", "com.br", "com.cn", "com.hk", "com.sg", "com.my", "com.ph", "com.pk", "com.bd", "com.np",
     "com.lk", "co.za", "co.id", "co.th", "com.vn", "com.tr", "com.mx", "com.ar", "co.jp", "co.kr",
-    "on.aws",
+    "on.aws", "com.co", *SHARED_HOSTING_SUFFIXES,
 }
 
 
@@ -35,7 +36,7 @@ def reg_domain(host: str) -> str:
     host = (host or "").lower().strip(".").split(":")[0]
     if not host or re.fullmatch(r"[\d.]+|\[?[0-9a-f:]+\]?", host):
         return host
-    parts = host.split(".")
+    parts = host.removeprefix("www.").split(".")  # www.cloudfront.net is Amazon's, not a customer's
     n = 3 if ".".join(parts[-2:]) in TWO_LEVEL_SUFFIXES else 2
     return ".".join(parts[-n:])
 
@@ -56,6 +57,8 @@ VENDOR_DOMAINS = {
     "pusher.com", "ipify.org", "tawk.to", "livechatinc.com", "onesignal.com", "cloudfront.net",
     "amazonaws.com", "on.aws", "recaptcha.net", "hcaptcha.com", "telegram.org", "t.me", "wa.me",
     "whatsapp.com", "apple.com", "seondnsresolve.com", "adform.net",
+    "akamaized.net", "akamaihd.net", "akamai.net", "fastly.net", "azureedge.net", "b-cdn.net",
+    "w3.org", "github.com", "signal.me", "signal.org",
 }
 # Link shorteners / link pages redirect to anyone's site: never an alias of the site they led to.
 SHORTENERS = {"bit.ly", "t.co", "goo.gl", "tinyurl.com", "cutt.ly", "rb.gy", "is.gd", "linktr.ee", "shorturl.at",
@@ -114,6 +117,13 @@ with open(os.path.join(os.path.dirname(__file__), "tlds.txt")) as _f:
 # A domain named inside code or a response: in a URL (//host) or as a whole quoted string ("host").
 # Unquoted member access like this.data / e.next (DATA, NEXT are TLDs too) never matches.
 NAMED_DOMAIN = re.compile(r"//([a-z0-9-]+(?:\.[a-z0-9-]+)+)|[\"'`]([a-z0-9-]+(?:\.[a-z0-9-]+)+)[\"'`]", re.I)
+# TLDs that are also everyday property names ("user.name", "sdk.name", "lcp.id", "client.stream"): as a bare
+# quoted string they are code; only a //host URL counts for them.
+# ponytail: a real mirror like "x.name" quoted in a list is lost; add list-context detection if that shows up.
+CODE_WORD_TLDS = {"name", "id", "email", "map", "stream", "data", "next"}
+# Third-party library chunks (Sentry SDK, bundled node_modules, polyfills): their quoted strings are the
+# library's own (attribute names, docs links), never the operator's mirror list. IDs are still read from them.
+LIBRARY_FILE = re.compile(r"(?:^|[/._-])(?:vendors?|sentry|polyfills?|framework)(?:[._-]|$)", re.I)
 LIVECHAT = re.compile(r"(?:__lc\.license|\blicense)\s*[:=]\s*['\"]?(\d{7,9})\b")
 TELEGRAM_NOT_ACCOUNTS = {"share", "addstickers", "socks", "proxy", "joinchat", "iv", "setlanguage"}
 VERIFY_META = re.compile(
@@ -262,7 +272,8 @@ def _named_domains(text: str, own: set) -> set:
     out = set()
     for m in NAMED_DOMAIN.finditer(text):
         host = (m.group(1) or m.group(2)).lower()
-        if host.rsplit(".", 1)[-1] in TLDS:
+        tld = host.rsplit(".", 1)[-1]
+        if tld in TLDS and (m.group(1) or tld not in CODE_WORD_TLDS):
             d = reg_domain(host)
             if len(d.split(".")[0]) >= 2 and d not in own and d not in VENDOR_DOMAINS:
                 out.add(d)
@@ -291,6 +302,12 @@ def _tech(text: str, add):
 SHARED_CERT_DOMAINS = 20
 
 
+def _platform_cert(names) -> bool:
+    """A certificate the host shares with all its customers: Cloudflare's sni*.cloudflaressl.com, or a
+    hosting platform's wildcard (*.cloudfront.net) - same cert and key on every site there."""
+    return any("cloudflaressl.com" in n or n.lstrip("*.") in SHARED_HOSTING_SUFFIXES for n in names)
+
+
 def _cert_history(session, own: set, add):
     """Certificate-transparency answers stored by the collector's enrich.py (latest per domain and source):
     every domain that ever shared a certificate with this site -> "domain"; certspotter also gives the
@@ -307,7 +324,7 @@ def _cert_history(session, own: set, add):
             else:
                 names = cert.get("dns_names") or []
             domains = {reg_domain(n.lstrip("*.")) for n in names} - {""}
-            if len(domains) >= SHARED_CERT_DOMAINS or any("cloudflaressl.com" in n for n in names):
+            if len(domains) >= SHARED_CERT_DOMAINS or _platform_cert(names):
                 continue
             for d in domains:
                 add("domain", d, source)
@@ -316,6 +333,36 @@ def _cert_history(session, own: set, add):
                     add("cert", cert["cert_sha256"], source)
                 if cert.get("pubkey_sha256"):
                     add("pubkey", cert["pubkey_sha256"], source)
+
+
+def site_identity(cap, pages, requests):
+    """-> (domain, aliases): the crawl's website and the other domains that redirected into it."""
+    domain = url_domain(pages[0].page_url)
+    aliases = set()
+    for r in requests:  # a page-0 document that redirected into the site: those domains are aliases
+        if r.resource_type == "document" and r.page_seq == 0 and r.redirect_chain and url_domain(r.request_url) == domain:
+            for hop in r.redirect_chain:
+                hop_url = hop.get("url") if isinstance(hop, dict) else hop
+                aliases.add(url_domain(hop_url))
+    # JavaScript / meta-refresh redirect: the crawl's first navigation was another domain, yet the first
+    # snapshot (taken 2 s later) is already on this one. HTTP redirect_chain never shows these.
+    aliases.add(url_domain(cap.first_url))
+    return domain, aliases - ({"", domain} | VENDOR_DOMAINS | SHORTENERS)
+
+
+def own_domains(session, capture_ids) -> set:
+    """The crawls' own domains + aliases (what _cert_history looks up), CDN / vendor sites excluded:
+    what enrich.py should look up - never every third-party host the browser touched."""
+    out = set()
+    for cap in session.query(CrawlCapture).filter(CrawlCapture.id.in_(list(capture_ids))):
+        pages = session.query(CrawlPage).filter_by(capture_id=cap.id).order_by(CrawlPage.id).limit(1).all()
+        if not pages:
+            continue
+        docs = session.query(CrawlRequest).filter_by(capture_id=cap.id, resource_type="document", page_seq=0).all()
+        domain, aliases = site_identity(cap, pages, docs)
+        if domain not in VENDOR_DOMAINS:
+            out |= {domain} | aliases
+    return out
 
 
 def extract(session, capture_id: int, seed_tokens=frozenset()):
@@ -337,17 +384,7 @@ def extract(session, capture_id: int, seed_tokens=frozenset()):
         except OSError:
             return None
 
-    domain = url_domain(pages[0].page_url)
-    aliases = set()
-    for r in requests:  # a page-0 document that redirected into the site: those domains are aliases
-        if r.resource_type == "document" and r.page_seq == 0 and r.redirect_chain and url_domain(r.request_url) == domain:
-            for hop in r.redirect_chain:
-                hop_url = hop.get("url") if isinstance(hop, dict) else hop
-                aliases.add(url_domain(hop_url))
-    # JavaScript / meta-refresh redirect: the crawl's first navigation was another domain, yet the first
-    # snapshot (taken 2 s later) is already on this one. HTTP redirect_chain never shows these.
-    aliases.add(url_domain(cap.first_url))
-    aliases -= {"", domain} | VENDOR_DOMAINS | SHORTENERS
+    domain, aliases = site_identity(cap, pages, requests)
     own = {domain} | aliases
     brand = domain.split(".")[0].lower()
     home = next((p for p in pages if p.phase_label.endswith("home_clean")), None) or \
@@ -370,10 +407,11 @@ def extract(session, capture_id: int, seed_tokens=frozenset()):
         if reg_domain(h.host) not in own:
             continue
         tls, asn, dns = h.tls or {}, h.asn or {}, h.dns or {}
-        if tls.get("sha256"):
-            add("cert", tls["sha256"])
-        for name in tls.get("san") or []:
-            add("domain", reg_domain(name.lstrip("*.")))
+        if not _platform_cert(tls.get("san") or []):
+            if tls.get("sha256"):
+                add("cert", tls["sha256"])
+            for name in tls.get("san") or []:
+                add("domain", reg_domain(name.lstrip("*.")))
         if h.server_ip and asn.get("asn") and str(asn["asn"]) not in CDN_ASNS:
             add("ip", h.server_ip)
         if dns.get("NS"):
@@ -421,7 +459,8 @@ def extract(session, capture_id: int, seed_tokens=frozenset()):
                 is_data = "json" in ct or r.resource_type in ("document", "xhr", "fetch")
                 _ids_from(text, add, r.body_sha256, contacts=True, emails=is_data,
                           financial=is_data and not is_gtm)
-                _mentions(text, own, add, r.body_sha256)
+                if not LIBRARY_FILE.search(urlparse(r.request_url).path):
+                    _mentions(text, own, add, r.body_sha256)
                 if r.resource_type == "script":
                     _tech(text, add)
     _ids_from("\n".join(url_text), add, "url")

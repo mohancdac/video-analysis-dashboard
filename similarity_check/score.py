@@ -70,6 +70,10 @@ SET_MIN_SHARED = 5
 # A mention with no other owner clue beside it: exactly the possible_link line (0.5), never higher.
 # Naming another site's own domain is a real lead, but it can also be a link to a partner or competitor.
 MENTION_ALONE_P = 0.5
+# Big families: rarity weakens every ID a 5-site family shares (0.9 -> 0.54), so no single clue reaches 0.85.
+# FAMILY_KINDS different owner clues, each at least FAMILY_P, still mean one operator (added 23 Nov 2026:
+# raised exactly the 10 pairs of the 1win family, which share GTM, GA, Ads, Hotjar, Sentry and Firebase).
+FAMILY_P, FAMILY_KINDS = 0.5, 3
 
 
 def rarity(df: int) -> float:
@@ -158,7 +162,8 @@ def score_pair(a: dict, b: dict, df: dict, n_sites: int, own_a: set, own_b: set)
     if "favicon" in by_kind and by_kind.get("bundle", 0) >= KINDS["bundle"][0] / 10 and \
             ("title" in by_kind or by_kind.get("shot", 0) >= MIRROR_SHOT_P):
         tier = "mirror"  # same build + same icon + same title/look: probably ONE website on two domains
-    elif any(p >= 0.85 for p in layers.values()) or sum(p >= 0.6 for p in layers.values()) >= 2:
+    elif any(p >= 0.85 for p in layers.values()) or sum(p >= 0.6 for p in layers.values()) >= 2 or \
+            sum(e["p"] >= FAMILY_P for e in evidence if e["group"] == "operator") >= FAMILY_KINDS:
         tier = "likely_same_operator"
     elif operator >= 0.5:
         tier = "possible_link"

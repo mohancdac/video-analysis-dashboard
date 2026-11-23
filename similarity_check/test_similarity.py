@@ -245,6 +245,13 @@ assert cdn_named[1] == 0, "a name from the other site's certificate history is n
 _, op, tier, _ = score_pair({("mention", "b.com"): {"x"}}, {}, {}, 10, {"a.com"}, {"b.com"})
 assert op == MENTION_ALONE_P and tier == "possible_link", (op, tier)
 
+# big family: 3 different owner IDs, each on 5 sites (rarity 0.6) -> still the same operator; 2 IDs are not enough
+fam = {("ga", "G-1"): {"x"}, ("gtm", "GTM-1"): {"x"}, ("sentry", "s1"): {"x"}}
+fam_df = {k: 5 for k in fam}
+assert score_pair(fam, fam, fam_df, 50, {"a.com"}, {"b.com"})[2] == "likely_same_operator"
+two = dict(list(fam.items())[:2])
+assert score_pair(two, two, fam_df, 50, {"a.com"}, {"b.com"})[2] == "possible_link"
+
 # --- the dashboard: report per crawl task, hook after a crawl ---
 report = pipeline.task_report(101)
 assert report["status"] == "ready" and report["site"]["domain"] == "alpha.com", report

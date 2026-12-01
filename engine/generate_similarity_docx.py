@@ -309,8 +309,8 @@ def generate_detailed_similarity_report(output_dir: str, task_id=None, complaint
         ("Assessed Full Target URL", target_url),
         ("Investigation Reference ID", raw_report_id),
         ("National Database Scope", f"{sites_in_db - 1} distinct crawled websites in comparison pool"),
-        ("Highest Common Operator Match", f"{best_op * 100:.1f}%" if best_op > 0 else "0% (No shared owner links)"),
-        ("Highest Software Platform Match", f"{best_tm * 100:.1f}%" if best_tm > 0 else "0% (No shared templates)"),
+        ("Highest Technical Match", f"{best_op * 100:.1f}%" if best_op > 0 else "0% (No shared technical links)"),
+        ("Highest UI Similarity Match", f"{best_tm * 100:.1f}%" if best_tm > 0 else "0% (No shared UI similarity links)"),
         ("Forensic Assessment Timestamp", timestamp_disp)
     ]
 
@@ -360,7 +360,7 @@ def generate_detailed_similarity_report(output_dir: str, task_id=None, complaint
         f"This forensic report provides a deep-dive technical examination of {target_domain} ({target_url}), "
         f"evaluating technical identifiers across {sites_in_db - 1} other active websites stored in the digital evidence repository. "
         f"The similarity analysis identifies shared technical infrastructure, common payment endpoints, marketing attribution tags, "
-        f"and software templates deployed across mirror networks."
+        f"and UI similarity templates deployed across mirror networks."
     )
     r_l.font.name = "Cambria"
     r_l.font.size = Pt(10)
@@ -370,9 +370,9 @@ def generate_detailed_similarity_report(output_dir: str, task_id=None, complaint
     p_stats.paragraph_format.space_after = Pt(8)
     r_st = p_stats.add_run(
         f"Investigation Results Summary:\n"
-        f"• Likely Same Operator / Mirror Websites: {len(same_op_sites)} platform(s)\n"
+        f"• Likely Same Technical / Mirror Websites: {len(same_op_sites)} platform(s)\n"
         f"• Possible Operator Links (Shared Marketing/Support Assets): {len(possible_op_sites)} platform(s)\n"
-        f"• Same Software Platform (Common Tenancy / White-Label Engines): {len(same_software_sites)} platform(s)\n"
+        f"• Same UI Similarity (Common Tenancy / White-Label Engines): {len(same_software_sites)} platform(s)\n"
         f"• Central Host / Authenticating Backend: {platform_provider or 'No centralized auth server detected'}"
     )
     r_st.font.name = "Cambria"
@@ -397,7 +397,7 @@ def generate_detailed_similarity_report(output_dir: str, task_id=None, complaint
         _set_table_grid_borders(t_master, "000000", sz="4")
         t_m_widths = [Inches(0.4), Inches(1.85), Inches(1.65), Inches(0.75), Inches(0.75), Inches(1.60)]
 
-        h_cols = ["No.", "Related Website", "Relationship Tier", "Operator Score", "Template Score", "Key Shared Identifiers"]
+        h_cols = ["No.", "Related Website", "Relationship Tier", "Technical Score", "UI Similarity Score", "Key Shared Identifiers"]
         for c_i, h_txt in enumerate(h_cols):
             cell = t_master.rows[0].cells[c_i]
             cell.width = t_m_widths[c_i]
@@ -422,9 +422,9 @@ def generate_detailed_similarity_report(output_dir: str, task_id=None, complaint
 
             tier_label = {
                 "mirror": "Mirror (Exact Replica)",
-                "likely_same_operator": "Likely Same Operator",
+                "likely_same_operator": "Likely Same Technical",
                 "possible_link": "Possible Operator Link",
-                "same_template": "Same Software Platform",
+                "same_template": "Same UI Similarity",
                 "weak": "Weak Technical Clue"
             }.get(s_tier, s_tier.replace("_", " ").title())
 
@@ -501,9 +501,9 @@ def generate_detailed_similarity_report(output_dir: str, task_id=None, complaint
 
         tier_disp = {
             "mirror": "Mirror (Exact Replica)",
-            "likely_same_operator": "Likely Same Operator",
+            "likely_same_operator": "Likely Same Technical",
             "possible_link": "Possible Operator Link",
-            "same_template": "Same Software Platform"
+            "same_template": "Same UI Similarity"
         }.get(s_tier, s_tier.replace("_", " ").title())
 
         p_pair_h = doc.add_paragraph()
@@ -517,7 +517,7 @@ def generate_detailed_similarity_report(output_dir: str, task_id=None, complaint
 
         p_sc = doc.add_paragraph()
         p_sc.paragraph_format.space_after = Pt(4)
-        r_sc = p_sc.add_run(f"Classification: {tier_disp}  |  Operator Score: {s_op * 100:.1f}%  |  Software Template Score: {s_tpl * 100:.1f}%")
+        r_sc = p_sc.add_run(f"Classification: {tier_disp}  |  Technical Score: {s_op * 100:.1f}%  |  UI Similarity Score: {s_tpl * 100:.1f}%")
         r_sc.italic = True
         r_sc.font.name = "Cambria"
         r_sc.font.size = Pt(9.0)

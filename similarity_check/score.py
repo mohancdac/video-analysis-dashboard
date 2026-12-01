@@ -1,7 +1,7 @@
 """
 Scoring one pair of websites (pure functions, no DB). Follows the framework PDF, section 4:
-weights 1-10 by how hard the evidence is to share by coincidence, rarity adjustment, a saturating
-combination 1 - prod(1 - p), and the result tiers. Two scores per pair:
+weights 1-10 by how hard the evidence is to share by coincidence, rarity adjustment, each layer counted once
+by its strongest p, the layers combined as 1 - prod(1 - p), and the result tiers. Two scores per pair:
 
   operator_score  "same owner"    - account IDs, contacts, payment handles, dedicated infrastructure
   template_score  "same software" - identical code files, API shape, DOM skeleton, look, platform hosts
@@ -58,6 +58,11 @@ KINDS = {
 # Kept at 3 on purpose (5 was tried on 20 Nov 2026): 5 raised 119 pairs and lowered none, 103 of them on a
 # single owner clue. A 4th brand weakens a family (0.9 -> 0.68) but it stays a visible possible_link.
 RARE_SITES = 3
+# Identifiers only an owner holds keep full strength up to OWNED_SITES websites: one wallet on 10 sites is one
+# operator's network, not a shared service (same rule as the v2 scorer, 26 Nov 2026).
+# ponytail: 20 is a judgement; tune it from analysts' verdicts
+OWNED_SITES = 20
+OWNED = {"wallet", "upi", "email", "telegram", "whatsapp"}  # not cashier_host: one gateway serves many operators
 # Screenshot hashes: 0 differing bits = identical, FUZZY_BITS or more = no evidence. Kept tight:
 # coarse hashes of unrelated pages behind a dark login overlay already come within ~8 bits.
 FUZZY_BITS = 6
@@ -76,13 +81,12 @@ MENTION_ALONE_P = 0.5
 FAMILY_P, FAMILY_KINDS = 0.5, 3
 
 
-def rarity(df: int) -> float:
-    return min(1.0, RARE_SITES / max(df, 1))
+def rarity(df: int, owned: bool = False) -> float:
+    return min(1.0, (OWNED_SITES if owned else RARE_SITES) / max(df, 1))
 
 
 def _is_platform(sources) -> bool:
     return any(str(s).startswith("multi:") for s in sources or ())
-
 
 def score_pair(a: dict, b: dict, df: dict, n_sites: int, own_a: set, own_b: set):
     """a, b: {(kind, value): sources}; df: {(kind, value): number of sites that have it};
@@ -128,7 +132,7 @@ def score_pair(a: dict, b: dict, df: dict, n_sites: int, own_a: set, own_b: set)
             detail = f"{len(shared)} identical files"
         elif mode == "any":
             best = max(shared, key=lambda v: rarity(df.get((kind, v), 2)))
-            p = weight / 10 * rarity(df.get((kind, best), 2))
+            p = weight / 10 * rarity(df.get((kind, best), 2), kind in OWNED)
             detail = sorted(shared)[:5] + ([f"... {len(shared)} in total"] if len(shared) > 5 else [])
         else:
             idf = lambda v: math.log(1 + n_sites / max(df.get((kind, v), 1), 1))  # noqa: E731
@@ -150,14 +154,17 @@ def score_pair(a: dict, b: dict, df: dict, n_sites: int, own_a: set, own_b: set)
             if e["kind"] == "mention":
                 e["p"] = MENTION_ALONE_P
 
+    # Each layer counts once, by its strongest clue: GTM + GA + Ads are one fact (one account holder), as are
+    # a phone and the WhatsApp on that number. Independent layers then add up as 1 - prod(1 - p).
+    best = {}
+    for e in evidence:
+        best[(e["group"], e["layer"])] = max(best.get((e["group"], e["layer"]), 0), e["p"])
+
     def combine(group):
-        return 1 - math.prod(1 - e["p"] for e in evidence if e["group"] == group)
+        return 1 - math.prod(1 - p for (g, _), p in best.items() if g == group)
 
     template, operator = combine("template"), combine("operator")
-    layers = {}
-    for e in evidence:
-        if e["group"] == "operator":
-            layers[e["layer"]] = max(layers.get(e["layer"], 0), e["p"])
+    layers = {layer: p for (g, layer), p in best.items() if g == "operator"}
     by_kind = {e["kind"]: e["p"] for e in evidence}
     if "favicon" in by_kind and by_kind.get("bundle", 0) >= KINDS["bundle"][0] / 10 and \
             ("title" in by_kind or by_kind.get("shot", 0) >= MIRROR_SHOT_P):

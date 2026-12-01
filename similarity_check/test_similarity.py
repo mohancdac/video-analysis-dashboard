@@ -234,6 +234,12 @@ qq = link("qq1.cloudfront.net", "qq2.cloudfront.net")
 assert not {e["kind"] for e in qq.evidence} & {"cert", "pubkey", "domain"}, ("Amazon's shared cert", qq.evidence)
 from crawler_engine.collector.enrich import domain_candidates  # noqa: E402
 assert domain_candidates("dkh4qpfpvxkb.cloudfront.net") == ["dkh4qpfpvxkb.cloudfront.net"], "never cloudfront.net"
+# a public suffix or a shared host is never a website (com.in / io.in / radio.fm became sites and drew links)
+from similarity_check.extract import reg_domain  # noqa: E402
+for host, want in [("satsport247.com.in", "satsport247.com.in"), ("satsport247.io.in", "satsport247.io.in"),
+                   ("au88vn.radio.fm", "au88vn.radio.fm"), ("www.x.gov.br", "x.gov.br"), ("a.b.co.ke", "b.co.ke"),
+                   ("winadda.co.in", "winadda.co.in"), ("m.88funinr.com", "88funinr.com"), ("cdn.satsport.io", "satsport.io")]:
+    assert reg_domain(host) == want, (host, reg_domain(host))
 assert link("luckyone.com", "luckytwo.com").tier == "mirror", link("luckyone.com", "luckytwo.com").evidence
 assert link("alpha.com", "beta.org").tier != "mirror", "no shared favicon: same owner, not one website"
 
@@ -251,6 +257,17 @@ fam_df = {k: 5 for k in fam}
 assert score_pair(fam, fam, fam_df, 50, {"a.com"}, {"b.com"})[2] == "likely_same_operator"
 two = dict(list(fam.items())[:2])
 assert score_pair(two, two, fam_df, 50, {"a.com"}, {"b.com"})[2] == "possible_link"
+
+# one layer counts once (GTM + GA + Ads = one account holder); different layers add up
+ids = {("gtm", "GTM-9"): {"x"}, ("ga", "G-9"): {"x"}, ("gads", "AW-9"): {"x"}}
+assert score_pair(ids, ids, {k: 2 for k in ids}, 50, {"a.com"}, {"b.com"})[1] == 0.9
+mixed = {("gtm", "GTM-9"): {"x"}, ("telegram", "t9"): {"x"}}
+assert score_pair(mixed, mixed, {k: 2 for k in mixed}, 50, {"a.com"}, {"b.com"})[1] == 0.98  # 1 - 0.1 x 0.2
+# owner IDs (UPI, wallet, contacts) keep full strength up to 20 sites; others fade after 3
+upi = {("upi", "x@ybl"): {"x"}}
+assert score_pair(upi, upi, {("upi", "x@ybl"): 10}, 50, {"a.com"}, {"b.com"})[1] == 1.0
+gtm = {("gtm", "GTM-9"): {"x"}}
+assert score_pair(gtm, gtm, {("gtm", "GTM-9"): 10}, 50, {"a.com"}, {"b.com"})[1] == 0.27  # 0.9 x 3/10
 
 # --- the dashboard: report per crawl task, hook after a crawl ---
 report = pipeline.task_report(101)

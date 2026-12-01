@@ -18,7 +18,7 @@ from crawler_engine.collector.models import (
     CrawlBlob, CrawlCapture, CrawlHost, CrawlPage, CrawlRequest, DomainLookup
 )
 
-EXTRACTOR_VERSION = "4"
+EXTRACTOR_VERSION = "5"
 
 # --- domains -------------------------------------------------------------------------------------
 
@@ -28,8 +28,10 @@ TWO_LEVEL_SUFFIXES = {
     "co.in", "net.in", "org.in", "firm.in", "gen.in", "ind.in", "co.uk", "org.uk", "com.au", "net.au",
     "co.nz", "com.br", "com.cn", "com.hk", "com.sg", "com.my", "com.ph", "com.pk", "com.bd", "com.np",
     "com.lk", "co.za", "co.id", "co.th", "com.vn", "com.tr", "com.mx", "com.ar", "co.jp", "co.kr",
-    "on.aws", "com.co", *SHARED_HOSTING_SUFFIXES,
+    "on.aws", "com.co", "io.in", *SHARED_HOSTING_SUFFIXES,
 }
+# Generic second level under a 2-letter country TLD (x.com.in, x.gov.br, x.co.ke): never a website itself.
+GENERIC_SLDS = {"com", "co", "net", "org", "gov", "edu", "ac"}
 
 
 def reg_domain(host: str) -> str:
@@ -37,7 +39,9 @@ def reg_domain(host: str) -> str:
     if not host or re.fullmatch(r"[\d.]+|\[?[0-9a-f:]+\]?", host):
         return host
     parts = host.removeprefix("www.").split(".")  # www.cloudfront.net is Amazon's, not a customer's
-    n = 3 if ".".join(parts[-2:]) in TWO_LEVEL_SUFFIXES else 2
+    two_level = ".".join(parts[-2:]) in TWO_LEVEL_SUFFIXES or \
+        (len(parts) > 2 and parts[-2] in GENERIC_SLDS and len(parts[-1]) == 2)
+    n = 3 if two_level else 2
     return ".".join(parts[-n:])
 
 

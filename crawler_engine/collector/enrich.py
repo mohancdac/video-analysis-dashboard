@@ -84,6 +84,7 @@ SOURCES = {"rdap": lookup_rdap, "crtsh": lookup_crtsh, "certspotter": lookup_cer
 SHARED_HOSTING_SUFFIXES = {
     "cloudfront.net", "github.io", "netlify.app", "vercel.app", "pages.dev", "workers.dev", "web.app",
     "firebaseapp.com", "herokuapp.com", "azurewebsites.net", "blogspot.com", "onrender.com", "amplifyapp.com",
+    "radio.fm",  # <user>.radio.fm pages: au888.icu redirected through au88vn.radio.fm
 }
 
 

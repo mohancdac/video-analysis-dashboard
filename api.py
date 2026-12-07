@@ -219,12 +219,12 @@ async def periodic_seed_sync_worker():
 
 
 def start_similarity_check(task_id: int):
-    """After a crawl: compare the collector's data for it with every website in the similarity DB, in a
+    """After a crawl: tell the similarity check service (similarity-check/service) to score it, in a
     background thread (never blocks or fails the crawl/video pipeline). Result: GET /tasks/{id}/similarity."""
     def job():
         try:
-            from similarity_check.pipeline import on_crawl_finished
-            on_crawl_finished(task_id)
+            import similarity_client
+            similarity_client.crawl_finished(task_id)
         except Exception as sim_err:
             logger.warning(f"Similarity check background execution notice: {sim_err}")
     try:
@@ -1690,10 +1690,10 @@ def get_task_logs(task_id: str):
 @app.get("/api/tasks/{task_id}/similarity")
 def get_task_similarity(task_id: int):
     """This crawl's website, the similar websites (owner + software scores, evidence) and its parameters.
-    status: no_capture / crawling / pending / empty / ready (see similarity_check.pipeline.task_report)."""
+    status: no_capture / crawling / pending / empty / ready, or unavailable when the similarity service is down."""
     try:
-        from similarity_check.pipeline import task_report
-        return task_report(task_id)
+        import similarity_client
+        return similarity_client.task_report(task_id)
     except Exception as e:
         logger.warning(f"Similarity report for task {task_id} unavailable: {e}")
         return JSONResponse(status_code=503, content={"status": "unavailable", "detail": str(e)})

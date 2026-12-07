@@ -112,7 +112,7 @@ def generate_detailed_similarity_report(output_dir: str, task_id=None, complaint
     sites_in_db = 200
     if task_id and str(task_id).isdigit():
         try:
-            from similarity_check.pipeline import task_report
+            from similarity_client import task_report
             sim_rep = task_report(int(task_id))
             if sim_rep and sim_rep.get("status") == "ready":
                 similar_sites = sim_rep.get("similar", [])

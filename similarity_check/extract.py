@@ -18,7 +18,7 @@ from crawler_engine.collector.models import (
     CrawlBlob, CrawlCapture, CrawlHost, CrawlPage, CrawlRequest, DomainLookup
 )
 
-EXTRACTOR_VERSION = "5"
+EXTRACTOR_VERSION = "6"
 
 # --- domains -------------------------------------------------------------------------------------
 
@@ -220,8 +220,14 @@ def _text(data: bytes) -> str:
 
 def _api_path(method: str, url: str, brand: str) -> str:
     """'GET /account/v2/books/reddy888.com/banners' -> 'GET /account/v2/books/{domain}/banners'"""
+    path = urlparse(url).path
+    # '/dkh/api/webapi/Login' -> '/api/webapi/Login': operators put their own proxy name in front of
+    # the shared webapi backend. ponytail: only /api/webapi/; extend if other platforms do the same.
+    i = path.find("/api/webapi/")
+    if i > 0:
+        path = path[i:]
     parts = []
-    for p in urlparse(url).path.split("/"):
+    for p in path.split("/"):
         if not p:
             continue
         if API_ID_PART.match(p):

@@ -141,7 +141,7 @@ alpha_again = crawl("alpha.com", "Alpha Official Site | Online Casino & Sports",
 gamma_again = crawl("gamma.net", "Gamma - Lottery results today",
                     '<html><body><section class="draw-panel winners-feed"></section></body></html>',
                     platform=False, shot_color=(200, 30, 30))
-# one website on two domains, no redirect between them: same build, favicon and title -> "mirror" tier
+# one website on two domains, no redirect between them: same build, favicon, title + same GTM -> "mirror" tier
 MIRROR_BUNDLES = [f"/* lucky build {i} */ run({i});".encode() * 40 for i in range(5)]
 mirror1 = crawl("luckyone.com", "Luckyone Lucky Spins Casino Online", "<html><body></body></html>", platform=False,
                 shot_color=(0, 120, 0), scripts=MIRROR_BUNDLES, favicon=b"ICO-lucky")
@@ -242,6 +242,14 @@ for host, want in [("satsport247.com.in", "satsport247.com.in"), ("satsport247.i
     assert reg_domain(host) == want, (host, reg_domain(host))
 assert link("luckyone.com", "luckytwo.com").tier == "mirror", link("luckyone.com", "luckytwo.com").evidence
 assert link("alpha.com", "beta.org").tier != "mirror", "no shared favicon: same owner, not one website"
+# the same look with no owner clue is a white-label skin, not a mirror
+from collections import Counter  # noqa: E402
+from similarity_check.score import KINDS as KINDS_, score_pair as score_pair_  # noqa: E402
+_vals, _ids = pipeline.site_values(s), [pipeline.find_site(s, d).id for d in ("luckyone.com", "luckytwo.com")]
+_df = Counter(k for v in _vals.values() for k in v)
+_look = [{kv: src for kv, src in _vals[i].items() if KINDS_[kv[0]][1] != "operator"} for i in _ids]
+_skin = score_pair_(*_look, _df, len(_vals), {"luckyone.com"}, {"luckytwo.com"})
+assert _skin[2] == "same_template" and _skin[1] == 0, _skin
 
 # mention: only the other site's OWN domain/aliases count, and a mention alone is never "same owner"
 from similarity_check.score import MENTION_ALONE_P, score_pair  # noqa: E402
@@ -303,3 +311,12 @@ assert link("alpha.com", "beta.org").tier == "likely_same_operator"
 cli(["compare", "alpha.com"])
 cli(["show", "beta-mirror.org"])
 print(f"\nOK - similarity-check test passed ({TMP})")
+
+
+from similarity_check.extract import _api_path  # noqa: E402
+
+
+def test_api_path_drops_proxy_prefix_before_webapi():
+    assert _api_path("POST", "https://x.bingo/dkh/api/webapi/Login", "x") == "POST /api/webapi/Login"
+    assert _api_path("POST", "https://y.com/api/webapi/Login", "y") == "POST /api/webapi/Login"
+    assert _api_path("GET", "https://z.com/hall/api/active/category", "z") == "GET /hall/api/active/category"

@@ -166,9 +166,11 @@ def score_pair(a: dict, b: dict, df: dict, n_sites: int, own_a: set, own_b: set)
     template, operator = combine("template"), combine("operator")
     layers = {layer: p for (g, layer), p in best.items() if g == "operator"}
     by_kind = {e["kind"]: e["p"] for e in evidence}
+    # Identical look alone is a white-label skin (different operators rent the same platform): "mirror" also
+    # needs owner evidence at the possible_link line, else the pair falls through to same_template.
     if "favicon" in by_kind and by_kind.get("bundle", 0) >= KINDS["bundle"][0] / 10 and \
-            ("title" in by_kind or by_kind.get("shot", 0) >= MIRROR_SHOT_P):
-        tier = "mirror"  # same build + same icon + same title/look: probably ONE website on two domains
+            ("title" in by_kind or by_kind.get("shot", 0) >= MIRROR_SHOT_P) and operator >= 0.5:
+        tier = "mirror"  # same build + same icon + same title/look + an owner link: ONE website on two domains
     elif any(p >= 0.85 for p in layers.values()) or sum(p >= 0.6 for p in layers.values()) >= 2 or \
             sum(e["p"] >= FAMILY_P for e in evidence if e["group"] == "operator") >= FAMILY_KINDS:
         tier = "likely_same_operator"

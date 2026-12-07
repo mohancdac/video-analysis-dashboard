@@ -275,18 +275,14 @@ def categorize_task(task_id: int, task_record: Optional[Any] = None) -> Dict[str
 
     # 6. Similarity Database check
     try:
-        from similarity_check.models import SessionLocal as SimSession, Value, SiteValue, Site
-        s = SimSession()
-        site_obj = s.query(Site).filter(Site.domain == domain).first() if domain else None
-        if site_obj:
-            val_kinds = [k[0] for k in s.query(Value.kind).join(SiteValue, SiteValue.value_id == Value.id).filter(SiteValue.site_id == site_obj.id).distinct().all()]
-            if "wallet" in val_kinds:
-                crypto_score += 40
-                reasons.append("Crypto wallet address discovered in DOM")
-            if "cashier_host" in val_kinds or "upi" in val_kinds:
-                gambling_score += 30
-                reasons.append("Payment cashier / banking host identified")
-        s.close()
+        from similarity_client import site_kinds
+        val_kinds = site_kinds(domain) if domain else []
+        if "wallet" in val_kinds:
+            crypto_score += 40
+            reasons.append("Crypto wallet address discovered in DOM")
+        if "cashier_host" in val_kinds or "upi" in val_kinds:
+            gambling_score += 30
+            reasons.append("Payment cashier / banking host identified")
     except Exception:
         pass
 

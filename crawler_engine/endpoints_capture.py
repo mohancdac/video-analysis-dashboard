@@ -16,7 +16,7 @@ import re
 from typing import Any, Dict, List, Optional, Set
 from urllib.parse import urlparse
 
-from similarity_check.extract import reg_domain, VENDOR_DOMAINS
+from crawler_engine.collector.domains import reg_domain, VENDOR_DOMAINS
 
 logger = logging.getLogger("crawler_engine.endpoints_capture")
 

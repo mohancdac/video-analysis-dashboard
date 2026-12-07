@@ -6,7 +6,7 @@ import json
 import time
 from pathlib import Path
 from fastapi import FastAPI, UploadFile, File, Form, BackgroundTasks, Depends, Request
-from fastapi.responses import JSONResponse, FileResponse, HTMLResponse
+from fastapi.responses import JSONResponse, FileResponse, HTMLResponse, Response
 import re
 from engine.generate_html_report import generate_html_report
 from engine.generate_docx_report import generate_docx_report, build_report_id, generate_docx_html_preview, ensure_court_pdf_and_pages
@@ -36,6 +36,7 @@ from datetime import datetime, timezone
 import shutil
 from urllib.parse import urlparse
 import asyncio
+import threading
 from fastapi.middleware.cors import CORSMiddleware
 import logging
 from domain import VideoTaskEntity, ProofFrameEntity
@@ -218,12 +219,12 @@ async def periodic_seed_sync_worker():
 
 
 def start_similarity_check(task_id: int):
-    """After a crawl: compare the collector's data for it with every website in the similarity DB, in a
+    """After a crawl: tell the similarity check service (similarity-check/service) to score it, in a
     background thread (never blocks or fails the crawl/video pipeline). Result: GET /tasks/{id}/similarity."""
     def job():
         try:
-            from similarity_check.pipeline import on_crawl_finished
-            on_crawl_finished(task_id)
+            import similarity_client
+            similarity_client.crawl_finished(task_id)
         except Exception as sim_err:
             logger.warning(f"Similarity check background execution notice: {sim_err}")
     try:
@@ -1184,13 +1185,24 @@ async def run_sequential_investigations(
                 dest_path = yt_res["video_path"]
             else:
                 # 1. Automated Stealth Crawling & Screen Recording
-                video_path = await crawl_and_record(
-                    target_url, 
-                    duration=duration, 
-                    task_id=task_id, 
-                    otp_callback=request_otp_from_user, 
+                # Own asyncio task, registered for the Stop button: stopping cancels THIS crawl only and the
+                # batch moves on to the next target (before, Stop only relabelled the task; the crawl kept running).
+                crawl = asyncio.ensure_future(crawl_and_record(
+                    target_url,
+                    duration=duration,
+                    task_id=task_id,
+                    otp_callback=request_otp_from_user,
                     state_callback=state_callback
-                )
+                ))
+                ACTIVE_ASYNC_TASKS[task_id] = crawl
+                try:
+                    video_path = await crawl
+                except asyncio.CancelledError:
+                    if asyncio.current_task().cancelling():
+                        raise  # the batch itself is being cancelled (server shutdown)
+                    raise RuntimeError("Investigation halted by user.")
+                finally:
+                    ACTIVE_ASYNC_TASKS.pop(task_id, None)
                 start_similarity_check(task_id)
                 dest_path = f"uploads/{task_id}_{clean_domain}.webm"
                 shutil.move(video_path, dest_path)
@@ -1678,10 +1690,10 @@ def get_task_logs(task_id: str):
 @app.get("/api/tasks/{task_id}/similarity")
 def get_task_similarity(task_id: int):
     """This crawl's website, the similar websites (owner + software scores, evidence) and its parameters.
-    status: no_capture / crawling / pending / empty / ready (see similarity_check.pipeline.task_report)."""
+    status: no_capture / crawling / pending / empty / ready, or unavailable when the similarity service is down."""
     try:
-        from similarity_check.pipeline import task_report
-        return task_report(task_id)
+        import similarity_client
+        return similarity_client.task_report(task_id)
     except Exception as e:
         logger.warning(f"Similarity report for task {task_id} unavailable: {e}")
         return JSONResponse(status_code=503, content={"status": "unavailable", "detail": str(e)})
@@ -2379,6 +2391,9 @@ def get_analysis_report_alias(task_id: str, format: str = "html", db: Session = 
     return export_analysis_report(task_id=task_id, export_format=format, db=db)
 
 
+_SIMILARITY_DOCX_LOCK = threading.Lock()
+
+
 @app.get("/tasks/{task_id}/report/similarity-docx")
 @app.get("/api/tasks/{task_id}/report/similarity-docx")
 def get_detailed_similarity_docx(task_id: str, regenerate: bool = False, db: Session = Depends(get_db)):
@@ -2397,30 +2412,33 @@ def get_detailed_similarity_docx(task_id: str, regenerate: bool = False, db: Ses
         return JSONResponse(status_code=404, content={"detail": f"Output directory outputs/{task_id} not found"})
 
     docx_path = output_dir / "detailed_similarity_report.docx"
-    if regenerate or not docx_path.exists() or docx_path.stat().st_size < 1000:
-        try:
-            from engine.generate_similarity_docx import generate_detailed_similarity_report
-            generate_detailed_similarity_report(
-                str(output_dir),
-                task_id=str(task_id),
-                complaint_id=task.complaint_id or "N/A",
-                complaint_date=getattr(task, "complaint_date", None)
-            )
-        except Exception as e:
-            logger.error(f"Error generating detailed similarity report for task {task_id}: {e}")
-            return JSONResponse(status_code=500, content={"detail": f"Failed to generate similarity report: {e}"})
+    # One at a time, and send the bytes read under the lock: two clicks at once made one request rewrite the
+    # file while the other was streaming it ("Response content longer than Content-Length").
+    with _SIMILARITY_DOCX_LOCK:
+        if regenerate or not docx_path.exists() or docx_path.stat().st_size < 1000:
+            try:
+                from engine.generate_similarity_docx import generate_detailed_similarity_report
+                generate_detailed_similarity_report(
+                    str(output_dir),
+                    task_id=str(task_id),
+                    complaint_id=task.complaint_id or "N/A",
+                    complaint_date=getattr(task, "complaint_date", None)
+                )
+            except Exception as e:
+                logger.error(f"Error generating detailed similarity report for task {task_id}: {e}")
+                return JSONResponse(status_code=500, content={"detail": f"Failed to generate similarity report: {e}"})
 
-    if not docx_path.exists():
-        return JSONResponse(status_code=500, content={"detail": "Detailed similarity report could not be found"})
+        if not docx_path.exists():
+            return JSONResponse(status_code=500, content={"detail": "Detailed similarity report could not be found"})
+        docx_bytes = docx_path.read_bytes()
 
     dom = (task.target_url or task.original_filename or f"task_{task_id}").replace("https://", "").replace("http://", "").replace("www.", "").split("/")[0]
     safe_dom = "".join(c for c in dom if c.isalnum() or c in "-_.")
     file_stem = f"Detailed_Similarity_Report_Task_{task_id}_{safe_dom}.docx"
 
-    return FileResponse(
-        str(docx_path),
+    return Response(
+        content=docx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        filename=file_stem,
         headers={"Content-Disposition": f'attachment; filename="{file_stem}"'}
     )
 

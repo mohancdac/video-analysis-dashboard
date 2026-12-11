@@ -147,6 +147,7 @@ async def crawl_and_record(
         "legal_intelligence": {},
         "payment_apis": [],
         "deposit_channels": [],
+        "omniparser_fallbacks": [],
         "slider_solved": False,
         "site_navigation": {
             "header_nav": [],

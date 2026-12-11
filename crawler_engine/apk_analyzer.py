@@ -201,6 +201,8 @@ class BinaryAXMLParser:
         self.target_sdk: Optional[int] = None
         self.compile_sdk: Optional[int] = None
         self.main_activity: Optional[str] = None
+        self.allow_backup: Optional[bool] = None
+        self.debuggable: Optional[bool] = None
         self.permissions: List[str] = []
         self.activities: List[Dict[str, Any]] = []
         self.services: List[Dict[str, Any]] = []
@@ -326,6 +328,10 @@ class BinaryAXMLParser:
             self.compile_sdk = attrs.get("compileSdkVersion")
         elif tag == "application":
             self.app_name = attrs.get("label") or attrs.get("name")
+            if "allowBackup" in attrs:
+                self.allow_backup = bool(attrs.get("allowBackup"))
+            if "debuggable" in attrs:
+                self.debuggable = bool(attrs.get("debuggable"))
         elif tag == "uses-sdk":
             self.min_sdk = attrs.get("minSdkVersion")
             self.target_sdk = attrs.get("targetSdkVersion")
@@ -575,6 +581,8 @@ def analyze_apk_binary(apk_path: str, max_dex_strings: int = 200000) -> Dict[str
         "target_sdk_label": None,
         "compile_sdk": None,
         "main_activity": None,
+        "allow_backup": None,
+        "debuggable": None,
         "permissions": [],
         "dangerous_permissions": [],
         "activities_count": 0,
@@ -618,6 +626,8 @@ def analyze_apk_binary(apk_path: str, max_dex_strings: int = 200000) -> Dict[str
                     result["target_sdk_label"] = SDK_MAP.get(axml.target_sdk, f"API {axml.target_sdk}") if axml.target_sdk else None
                     result["compile_sdk"] = axml.compile_sdk
                     result["main_activity"] = axml.main_activity
+                    result["allow_backup"] = axml.allow_backup
+                    result["debuggable"] = axml.debuggable
                     result["permissions"] = axml.permissions
                     result["activities_count"] = len(axml.activities)
                     result["services_count"] = len(axml.services)

@@ -31,7 +31,7 @@ export function Header() {
         </div>
         <div className="flex items-center gap-2.5">
           <h1 className="text-sm font-bold text-slate-900 dark:text-slate-100 tracking-tight font-sans">
-            Gaming Website Analysis &amp; Intel Dashboard
+            Web Gaming App Analysis
           </h1>
           <div className="hidden lg:flex items-center gap-1.5 pl-2.5 border-l border-slate-200 dark:border-slate-800 text-[11px] text-slate-400 dark:text-slate-500 font-medium">
             <ShieldCheck className="w-3.5 h-3.5 text-blue-500/80" />

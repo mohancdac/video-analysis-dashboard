@@ -12,6 +12,7 @@ from crawler_engine.solvers import (
     solve_cloudflare_turnstile
 )
 from crawler_engine.auth import check_and_handle_in_crawl_login, human_type
+from crawler_engine.omniparser_fallback import omniparser_click_by_intent
 
 async def phase_2_context_exploration(page: Page, state_callback=None, creds: dict = None, otp_callback=None):
     """Non-Critical Phase: Contextual exploration to trigger game lobbies."""
@@ -1420,6 +1421,24 @@ async def phase_4_financial_execution(page: Page, state_callback=None, creds: di
                     await page.wait_for_timeout(1500)
                 except Exception as rev_err:
                     logging.debug(f"[CASHIER-HUB-4] Revert notice: {rev_err}")
+
+        # =========================================================================
+        # HUB 5: OmniParser Visual AI Fallback (Canvas / Icon-Only / Obfuscated SPAs)
+        # =========================================================================
+        if not cashier_reached:
+            logging.info("[CASHIER-HUB-5] DOM hubs exhausted. Attempting OmniParser visual fallback for Deposit/Wallet...")
+            omni_dep = await omniparser_click_by_intent(page, "deposit", forensic_store=forensic_store)
+            if omni_dep:
+                await page.wait_for_timeout(1500)
+                try:
+                    page_html = (await page.content()).lower()
+                    if any(kw in page_html for kw in ["amount", "recharge", "deposit", "upi", "qr", "channel", "पेमेंट", "充值"]) or len(payment_apis) > 0:
+                        logging.info(f"[CASHIER-HUB-5] ✔ Reached cashier via OmniParser visual fallback ({omni_dep.get('content')!r})")
+                        txn_tracker["phase"] = "Gateway Discovery"
+                        txn_tracker["action"] = f"Reached Cashier via OmniParser fallback ('{omni_dep.get('content', '')}')"
+                        cashier_reached = True
+                except Exception as omni_err:
+                    logging.debug(f"[CASHIER-HUB-5] Post-click verification notice: {omni_err}")
 
         await page.wait_for_timeout(2000)
 

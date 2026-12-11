@@ -175,8 +175,9 @@ def analyze_affiliate_intelligence(task_id: int) -> Dict[str, Any]:
         "jurisdiction": "Offshore Affiliate Aggregator"
     }
 
-    # 6. SimilarWeb-Style Audience & Traffic Intelligence
-    audience_traffic = estimate_audience_traffic_profile(domain, target_url)
+    # 6. SimilarWeb-Style Audience & Traffic Intelligence (with redirect/subdomain fallback + 12-param matrix)
+    red_dom = crawler_forensics.get("redirected_exchange_domain") or crawler_forensics.get("final_url")
+    audience_traffic = estimate_audience_traffic_profile(domain, target_url, redirected_domain=red_dom)
 
     return {
         "status": "success",
@@ -345,7 +346,203 @@ def query_cloudflare_radar_api(domain: str, token: str) -> Optional[Dict[str, An
     return None
 
 
-def estimate_audience_traffic_profile(domain: str, target_url: str = "") -> Dict[str, Any]:
+def _format_sw_visits(num: float) -> str:
+    if num >= 1_000_000:
+        return f"{num / 1_000_000:.2f}M"
+    if num >= 1_000:
+        return f"{num / 1_000:.1f}K"
+    return str(int(round(num)))
+
+
+def _format_sw_duration(sec: Optional[float]) -> str:
+    if sec is None or sec <= 0:
+        return "N/A"
+    total = int(round(sec))
+    mins, rem = divmod(total, 60)
+    return f"{mins}m {rem:02d}s"
+
+
+def _build_similarweb_profile(
+    dom_clean: str,
+    sw_data: Dict[str, Any],
+    live_dns: Dict[str, Any],
+    cf_locations: List[Dict[str, Any]],
+    sw_12_params: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Builds the standardized audience/traffic profile directly from verified Similarweb API telemetry."""
+    visits_raw = int(round(float(sw_data.get("latest_month_visits") or sw_data.get("avg_monthly_visits") or sw_data.get("visits") or 0)))
+    visits_disp = _format_sw_visits(visits_raw)
+    global_rank = sw_data.get("global_rank")
+    global_rank_disp = f"#{int(global_rank):,}" if global_rank else "Unranked"
+
+    in_share = float(sw_data.get("india_share_pct") or 0.0)
+    in_visits = int(round(float(sw_data.get("india_visits_6m") or sw_data.get("india_visits") or 0)))
+    india_rank_val = sw_data.get("india_rank")
+    if india_rank_val:
+        india_rank_disp = f"India Rank #{int(india_rank_val):,} ({in_share:.1f}%)"
+    elif in_visits > 0:
+        india_rank_disp = f"~{_format_sw_visits(in_visits)} Indian Visits ({in_share}%)"
+    else:
+        india_rank_disp = "Minimal (< 1%)"
+
+    mob_pct = float(sw_data.get("mobile_share_pct") or 0.0)
+    desk_pct = float(sw_data.get("desktop_share_pct") or 0.0)
+    bounce_val = sw_data.get("bounce_rate")
+    bounce_disp = f"{round(float(bounce_val) * 100.0, 1)}%" if bounce_val is not None else "N/A"
+    pages_val = sw_data.get("pages_per_visit")
+    pages_disp = f"{round(float(pages_val), 2)}" if pages_val is not None else "N/A"
+    avg_dur_disp = _format_sw_duration(sw_data.get("avg_visit_duration_sec"))
+
+    channel_colors = {
+        "Direct": "#10b981",
+        "Referrals": "#3b82f6",
+        "Social": "#8b5cf6",
+        "Paid Social": "#7c3aed",
+        "Organic Social": "#a855f7",
+        "Organic Search": "#f59e0b",
+        "Paid Search": "#ef4444",
+        "Display Ads": "#ec4899",
+        "Email": "#06b6d4",
+        "Mail": "#06b6d4",
+        "Affiliates": "#14b8a6",
+    }
+    raw_channels = sw_data.get("marketing_channels") or sw_data.get("traffic_channels") or []
+    ch_total = sum(float(c.get("visits") or 0) for c in raw_channels)
+    win_lbl = f"{sw_data.get('start_month', '')}..{sw_data.get('end_month', '')}".strip(".") or sw_data.get("month", "6M")
+    traffic_sources_data = []
+    for c in sorted(raw_channels, key=lambda x: float(x.get("visits") or 0), reverse=True):
+        st = c.get("source_type") or "Other"
+        cv = float(c.get("visits") or 0)
+        share = float(c["share_pct"]) if c.get("share_pct") is not None else (round((cv / ch_total) * 100.0, 1) if ch_total > 0 else 0.0)
+        traffic_sources_data.append({
+            "channel": st,
+            "share": share,
+            "visits": int(round(cv)),
+            "color": channel_colors.get(st, "#64748b"),
+            "description": f"Similarweb verified {st} channel ({_format_sw_visits(cv)} visits in {win_lbl})"
+        })
+
+    # Promoters from actual incoming referrals, or outgoing/channels fallback
+    promoters_data = []
+    for ref in (sw_data.get("incoming_referrals") or []):
+        r_dom = ref.get("domain", "Unknown")
+        r_share = round(float(ref.get("share") or 0) * 100.0, 1)
+        r_vis = _format_sw_visits(float(ref.get("visits") or 0))
+        promoters_data.append({
+            "source": r_dom,
+            "category": "Incoming Referring Website (Similarweb)",
+            "traffic_contribution": f"{r_share}% ({r_vis})",
+            "promoter_type": "Verified Referring Domain"
+        })
+    if not promoters_data:
+        for ch in traffic_sources_data[:4]:
+            promoters_data.append({
+                "source": ch["channel"],
+                "category": "Similarweb Acquisition Channel",
+                "traffic_contribution": f"{ch['share']}% ({_format_sw_visits(ch['visits'])})",
+                "promoter_type": ch["channel"]
+            })
+
+    # Geography: prefer SimilarWeb Geo country breakdown, then Cloudflare Radar, then India/World split
+    sw_geos = sw_data.get("geo_countries") or []
+    if sw_geos:
+        geography_data = [
+            {
+                "country": g.get("country_name", "Unknown"),
+                "code": "IN" if str(g.get("country_name", "")).lower() == "india" else "WW",
+                "flag": "🇮🇳" if str(g.get("country_name", "")).lower() == "india" else "🌐",
+                "share": round(float(g.get("share_pct") or 0), 2),
+                "threat_level": f"Verified Similarweb Traffic ({_format_sw_visits(float(g.get('visits') or 0))} visits)"
+            }
+            for g in sw_geos[:6]
+        ]
+    elif cf_locations:
+        geography_data = cf_locations
+    else:
+        rest_share = round(max(0.0, 100.0 - in_share), 1)
+        geography_data = [
+            {
+                "country": "India",
+                "code": "IN",
+                "flag": "🇮🇳",
+                "share": in_share,
+                "threat_level": f"Verified Similarweb India Traffic (~{_format_sw_visits(in_visits)} visits)"
+            },
+            {
+                "country": "Rest of World",
+                "code": "WW",
+                "flag": "🌐",
+                "share": rest_share,
+                "threat_level": "Non-India Global Traffic"
+            }
+        ]
+
+    is_gambling = any(
+        w in dom_clean
+        for w in [
+            "bet", "win", "casino", "stake", "lotus", "book", "parimatch", "melbet",
+            "1xbet", "dafabet", "fairplay", "gambling", "wagering", "slots", "poker",
+            "cric", "teenpatti", "roulette", "baccarat", "jackpot", "match", "lucky", "play"
+        ]
+    )
+
+    from_cache = sw_data.get("_from_cache", False)
+    return {
+        "telemetry_provider": "Similarweb Enterprise API (v5)",
+        "provider_badge": "Similarweb Cached" if from_cache else "Similarweb Live Verified",
+        "is_live_api": True,
+        "is_active_domain": True,
+        "is_gambling": is_gambling,
+        "category_label": "Online Gambling & Sports Wagering" if is_gambling else "Web Property",
+        "categories": [],
+        "live_dns": live_dns,
+        "has_cf_locations": bool(cf_locations),
+        "primary_country": {
+            "country": "India" if in_share >= 50.0 else (geography_data[0]["country"] if geography_data else "Worldwide"),
+            "code": "IN" if in_share >= 50.0 else (geography_data[0]["code"] if geography_data else "WW"),
+            "flag": "🇮🇳" if in_share >= 50.0 else (geography_data[0]["flag"] if geography_data else "🌐"),
+            "share": in_share if in_share >= 50.0 else (geography_data[0]["share"] if geography_data else 100.0)
+        },
+        "india_share": in_share,
+        "setup_notice": "",
+        "traffic_summary": {
+            "monthly_visits": visits_disp,
+            "monthly_visits_raw": visits_raw,
+            "global_rank": global_rank_disp,
+            "india_rank": india_rank_disp,
+            "bounce_rate": bounce_disp,
+            "pages_per_visit": pages_disp,
+            "avg_duration": avg_dur_disp,
+            "mobile_traffic_share": f"{mob_pct}%",
+            "desktop_traffic_share": f"{desk_pct}%"
+        },
+        "traffic_sources": traffic_sources_data,
+        "geography": geography_data,
+        "top_referring_promoters": promoters_data,
+        "outgoing_referrals": sw_data.get("outgoing_referrals") or [],
+        "incoming_referrals": sw_data.get("incoming_referrals") or [],
+        "similar_sites": sw_data.get("similar_sites") or [],
+        "similarweb_12_params": sw_12_params,
+        "demographics": {
+            "gender": {"male": "N/A (Not queried)", "female": "N/A (Not queried)"},
+            "age_groups": [
+                {"bracket": lbl, "share": f"{round(float(sw_data['age_demographics'][k]) * 100.0, 2)}%"}
+                for lbl, k in (("18-24", "age_18_to_24"), ("25-34", "age_25_to_34"), ("35-44", "age_35_to_44"), ("45-54", "age_45_to_54"), ("55-64", "age_55_to_64"), ("65+", "age_65_plus"))
+                if isinstance(sw_data.get("age_demographics"), dict) and sw_data["age_demographics"].get(k) is not None
+            ]
+        }
+    }
+
+
+def estimate_audience_traffic_profile(
+    domain: str,
+    target_url: str = "",
+    redirected_domain: Optional[str] = None,
+    months: Optional[int] = None,
+    start_month: Optional[str] = None,
+    end_month: Optional[str] = None,
+    country: str = "world",
+) -> Dict[str, Any]:
     """
     Computes an Audience & Traffic Analysis profile for the target domain.
     1. Performs real-time live DNS resolution via Cloudflare 1.1.1.1 DoH (IPs, NS, Hosting).
@@ -369,50 +566,101 @@ def estimate_audience_traffic_profile(domain: str, target_url: str = "") -> Dict
     dom_stem = dom_clean.split(".")[0] if "." in dom_clean else dom_clean
     h = int(hashlib.md5(dom_clean.encode()).hexdigest(), 16)
 
-    # 1. Real-time Live DNS Query via Cloudflare
+    # 1. Real-time Live DNS Query via Cloudflare 1.1.1.1 DoH + 6-Month SimilarWeb Intelligence
     live_dns = query_cloudflare_live_dns(dom_clean)
-
-    # If domain does not resolve or has no active DNS records, report as inactive (never fabricate fake traffic)
     is_active = bool(live_dns.get("is_active") and (live_dns.get("resolved_ips") or live_dns.get("nameservers")))
-    if not is_active:
-        return {
-            "telemetry_provider": "Cloudflare Live DNS (DoH)",
-            "provider_badge": "Inactive / NXDOMAIN",
-            "is_live_api": True,
-            "is_active_domain": False,
-            "live_dns": live_dns,
-            "setup_notice": "",
-            "status_message": f"Domain '{dom_clean}' does not resolve or has expired (NXDOMAIN). No active DNS A-records or nameservers detected.",
-            "traffic_summary": {
-                "monthly_visits": "0 (Domain Inactive)",
-                "monthly_visits_raw": 0,
-                "global_rank": "Unranked (NXDOMAIN)",
-                "india_rank": "N/A",
-                "bounce_rate": "N/A",
-                "pages_per_visit": "N/A",
-                "avg_duration": "N/A",
-                "mobile_traffic_share": "N/A",
-                "desktop_traffic_share": "N/A"
-            },
-            "traffic_sources": [],
-            "geography": [],
-            "top_referring_promoters": [],
-            "demographics": {
-                "gender": {"male": "N/A", "female": "N/A"},
-                "age_groups": []
-            }
-        }
 
-    # 2. Check API Tokens
-    cf_token = os.getenv("CLOUDFLARE_RADAR_TOKEN", "").strip()
-    semrush_key = os.getenv("SEMRUSH_API_KEY", "").strip()
-    similarweb_key = os.getenv("SIMILARWEB_API_KEY", "").strip()
+    from engine.similarweb_client import (
+        _get_api_key as _get_sw_key,
+        fetch_userbase_intelligence_6m,
+        build_similarweb_12_param_rows,
+        slice_userbase_window,
+    )
+    similarweb_key = _get_sw_key()
 
-    cf_radar_result = None
-    cf_locations = []
-    if cf_token:
-        cf_radar_result = query_cloudflare_radar_api(dom_clean, cf_token)
-        cf_locations = query_cloudflare_radar_top_locations(dom_clean, cf_token)
+    sw6m = None
+    sw_12_params = None
+    if similarweb_key:
+        try:
+            sw6m_full = fetch_userbase_intelligence_6m(dom_clean, redirected_domain=redirected_domain)
+            if sw6m_full and sw6m_full.get("indexed") and (months or (start_month and end_month) or (country and str(country).lower() in ("in", "india"))):
+                sw6m = slice_userbase_window(sw6m_full, months=months, start_month=start_month, end_month=end_month, country_scope=country)
+            else:
+                sw6m = sw6m_full
+            sw_12_params = build_similarweb_12_param_rows(sw6m)
+        except Exception as e_sw:
+            logger.debug(f"15M SimilarWeb lookup error for {dom_clean}: {e_sw}")
+
+    if sw6m and sw6m.get("indexed"):
+        return _build_similarweb_profile(dom_clean, sw6m, live_dns, [], sw_12_params=sw_12_params)
+
+    # Honest unindexed / NXDOMAIN response — never fabricate Cloudflare/heuristic estimates
+    res_note = (sw_12_params or {}).get("resolution_note") or (
+        f"Domain '{dom_clean}' is unindexed / NA in SimilarWeb. No synthetic or estimated metrics fabricated."
+    )
+    is_gambling = any(
+        w in dom_clean
+        for w in (
+            "bet", "win", "casino", "stake", "lotus", "book", "parimatch", "melbet",
+            "1xbet", "dafabet", "fairplay", "gambling", "wagering", "slots", "poker",
+            "cric", "teenpatti", "roulette", "baccarat", "jackpot", "match", "lucky", "play"
+        )
+    )
+    sw_err_type = (sw6m or {}).get("error_type")
+    sw_is_api_err = bool((sw6m or {}).get("api_error"))
+    if sw_err_type == "credits_exhausted":
+        prov_badge = "SimilarWeb Credits Exhausted"
+        setup_msg = "SimilarWeb API credits exhausted (0 remaining). Update SIMILARWEB_API_KEY in .env."
+        visits_lbl = "NA (Credits Exhausted)"
+        rank_lbl = "Credits Exhausted"
+    elif sw_is_api_err:
+        prov_badge = "SimilarWeb API Error"
+        setup_msg = "" if similarweb_key else "Add SIMILARWEB_API_KEY in .env to enable live SimilarWeb queries."
+        visits_lbl = "NA (API Error)"
+        rank_lbl = "API Error"
+    else:
+        prov_badge = "Unindexed in SimilarWeb (NA)" if is_active else "Inactive / NXDOMAIN"
+        setup_msg = "" if similarweb_key else "Add SIMILARWEB_API_KEY in .env to enable live SimilarWeb queries."
+        visits_lbl = "NA (Unindexed)" if is_active else "0 (Domain Inactive)"
+        rank_lbl = "Unindexed (NA)" if is_active else "Unranked (NXDOMAIN)"
+
+    return {
+        "telemetry_provider": "SimilarWeb REST API (v5) + Live DNS (1.1.1.1)",
+        "provider_badge": prov_badge,
+        "is_live_api": True,
+        "is_active_domain": is_active,
+        "is_gambling": is_gambling,
+        "category_label": "Online Gambling & Sports Wagering" if is_gambling else "Web Property",
+        "categories": [],
+        "live_dns": live_dns,
+        "has_cf_locations": False,
+        "india_share": None,
+        "setup_notice": setup_msg,
+        "status_message": (
+            res_note
+            if is_active
+            else f"Domain '{dom_clean}' does not resolve (NXDOMAIN) and is unindexed in SimilarWeb."
+        ),
+        "similarweb_12_params": sw_12_params,
+        "traffic_summary": {
+            "monthly_visits": visits_lbl,
+            "monthly_visits_raw": 0,
+            "global_rank": rank_lbl,
+            "india_rank": "NA",
+            "bounce_rate": "NA",
+            "pages_per_visit": "NA",
+            "avg_duration": "NA",
+            "mobile_traffic_share": "NA",
+            "desktop_traffic_share": "NA",
+        },
+        "traffic_sources": [],
+        "geography": [],
+        "top_referring_promoters": [],
+        "demographics": {
+            "gender": {"male": "NA", "female": "NA"},
+            "age_groups": [],
+        },
+    }
 
     is_live_api = bool(cf_radar_result or cf_locations or semrush_key or similarweb_key)
 
@@ -775,15 +1023,157 @@ def estimate_audience_traffic_profile(domain: str, target_url: str = "") -> Dict
         "traffic_sources": traffic_sources_data,
         "geography": geography_data,
         "top_referring_promoters": promoters_data,
-        "demographics": demographics_data
+        "demographics": demographics_data,
+        "similarweb_12_params": sw_12_params,
     }
 
 
-def lookup_domain_userbase(url_or_domain: str) -> Dict[str, Any]:
+def _history_path():
+    from pathlib import Path
+    p = Path(__file__).resolve().parent.parent / "cache" / "similarweb" / "_lookup_history.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def _read_lookup_history_raw() -> List[Dict[str, Any]]:
+    import json, hashlib
+    from datetime import datetime, timezone, timedelta
+    hp = _history_path()
+    if not hp.exists():
+        # Seed once from already-cached full-window lookup JSONs (0 credits)
+        seeded: List[Dict[str, Any]] = []
+        cache_dir = hp.parent
+        ist_tz = timezone(timedelta(hours=5, minutes=30))
+        files = sorted(cache_dir.glob("ub6m_*_2025-09_2026-11.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+        for cf in files[:30]:
+            try:
+                raw_d = json.loads(cf.read_text(encoding="utf-8"))
+                dom = str(raw_d.get("domain") or "").strip().lower()
+                if not dom or " " in dom or "." not in dom:
+                    continue
+                indexed = bool(raw_d.get("indexed"))
+                tot_v = raw_d.get("total_visits_6m")
+                lat_v = raw_d.get("latest_month_visits")
+                def _fc(v):
+                    if v is None: return "NA"
+                    n = float(v)
+                    if n >= 1e9: return f"{n/1e9:.2f}B"
+                    if n >= 1e6: return f"{n/1e6:.2f}M"
+                    if n >= 1e3: return f"{n/1e3:.1f}K"
+                    return f"{int(round(n)):,}"
+                dt_ist = datetime.fromtimestamp(cf.stat().st_mtime, tz=ist_tz)
+                seeded.append({
+                    "id": hashlib.md5(f"{dom}|".encode("utf-8")).hexdigest()[:12],
+                    "queried_domain": dom,
+                    "redirected_domain": None,
+                    "resolved_domain": dom,
+                    "fallback_type": "exact" if indexed else "unindexed",
+                    "indexed": indexed,
+                    "dns_active": True,
+                    "hosting_provider": "Cached Snapshot",
+                    "window": f"{raw_d.get('start_month', '2025-09')} to {raw_d.get('end_month', '2026-11')}",
+                    "total_visits_fmt": _fc(tot_v) if indexed else "NA",
+                    "latest_visits_fmt": _fc(lat_v) if indexed else "NA",
+                    "india_share_pct": raw_d.get("india_share_pct") if indexed else None,
+                    "global_rank": f"#{int(raw_d['global_rank']):,}" if (indexed and raw_d.get("global_rank")) else "NA",
+                    "total_existing_cases": 0,
+                    "looked_up_at": dt_ist.isoformat(),
+                    "looked_up_display": dt_ist.strftime("%d %b %Y, %I:%M %p IST"),
+                })
+            except Exception:
+                continue
+        if seeded:
+            _write_lookup_history_raw(seeded)
+            return seeded
+        return []
+    try:
+        data = json.loads(hp.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _write_lookup_history_raw(items: List[Dict[str, Any]]) -> None:
+    import json
+    _history_path().write_text(json.dumps(items[:100], indent=2), encoding="utf-8")
+
+
+def get_userbase_lookup_history(limit: int = 50) -> List[Dict[str, Any]]:
+    """Returns persisted standalone Userbase Lookup history ordered newest-first."""
+    return _read_lookup_history_raw()[:max(1, min(limit, 100))]
+
+
+def delete_userbase_lookup_history(entry_id: Optional[str] = None) -> Dict[str, Any]:
+    """Deletes a specific history item by `entry_id`, or clears all history when `entry_id` is None."""
+    if not entry_id:
+        _write_lookup_history_raw([])
+        return {"status": "success", "cleared": True, "remaining": 0}
+    items = [it for it in _read_lookup_history_raw() if str(it.get("id")) != str(entry_id)]
+    _write_lookup_history_raw(items)
+    return {"status": "success", "deleted_id": entry_id, "remaining": len(items)}
+
+
+def _record_lookup_history_entry(result: Dict[str, Any], redirected_url: Optional[str] = None) -> None:
+    import hashlib
+    from datetime import datetime, timezone, timedelta
+
+    prof = result.get("traffic_analysis") or {}
+    sw12 = prof.get("similarweb_12_params") or {}
+    dns = prof.get("live_dns") or {}
+    ts_sum = prof.get("traffic_summary") or {}
+    raw_meta = sw12.get("raw") or {}
+
+    q_dom = str(sw12.get("queried_domain") or result.get("domain") or "").strip().lower()
+    r_dom = (sw12.get("redirected_domain") or (redirected_url or "").strip().lower() or None)
+    if r_dom and r_dom.startswith("http"):
+        from urllib.parse import urlparse
+        r_dom = (urlparse(r_dom).netloc or r_dom).lower().replace("www.", "")
+    if not q_dom:
+        return
+
+    entry_id = hashlib.md5(f"{q_dom}|{r_dom or ''}".encode("utf-8")).hexdigest()[:12]
+    ist_tz = timezone(timedelta(hours=5, minutes=30))
+    now_ist = datetime.now(ist_tz)
+    rows = sw12.get("rows") or []
+    tot_vis = rows[0].get("summary") if rows else ("NA" if not sw12.get("indexed") else ts_sum.get("monthly_visits", "NA"))
+
+    entry = {
+        "id": entry_id,
+        "queried_domain": q_dom,
+        "redirected_domain": r_dom,
+        "resolved_domain": sw12.get("resolved_domain") or q_dom,
+        "fallback_type": sw12.get("fallback_type", "unindexed"),
+        "indexed": bool(sw12.get("indexed")),
+        "dns_active": bool(dns.get("is_active")),
+        "hosting_provider": dns.get("hosting_provider") or "Unknown",
+        "window": sw12.get("window") or "2025-09 to 2026-11",
+        "total_visits_fmt": tot_vis if sw12.get("indexed") else "NA",
+        "latest_visits_fmt": ts_sum.get("monthly_visits", "NA") if sw12.get("indexed") else "NA",
+        "india_share_pct": prof.get("india_share") if sw12.get("indexed") else None,
+        "global_rank": ts_sum.get("global_rank", "NA") if sw12.get("indexed") else "NA",
+        "total_existing_cases": int(result.get("total_existing_cases") or 0),
+        "looked_up_at": now_ist.isoformat(),
+        "looked_up_display": now_ist.strftime("%d %b %Y, %I:%M %p IST"),
+    }
+
+    items = [it for it in _read_lookup_history_raw() if str(it.get("id")) != entry_id]
+    items.insert(0, entry)
+    _write_lookup_history_raw(items)
+
+
+def lookup_domain_userbase(
+    url_or_domain: str,
+    redirected_url: Optional[str] = None,
+    record_history: bool = True,
+    months: Optional[int] = None,
+    start_month: Optional[str] = None,
+    end_month: Optional[str] = None,
+    country: str = "world",
+) -> Dict[str, Any]:
     """
     Stand-alone instant userbase & traffic intelligence lookup for any target URL or domain.
-    Executes in < 500ms without spinning up a headless browser or recording video.
-    Correlates with existing tasks in the database if the domain was previously analyzed.
+    Queries SimilarWeb REST API (15M, disk-cached) + Live 1.1.1.1 DNS without browser crawl.
+    Supports optional `redirected_url` for transparent redirect fallback and logs lookup history.
     """
     from urllib.parse import urlparse
     from database import SessionLocal
@@ -817,8 +1207,16 @@ def lookup_domain_userbase(url_or_domain: str) -> Dict[str, Any]:
             "detail": f"'{raw}' is not a valid domain name. Please enter a valid website domain with an extension (e.g., lotusbook247.com, 1win.pro, betway.com)."
         }
 
-    # Live telemetry & traffic profile
-    profile = estimate_audience_traffic_profile(domain, raw)
+    # Live telemetry & 15-month SimilarWeb 12-parameter profile
+    profile = estimate_audience_traffic_profile(
+        domain,
+        raw,
+        redirected_domain=redirected_url,
+        months=months,
+        start_month=start_month,
+        end_month=end_month,
+        country=country,
+    )
 
     # Check database for existing correlations
     existing_cases = []
@@ -847,7 +1245,7 @@ def lookup_domain_userbase(url_or_domain: str) -> Dict[str, Any]:
     finally:
         db.close()
 
-    return {
+    res_payload = {
         "status": "success",
         "domain": domain,
         "input_url": raw,
@@ -855,3 +1253,9 @@ def lookup_domain_userbase(url_or_domain: str) -> Dict[str, Any]:
         "existing_cases": existing_cases,
         "total_existing_cases": len(existing_cases)
     }
+    if record_history:
+        try:
+            _record_lookup_history_entry(res_payload, redirected_url=redirected_url)
+        except Exception as e_hist:
+            logger.debug(f"Failed to persist lookup history entry: {e_hist}")
+    return res_payload

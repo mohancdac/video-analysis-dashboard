@@ -9,7 +9,7 @@ import { AppShell } from "@/components/layout/AppShell";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Gaming Website Analysis & Intel Dashboard",
+  title: "Web Gaming App Analysis",
   description: "Automated Gaming Platform UX Profiling, Evidence Extraction & Behavioral Analysis",
 };
 

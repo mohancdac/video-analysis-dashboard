@@ -1799,20 +1799,90 @@ def get_task_affiliate_radar_endpoint(task_id: int):
 
 @app.get("/userbase/lookup")
 @app.get("/api/userbase/lookup")
-def get_standalone_userbase_lookup_endpoint(url: str):
+def get_standalone_userbase_lookup_endpoint(
+    url: str,
+    redirect_url: Optional[str] = None,
+    months: Optional[int] = None,
+    start_month: Optional[str] = None,
+    end_month: Optional[str] = None,
+    country: str = "world",
+    record_history: bool = True,
+):
     """
-    Stand-alone instant userbase & traffic intelligence lookup.
-    Executes in < 500ms without spinning up a headless browser or recording video.
+    Stand-alone instant userbase & traffic intelligence lookup via SimilarWeb REST API (15M) + Live DNS.
+    Supports optional `redirect_url`, zero-credit sub-window slicing (`months` / `start_month`..`end_month`, `country`),
+    and automatic lookup history recording.
     """
     try:
         from engine.affiliate_radar import lookup_domain_userbase
-        res = lookup_domain_userbase(url)
+        res = lookup_domain_userbase(
+            url,
+            redirected_url=redirect_url,
+            record_history=record_history,
+            months=months,
+            start_month=start_month,
+            end_month=end_month,
+            country=country,
+        )
         if isinstance(res, dict) and res.get("status") == "error":
             return JSONResponse(status_code=400, content=res)
         return res
     except Exception as e:
         logger.warning(f"Standalone userbase lookup failed for {url}: {e}")
         return JSONResponse(status_code=500, content={"status": "error", "detail": str(e)})
+
+
+@app.get("/userbase/history")
+@app.get("/api/userbase/history")
+def get_userbase_lookup_history_endpoint(limit: int = 50):
+    """Returns persisted standalone Userbase Lookup history ordered newest-first (0 credits)."""
+    try:
+        from engine.affiliate_radar import get_userbase_lookup_history
+        items = get_userbase_lookup_history(limit=limit)
+        return {"status": "success", "items": items, "total": len(items)}
+    except Exception as e:
+        return {"status": "error", "items": [], "detail": str(e)}
+
+
+@app.delete("/userbase/history/{entry_id}")
+@app.delete("/api/userbase/history/{entry_id}")
+def delete_userbase_lookup_history_item_endpoint(entry_id: str):
+    """Removes a single entry from Userbase Lookup history."""
+    try:
+        from engine.affiliate_radar import delete_userbase_lookup_history
+        return delete_userbase_lookup_history(entry_id=entry_id)
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "detail": str(e)})
+
+
+@app.delete("/userbase/history")
+@app.delete("/api/userbase/history")
+def clear_userbase_lookup_history_endpoint():
+    """Clears all saved Userbase Lookup history entries."""
+    try:
+        from engine.affiliate_radar import delete_userbase_lookup_history
+        return delete_userbase_lookup_history(entry_id=None)
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "detail": str(e)})
+
+
+@app.get("/userbase/credits")
+@app.get("/api/userbase/credits")
+def get_similarweb_credits_endpoint():
+    """Returns remaining SimilarWeb Data Credits and active 6-month snapshot window (0 credit cost)."""
+    try:
+        from engine.similarweb_client import get_remaining_credits, get_latest_6m_window
+        credits = get_remaining_credits()
+        start_m, end_m = get_latest_6m_window()
+        return {
+            "status": "success",
+            "remaining_credits": credits,
+            "window": f"{start_m} to {end_m}",
+            "start_month": start_m,
+            "end_month": end_m,
+        }
+    except Exception as e:
+        return {"status": "error", "remaining_credits": None, "detail": str(e)}
 
 
 @app.get("/tasks/{task_id}/mirror-radar")

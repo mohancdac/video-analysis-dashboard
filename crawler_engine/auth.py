@@ -11,6 +11,7 @@ from crawler_engine.solvers import (
     bypass_splash_screen,
     wait_for_rendering
 )
+from crawler_engine.omniparser_fallback import omniparser_click_by_intent
 
 async def human_type(locator, text: str, min_delay_ms: int = 60, max_delay_ms: int = 140):
     """
@@ -399,6 +400,20 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                             break
                 except Exception as ex_e:
                     logging.debug(f"Exact login scan notice: {ex_e}")
+
+            # Visual AI Fallback (OmniParser): attempt visual Login trigger before brute-force route probes
+            if not clicked_login_header and not modal_open and not active_iframe and await page.locator("input:not([type='hidden'])").count() == 0:
+                omni_login = await omniparser_click_by_intent(page, "login", forensic_store=forensic_store)
+                if omni_login:
+                    clicked_login_header = True
+                    for frame in page.frames:
+                        if frame != page.main_frame:
+                            try:
+                                if await frame.locator("input[type='password'], input[name='password'], input[name='username'], input[type='email']").count() > 0:
+                                    active_iframe = frame
+                                    break
+                            except Exception:
+                                pass
 
             # If still on home page and no input is found, attempt direct route navigation
             if not modal_open and not active_iframe and await page.locator("input:not([type='hidden'])").count() == 0:
@@ -813,11 +828,13 @@ async def phase_1_authentication(page: Page, creds: dict, otp_callback=None, sta
                         except Exception as eval_err:
                             logging.debug(f"DOM click fallback notice: {eval_err}")
                 else:
-                    logging.info("Submitting login form via Enter on password input...")
-                    if pass_input and await pass_input.count() > 0:
-                        await pass_input.press("Enter")
-                    else:
-                        await page.keyboard.press("Enter")
+                    omni_submit = await omniparser_click_by_intent(page, "login_submit", forensic_store=forensic_store)
+                    if not omni_submit:
+                        logging.info("Submitting login form via Enter on password input...")
+                        if pass_input and await pass_input.count() > 0:
+                            await pass_input.press("Enter")
+                        else:
+                            await page.keyboard.press("Enter")
 
                 # Post-submit validation interception: if a tooltip or error toast appears, retry immediately
                 await page.wait_for_timeout(800)

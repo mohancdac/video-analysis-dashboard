@@ -2,25 +2,34 @@
 generate_docx_report.py
 
 Generates an official C-DAC / MeitY Technical Assessment Report (.docx) matching the
-official updated MeitY/OGAI template specification (e.g., Telegram-OGAI/2026/...):
+unified OG-PRATS Web Assessment Template (PG99-03Dec2026 & CashRummy-17Nov2026 standard):
   - Running Header: MeitY Logo (Left), "Confidential" (Center, Italic), C-DAC Logo (Right)
   - Running Footer: 2-column borderless table: Report ID (Left), Page number (Right)
-  - Page 1: Title Cover Page (TECHNICAL ASSESSMENT REPORT / for the / Target : Platform / Report ID)
-  - Page 2: Table of Contents (With standard dot leaders)
+  - Page 1: Title Cover Page (TECHNICAL ASSESSMENT REPORT / for the / Target / Report ID)
+  - Page 2: Interactive Table of Contents (Clickable internal bookmarks + dot leaders)
   - Section 1: Executive summary
-      * Purpose of the Report narrative
-      * Origin Channel highlights & Web Application highlights
-      * Prepared For, Prepared By, Complaint Reference
-      * Channels Details:
-          - Table 1 (Origin Channel): 5 cols (S.No, Channel, Link, Status, Time Stamp)
-          - Table 2 (Promoted Destination): 5 cols (S.No, Promote, Link, Status, Time Stamp)
-          - Table 3 (Technical Endpoints): 2 cols (Network Endpoints, SHA256 Cert, Merchant A/C, Dates)
-  - Section 2: Brief description (Origin platform narrative & Destination web app narrative)
-  - Section 3: Observations (Origin observations & Web app observations, decoded QR evidence)
-  - Section 4: Screenshots (Clean narrative legal caption above full-width boxed single-border card with TimeStamp)
-  - Annexure - I: Emergency Blocking Inventory Table (9 cols, #A5C9EB header, statutory footnote)
-  - Annexure - II: Meeting with the Authority Table (10 cols, multi-tier #A5C9EB & #4D93D9 header, statutory footnotes)
-  - Annexure - III (Conditional): Intercepted Payment Gateway Endpoints & Mule Audit Dossiers
+      * Purpose of the Report narrative & Complaint reference / embedded box
+      * Summary of Findings (with clickable internal links to Screenshot N / EVD-*)
+      * Major Observations (grouped by Origin / Web Application / Mobile Application)
+      * Prepared For, Prepared By (dynamic analyst/investigator names)
+      * Web Application details (6-col unified table with Evidence Id EVD-URL-*)
+      * Web Application Details (Network Endpoint EVD-NEP-*, SHA256 Cert EVD-SHAC-*,
+        optional Merchant A/C EVD-MD-*, Complaint / Testing / Report Generation dates)
+      * Conditional 11x2 APK Analysis metadata table(s) (EVD-APK#-*)
+  - Conditional Section 2: Technical Similarities with previous analyzed applications
+      * Technical Similarity Score & UI Similarity Score comparison table
+  - Section 3 (or 2): Brief description of the Channel
+  - Section 4 (or 3): Observations based on web application
+      * Functional/cashier observations, Payment & QR dossier table, and boxed 3x1
+        User Navigation Flow Diagram card (EVD-FLOW-*)
+  - Section 5 (or 4): Screenshots
+      * Blue Heading 3 "Screenshot N(EVD-SS#-###)" + boxed 3x1 card (Caption in R0,
+        Annotated Image in R1, Time Stamp in R2), with 3x2 grid pairing for portrait APK captures
+  - Conditional Section 6 (or 5): Network Analysis
+      * 2-col API ENDPOINT | RESPONSE table + API response screenshot cards
+  - Annexure - I: Evidence Index Annexure (7-col #A5C9EB index with internal jump links) + 9x2 Legend
+  - Annexure - II: Emergency Blocking Inventory Table (9 cols, #A5C9EB header, statutory footnote)
+  - Conditional Annexure - III: Technical Similarity Parameter Matrix (4 cols per matched domain)
 """
 
 import os
@@ -51,9 +60,9 @@ if str(BASE_DIR) not in sys.path:
 from engine.entity_extractor import extract_forensic_intelligence
 from engine.workflow_diagram_generator import generate_workflow_diagram
 
-# Flag to control inclusion of Section 3.3 Workflow Diagram / Flowchart in the DOCX report.
-# Set to False while refining flowchart accuracy per operational needs.
-INCLUDE_WORKFLOW_DIAGRAM_IN_DOCX = os.environ.get("INCLUDE_WORKFLOW_DIAGRAM_IN_DOCX", "false").lower() in ("true", "1", "yes")
+# Control inclusion of the User Navigation Flow Diagram card in Section 4.
+# Enabled by default per unified PG99/CashRummy OG-PRATS standard (override via env var).
+INCLUDE_WORKFLOW_DIAGRAM_IN_DOCX = os.environ.get("INCLUDE_WORKFLOW_DIAGRAM_IN_DOCX", "true").lower() in ("true", "1", "yes")
 
 KIND_DISPLAY_NAMES = {
     "wallet": "Crypto wallet",
@@ -139,20 +148,115 @@ KIND_WEIGHTS = {
 
 
 
-def _add_hyperlink(paragraph, url, text=None, color="0563C1", underline=True, font_name="Cambria", font_size=Pt(9.5), bold=False, tooltip=None):
-    """Adds an interactive, clickable hyperlink to a python-docx paragraph with hover tooltip and proper font styling."""
-    if not url:
+def _add_bookmark(paragraph, bm_name: str, bm_id: int):
+    """Inserts an OOXML bookmarkStart/bookmarkEnd anchor at the start of a paragraph."""
+    if not bm_name:
+        return
+    clean_name = re.sub(r'[^A-Za-z0-9_]', '_', str(bm_name))[:40]
+    bm_start = docx.oxml.shared.OxmlElement('w:bookmarkStart')
+    bm_start.set(docx.oxml.shared.qn('w:id'), str(bm_id))
+    bm_start.set(docx.oxml.shared.qn('w:name'), clean_name)
+    bm_end = docx.oxml.shared.OxmlElement('w:bookmarkEnd')
+    bm_end.set(docx.oxml.shared.qn('w:id'), str(bm_id))
+    # Insert after pPr if present, otherwise at position 0
+    p_pr = paragraph._p.find(docx.oxml.shared.qn('w:pPr'))
+    insert_idx = 1 if p_pr is not None else 0
+    paragraph._p.insert(insert_idx, bm_start)
+    paragraph._p.insert(insert_idx + 1, bm_end)
+
+
+class EvidenceRegistry:
+    """
+    Centralizes sequential EVD-* identifiers, bookmark anchors, and cross-reference
+    tokens so Section 1 citations, Screenshot cards, and Evidence Index Annexure stay in sync.
+    """
+
+    def __init__(self):
+        self._seq = 0
+        self._bm_counter = 100
+        self.records = []
+        self.token_map = {}  # lowercased token -> {"anchor": str, "tooltip": str}
+
+    def next_bm_id(self) -> int:
+        self._bm_counter += 1
+        return self._bm_counter
+
+    def register(
+        self,
+        prefix: str,
+        description: str,
+        feature_or_url: str,
+        timestamp: str,
+        report_ref: str,
+        remarks: str = "",
+        bookmark: str = "",
+        aliases=None,
+        tooltip: str = None,
+        item_index: int = None,
+    ) -> dict:
+        self._seq += 1
+        idx_part = str(item_index) if item_index is not None else ""
+        evd_id = f"EVD-{prefix}{idx_part}-{self._seq:03d}"
+        bm_name = re.sub(r'[^A-Za-z0-9_]', '_', bookmark or f"bm_{prefix.lower()}_{self._seq:03d}")[:40]
+        tip = tooltip or f"Jump to {evd_id}: {description[:80]}"
+
+        entry = {
+            "sno": str(self._seq),
+            "evd_id": evd_id,
+            "description": description,
+            "feature_or_url": feature_or_url,
+            "timestamp": timestamp,
+            "report_ref": report_ref,
+            "remarks": remarks,
+            "bookmark": bm_name,
+            "bm_id": self.next_bm_id(),
+            "tooltip": tip,
+        }
+        self.records.append(entry)
+
+        all_aliases = [evd_id]
+        if aliases:
+            all_aliases.extend(aliases)
+        for alias in all_aliases:
+            if alias:
+                self.token_map[alias.lower()] = {"anchor": bm_name, "tooltip": tip}
+        return entry
+
+    def lookup(self, token: str):
+        if not token:
+            return None
+        return self.token_map.get(token.strip().lower())
+
+
+def _add_hyperlink(
+    paragraph,
+    url=None,
+    text=None,
+    color="1155CC",
+    underline=True,
+    font_name="Cambria",
+    font_size=Pt(9.5),
+    bold=False,
+    tooltip=None,
+    anchor=None,
+):
+    """Adds an interactive external URL or internal bookmark anchor hyperlink with hover tooltip."""
+    if not url and not anchor:
         return None
-    display_text = str(text if text is not None else url)
-    clean_url = url if ("://" in url or url.startswith("mailto:") or url.startswith("tel:") or url.startswith("ftp:")) else f"https://{url}"
-    hover_tip = tooltip or f"Click or Ctrl+Click to open {clean_url}"
+    display_text = str(text if text is not None else (url or anchor))
 
     try:
-        part = paragraph.part
-        r_id = part.relate_to(clean_url, docx.opc.constants.RELATIONSHIP_TYPE.HYPERLINK, is_external=True)
-
         hyperlink = docx.oxml.shared.OxmlElement('w:hyperlink')
-        hyperlink.set(docx.oxml.shared.qn('r:id'), r_id)
+        if anchor:
+            clean_anchor = re.sub(r'[^A-Za-z0-9_]', '_', str(anchor))[:40]
+            hyperlink.set(docx.oxml.shared.qn('w:anchor'), clean_anchor)
+            hover_tip = tooltip or f"Jump to {display_text}"
+        else:
+            clean_url = url if ("://" in url or url.startswith("mailto:") or url.startswith("tel:") or url.startswith("ftp:")) else f"https://{url}"
+            r_id = paragraph.part.relate_to(clean_url, docx.opc.constants.RELATIONSHIP_TYPE.HYPERLINK, is_external=True)
+            hyperlink.set(docx.oxml.shared.qn('r:id'), r_id)
+            hover_tip = tooltip or f"Click or Ctrl+Click to open {clean_url}"
+
         hyperlink.set(docx.oxml.shared.qn('w:tooltip'), hover_tip)
         hyperlink.set(docx.oxml.shared.qn('w:history'), '1')
 
@@ -172,8 +276,7 @@ def _add_hyperlink(paragraph, url, text=None, color="0563C1", underline=True, fo
             rPr.append(sz)
 
         if bold:
-            b_elem = docx.oxml.shared.OxmlElement('w:b')
-            rPr.append(b_elem)
+            rPr.append(docx.oxml.shared.OxmlElement('w:b'))
 
         if color:
             c = docx.oxml.shared.OxmlElement('w:color')
@@ -206,42 +309,30 @@ def _add_hyperlink(paragraph, url, text=None, color="0563C1", underline=True, fo
             r.underline = True
         if color:
             try:
-                r.font.color.rgb = RGBColor(0x05, 0x63, 0xC1)
+                r.font.color.rgb = RGBColor(0x11, 0x55, 0xCC)
             except Exception:
                 pass
         return r
 
 
-def render_text_with_hyperlinks(paragraph, text, font_name="Cambria", font_size=Pt(9.5), bold=False, color=None):
-    """Scans text for URLs and writes mixed runs so that every URL is rendered as an interactive clickable hyperlink with tooltip."""
+def render_text_with_hyperlinks(paragraph, text, font_name="Cambria", font_size=Pt(9.5), bold=False, color=None, evidence_registry=None):
+    """
+    Scans text for URLs as well as registered internal evidence tokens (e.g. Screenshot N, EVD-..., #Tag)
+    and renders mixed runs with interactive external URLs and internal bookmark jump links.
+    """
     if not text:
         return
 
-    url_pattern = re.compile(r'(https?://[^\s,;()<>]+|www\.[^\s,;()<>]+|[a-zA-Z0-9-]+\.(?:com|org|net|in|co\.in|games|live|site|xyz|online|vip|top|club|bet|win)[^\s,;()<>*)])')
+    token_pattern = re.compile(
+        r'(https?://[^\s,;()<>]+|www\.[^\s,;()<>]+'
+        r'|\bScreenshot\s+\d+\b|\bEVD-[A-Z0-9]+-\d+\b|#[A-Za-z][A-Za-z0-9_-]*|(?<=\()Technical(?=\))'
+        r'|[a-zA-Z0-9-]+\.(?:com|org|net|in|co\.in|games|live|site|xyz|online|vip|top|club|bet|win|pro|cc|life)[^\s,;()<>*)]*)'
+    )
 
-    last_idx = 0
-    for match in url_pattern.finditer(text):
-        start, end = match.span()
-        if start > last_idx:
-            pre_text = text[last_idx:start]
-            r = paragraph.add_run(pre_text)
-            if font_name:
-                r.font.name = font_name
-            if font_size:
-                r.font.size = font_size
-            if bold:
-                r.bold = bold
-            if color:
-                r.font.color.rgb = color
-
-        matched_url = match.group(0).rstrip(".,;:)")
-        clean_url = matched_url if ("://" in matched_url or matched_url.startswith("mailto:") or matched_url.startswith("tel:")) else f"https://{matched_url}"
-        _add_hyperlink(paragraph, url=clean_url, text=matched_url, font_name=font_name, font_size=font_size, bold=bold)
-        last_idx = end
-
-    if last_idx < len(text):
-        trailing = text[last_idx:]
-        r = paragraph.add_run(trailing)
+    def _emit_plain(chunk):
+        if not chunk:
+            return
+        r = paragraph.add_run(chunk)
         if font_name:
             r.font.name = font_name
         if font_size:
@@ -250,6 +341,41 @@ def render_text_with_hyperlinks(paragraph, text, font_name="Cambria", font_size=
             r.bold = bold
         if color:
             r.font.color.rgb = color
+
+    last_idx = 0
+    for match in token_pattern.finditer(text):
+        start, end = match.span()
+        if start > last_idx:
+            _emit_plain(text[last_idx:start])
+
+        raw_tok = match.group(0)
+        trimmed_tok = raw_tok.rstrip(".,;:)")
+        trailing_punct = raw_tok[len(trimmed_tok):]
+
+        ev_match = evidence_registry.lookup(trimmed_tok) if evidence_registry else None
+        if ev_match:
+            _add_hyperlink(
+                paragraph,
+                text=trimmed_tok,
+                anchor=ev_match["anchor"],
+                tooltip=ev_match["tooltip"],
+                font_name=font_name,
+                font_size=font_size,
+                bold=bold,
+            )
+        elif trimmed_tok.startswith("#") or trimmed_tok.startswith("EVD-") or trimmed_tok.lower().startswith("screenshot "):
+            # Unregistered citation stays plain text instead of breaking into fake https:// link
+            _emit_plain(trimmed_tok)
+        else:
+            clean_url = trimmed_tok if ("://" in trimmed_tok or trimmed_tok.startswith("mailto:") or trimmed_tok.startswith("tel:")) else f"https://{trimmed_tok}"
+            _add_hyperlink(paragraph, url=clean_url, text=trimmed_tok, font_name=font_name, font_size=font_size, bold=bold)
+
+        if trailing_punct:
+            _emit_plain(trailing_punct)
+        last_idx = end
+
+    if last_idx < len(text):
+        _emit_plain(text[last_idx:])
 
 
 def _clean_user_facing_text(text: str) -> str:
@@ -570,7 +696,9 @@ def generate_segment_caption(seg, target_name, proof_cache=None):
     likely = seg.get("transaction_likely", 0.0)
     qr = seg.get("qr_detected", False)
 
-    if qr or "qr code" in sum_lower or "upi deposit" in sum_lower:
+    if "unrendered or blank frame" in sum_lower:
+        fallback = f"Unrendered or blank browser frame captured during navigation to {target_name} (page failed to load or connection reset)."
+    elif qr or "qr code" in sum_lower or "upi deposit" in sum_lower:
         fallback = "The deposit cashier interface generates a dynamic UPI payment QR code and merchant gateway routing for completing player deposits."
     elif crypto >= 35 or "usdt" in sum_lower or "tron" in sum_lower or "crypto" in sum_lower:
         fallback = "The cryptocurrency deposit section provides USDT through the TRON TRC-20 network with a designated deposit wallet address and QR payment mechanism."
@@ -592,6 +720,1170 @@ def generate_segment_caption(seg, target_name, proof_cache=None):
     if proof_cache is not None and proof_path:
         proof_cache[proof_path] = fallback
     return fallback
+
+
+def _resolve_investigators_and_complaint(output_dir: str, task_id, case_meta: dict):
+    """Resolves investigator/reviewer names from DB/metadata/env and any complaint screenshot in output_dir."""
+    investigators = []
+    inv_name = case_meta.get("investigator_name") or case_meta.get("analyst_name")
+    if not inv_name and task_id and str(task_id).isdigit():
+        try:
+            from database import SessionLocal
+            from models import VideoTask
+            db = SessionLocal()
+            try:
+                t_row = db.query(VideoTask).filter(VideoTask.id == int(task_id)).first()
+                if t_row and getattr(t_row, "investigator_name", None):
+                    inv_name = str(t_row.investigator_name).strip()
+            finally:
+                db.close()
+        except Exception:
+            pass
+
+    if inv_name:
+        investigators.append(inv_name)
+    env_analyst = os.environ.get("REPORT_ANALYST_NAME", "").strip()
+    if env_analyst and env_analyst not in investigators:
+        investigators.append(env_analyst)
+    env_reviewer = os.environ.get("REPORT_REVIEWER_NAME", "").strip()
+    if env_reviewer and env_reviewer not in investigators:
+        investigators.append(env_reviewer)
+    if not investigators:
+        investigators = ["C-DAC Technical Assessment Team"]
+
+    complaint_img = None
+    for cand in [
+        "complaint_screenshot.png", "complaint_screenshot.jpg", "complaint_screenshot.jpeg",
+        "complaint.png", "complaint.jpg", "complaint.jpeg",
+    ]:
+        p = os.path.join(output_dir, cand)
+        if os.path.exists(p) and os.path.getsize(p) > 0:
+            complaint_img = p
+            break
+    return investigators, complaint_img
+
+
+def _add_section_heading(doc, text: str, bookmark_name: str = None, bm_id: int = 1, size=Pt(14), color=RGBColor(54, 96, 145), space_before=Pt(14), space_after=Pt(6), center=False):
+    """Adds a formatted section heading paragraph with an optional OOXML bookmark anchor."""
+    p = doc.add_paragraph()
+    p.paragraph_format.space_before = space_before
+    p.paragraph_format.space_after = space_after
+    p.paragraph_format.keep_with_next = True
+    if center:
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    if bookmark_name:
+        _add_bookmark(p, bookmark_name, bm_id)
+    r = p.add_run(text)
+    r.bold = True
+    r.font.name = "Cambria"
+    r.font.size = size
+    if color is not None:
+        r.font.color.rgb = color
+    return p
+
+
+def _enrich_apk_records(apk_data: dict, fallback_url: str) -> list:
+    """Returns enriched APK metadata dictionaries from crawler output and on-disk binary analysis."""
+    if not isinstance(apk_data, dict) or not apk_data.get("apk_discovered"):
+        return []
+    raw_apks = apk_data.get("apks") or []
+    enriched = []
+    for item in raw_apks:
+        if not isinstance(item, dict):
+            continue
+        rec = dict(item)
+        local_path = rec.get("local_path")
+        if local_path and os.path.exists(local_path) and (
+            not rec.get("package_name") or rec.get("allow_backup") is None or rec.get("debuggable") is None
+        ):
+            try:
+                from crawler_engine.apk_analyzer import analyze_apk_binary
+                parsed = analyze_apk_binary(local_path)
+                for k in (
+                    "app_name", "package_name", "version_name", "version_code",
+                    "main_activity", "md5", "sha256", "min_sdk", "target_sdk",
+                    "min_sdk_label", "target_sdk_label", "allow_backup", "debuggable",
+                ):
+                    if rec.get(k) is None and parsed.get(k) is not None:
+                        rec[k] = parsed[k]
+            except Exception as exc:
+                logging.debug(f"On-demand APK analysis fallback skipped for {local_path}: {exc}")
+        if not rec.get("url"):
+            rec["url"] = fallback_url
+        enriched.append(rec)
+    return enriched
+
+
+def _render_apk_analysis_tables(doc, apk_entries: list, fallback_ts: str, ev_reg: EvidenceRegistry):
+    """Renders 11x2 APK Analysis metadata table(s) per PG99/CashRummy Section 1 specification."""
+    for idx, item in enumerate(apk_entries, start=1):
+        rec = item["apk"]
+        ev_entry = item["ev_entry"]
+        app_title = rec.get("app_name") or Path(str(rec.get("filename") or f"APK_{idx}")).stem
+
+        p_hdr = _add_section_heading(
+            doc,
+            f"APK Analysis: {app_title} {ev_entry['evd_id']}",
+            bookmark_name=ev_entry["bookmark"],
+            bm_id=ev_entry["bm_id"],
+            size=Pt(11),
+            color=RGBColor(0, 0, 0),
+            space_before=Pt(8),
+            space_after=Pt(4),
+        )
+        p_hdr.paragraph_format.keep_with_next = True
+
+        min_sdk = rec.get("min_sdk_label") or (f"API {rec['min_sdk']}" if rec.get("min_sdk") else "N/A")
+        tgt_sdk = rec.get("target_sdk_label") or (f"API {rec['target_sdk']}" if rec.get("target_sdk") else "N/A")
+        sdk_str = f"{min_sdk} / {tgt_sdk}" if (min_sdk != "N/A" or tgt_sdk != "N/A") else "N/A"
+        allow_bkp = "N/A" if rec.get("allow_backup") is None else str(bool(rec["allow_backup"])).lower()
+        dbg_flag = "N/A" if rec.get("debuggable") is None else str(bool(rec["debuggable"])).lower()
+        src_url = str(rec.get("url") or "N/A")
+
+        rows_data = [
+            ("Distributed Application Name", f"{app_title} — Source of APK - {src_url}"),
+            ("Time stamp", format_gov_date(rec.get("timestamp"), fmt="timestamp") if rec.get("timestamp") else fallback_ts),
+            ("Package Name", str(rec.get("package_name") or "N/A")),
+            ("Version", str(rec.get("version_name") or "N/A")),
+            ("Version Code", str(rec.get("version_code") or "N/A")),
+            ("Main Activity", str(rec.get("main_activity") or "N/A")),
+            ("MD5", str(rec.get("md5") or "N/A")),
+            ("SHA256", str(rec.get("sha256") or "N/A")),
+            ("Min SDK/ Target SDK", sdk_str),
+            ("Allow Backup", allow_bkp),
+            ("Debuggable", dbg_flag),
+        ]
+
+        tbl = doc.add_table(rows=len(rows_data), cols=2)
+        tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+        _set_table_grid_borders(tbl, "000000", sz="4")
+        _prevent_row_split(tbl)
+        widths = [Inches(2.25), Inches(4.42)]
+
+        for r_i, (k, v) in enumerate(rows_data):
+            c0, c1 = tbl.rows[r_i].cells[0], tbl.rows[r_i].cells[1]
+            c0.width, c1.width = widths[0], widths[1]
+            r0 = c0.paragraphs[0].add_run(k)
+            r0.bold = True
+            r0.font.name = "Cambria"
+            r0.font.size = Pt(9.5)
+            _set_cell_background(c0, "F8FAFC")
+            _set_cell_margins(c0, top=30, bottom=30, left=45, right=45)
+
+            fn = "Courier New" if k in ("MD5", "SHA256", "Package Name", "Main Activity") and v != "N/A" else "Cambria"
+            render_text_with_hyperlinks(c1.paragraphs[0], v, font_name=fn, font_size=Pt(9.0), evidence_registry=ev_reg)
+            _set_cell_margins(c1, top=30, bottom=30, left=45, right=45)
+
+        doc.add_paragraph().paragraph_format.space_after = Pt(4)
+
+
+def _format_similarity_verdict(s_obj: dict) -> str:
+    """Formats a human-readable Relationship Tier string for Similarity tables."""
+    s_tier = s_obj.get("tier", "weak")
+    s_op = s_obj.get("operator_score", 0.0)
+    layers = {}
+    for e in s_obj.get("evidence", []):
+        if e.get("group") == "operator":
+            lk = e.get("layer", "other")
+            layers[lk] = max(layers.get(lk, 0.0), e.get("p", 0.0))
+    top_layer = max(layers.items(), key=lambda x: x[1])[0] if layers else ""
+    top_layer_disp = LAYER_DISPLAY_NAMES.get(top_layer, top_layer)
+
+    if s_tier == "mirror":
+        return "Mirror Website\n(Identical Platform)"
+    if s_tier == "likely_same_operator":
+        return f"Likely Same Operator\n({top_layer_disp})" if top_layer_disp else "Likely Same Operator"
+    if s_tier == "possible_link" or s_op >= 0.50:
+        return f"Possible Link\n({top_layer_disp})" if top_layer_disp else "Possible Link"
+    if s_tier == "same_template":
+        return "Same Template"
+    return "Related Infrastructure"
+
+
+def _render_technical_similarities_section(doc, sec_num: int, target_domain: str, target_url: str, similar_sites: list, sim_rep: dict, bm_entry: dict = None):
+    """Renders top-level Section 2: Technical Similarities (unified PG99 + CashRummy schema)."""
+    _add_section_heading(
+        doc,
+        f"{sec_num}. Technical Similarities with previous analyzed applications",
+        bookmark_name=bm_entry["bookmark"] if bm_entry else None,
+        bm_id=bm_entry["bm_id"] if bm_entry else 201,
+    )
+
+    sites_db_count = (sim_rep.get("sites_in_db", len(similar_sites) + 1) if sim_rep else len(similar_sites) + 1) - 1
+    p_sub = doc.add_paragraph()
+    p_sub.paragraph_format.space_before = Pt(2)
+    p_sub.paragraph_format.space_after = Pt(4)
+    r_sub = p_sub.add_run(f"{sec_num}.1 Web Application Similarities ({target_domain})")
+    r_sub.bold = True
+    r_sub.font.name = "Cambria"
+    r_sub.font.size = Pt(11.5)
+    r_sub.font.color.rgb = RGBColor(54, 96, 145)
+
+    p_intro = doc.add_paragraph()
+    p_intro.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    p_intro.paragraph_format.space_after = Pt(6)
+    r_i = p_intro.add_run(
+        f"Cross-comparison of {target_domain} ({target_url}) against {sites_db_count} analyzed websites identified "
+        f"{len(similar_sites)} correlated domain(s) sharing operator infrastructure, backend hosts, tracking identifiers, "
+        f"or frontend templates. Similarity is scored independently across Technical/Operator Ownership signals and UI/Software Template signals:"
+    )
+    r_i.font.name = "Cambria"
+    r_i.font.size = Pt(10)
+
+    cols_hdr = [
+        "No.",
+        "Related Website",
+        "Relationship Tier",
+        "Technical Similarity Score",
+        "UI Similarity Score",
+        "Key Shared Identifiers",
+    ]
+    widths = [Inches(0.38), Inches(1.55), Inches(1.22), Inches(0.88), Inches(0.85), Inches(1.79)]
+    display_rows = similar_sites[:15]
+    tbl = doc.add_table(rows=len(display_rows) + 1, cols=6)
+    tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    _set_table_grid_borders(tbl, "000000", sz="4")
+    _prevent_row_split(tbl)
+
+    for c_i, h_txt in enumerate(cols_hdr):
+        cell = tbl.rows[0].cells[c_i]
+        cell.width = widths[c_i]
+        p = cell.paragraphs[0]
+        if c_i in (0, 3, 4):
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        rn = p.add_run(h_txt)
+        rn.bold = True
+        rn.font.name = "Cambria"
+        rn.font.size = Pt(8.5)
+        _set_cell_background(cell, "F1F5F9")
+        _set_cell_margins(cell, top=30, bottom=30, left=35, right=35)
+
+    for r_i, s_obj in enumerate(display_rows, start=1):
+        row = tbl.rows[r_i]
+        s_dom = s_obj.get("domain", "")
+        s_url = f"https://{s_dom}" if s_dom and not s_dom.startswith("http") else s_dom
+        s_op = float(s_obj.get("operator_score", 0.0) or 0.0)
+        s_tpl = float(s_obj.get("template_score", 0.0) or 0.0)
+        ev_items = s_obj.get("evidence", []) or []
+
+        snippets = []
+        for e in sorted(ev_items, key=lambda x: KIND_WEIGHTS.get(x.get("kind"), 0), reverse=True)[:3]:
+            kn = KIND_DISPLAY_NAMES.get(e.get("kind"), e.get("kind", "Signal"))
+            dt = e.get("detail", "")
+            dt_str = ", ".join(str(x) for x in dt) if isinstance(dt, list) else str(dt)
+            if len(dt_str) > 38:
+                dt_str = dt_str[:35] + "..."
+            snippets.append(f"{kn}: {dt_str}")
+        key_id_str = "\n".join(snippets) if snippets else "Shared network/template parameters"
+
+        row.cells[0].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        r_no = row.cells[0].paragraphs[0].add_run(str(r_i))
+        r_no.font.name, r_no.font.size = "Cambria", Pt(8.5)
+
+        if s_url:
+            _add_hyperlink(row.cells[1].paragraphs[0], url=s_url, text=s_dom or s_url, font_name="Cambria", font_size=Pt(8.5), bold=True)
+        r_tier = row.cells[2].paragraphs[0].add_run(_format_similarity_verdict(s_obj))
+        r_tier.font.name, r_tier.font.size = "Cambria", Pt(8.0)
+
+        row.cells[3].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        r_op = row.cells[3].paragraphs[0].add_run(f"{s_op * 100:.1f}%")
+        r_op.bold = s_op >= 0.7
+        r_op.font.name, r_op.font.size = "Cambria", Pt(8.5)
+
+        row.cells[4].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        r_tpl = row.cells[4].paragraphs[0].add_run(f"{s_tpl * 100:.1f}%")
+        r_tpl.font.name, r_tpl.font.size = "Cambria", Pt(8.5)
+
+        r_key = row.cells[5].paragraphs[0].add_run(key_id_str)
+        r_key.font.name, r_key.font.size = "Cambria", Pt(8.0)
+
+        for c_i, cell in enumerate(row.cells):
+            cell.width = widths[c_i]
+            _set_cell_background(cell, "FFFFFF")
+            _set_cell_margins(cell, top=25, bottom=25, left=35, right=35)
+
+    p_note = doc.add_paragraph()
+    p_note.paragraph_format.space_before = Pt(4)
+    p_note.paragraph_format.space_after = Pt(8)
+    r_n = p_note.add_run(
+        "Note: Detailed line-by-line parameter matches, weights, and evidence layers are compiled in Annexure - III."
+    )
+    r_n.italic = True
+    r_n.font.name = "Cambria"
+    r_n.font.size = Pt(9.0)
+
+
+def _populate_boxed_media_cell(cell, img_path: str, width_in: float = 6.1, portrait_height_in: float = 4.4):
+    """Places a cropped/fitted proof image into a table cell with safe fallback text."""
+    p_img = cell.paragraphs[0]
+    p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p_img.paragraph_format.space_before = Pt(2)
+    p_img.paragraph_format.space_after = Pt(2)
+    if img_path and os.path.exists(img_path):
+        try:
+            display_path, is_portrait = _prepare_proof_image(img_path)
+            if is_portrait:
+                p_img.add_run().add_picture(display_path, height=Inches(portrait_height_in))
+            else:
+                p_img.add_run().add_picture(display_path, width=Inches(width_in))
+            return
+        except Exception:
+            p_img.add_run(f"[Proof Image: {os.path.basename(img_path)}]")
+            return
+    p_img.add_run("[Proof Image Captured]")
+
+
+def _render_screenshot_card_3x1(doc, ss_num: int, ev_entry: dict, caption_sentence: str, proof_path: str, ts_str: str):
+    """Renders CashRummy/PG99 Heading 3 'Screenshot N(EVD-SS#-###)' + 3x1 boxed card (R0 caption, R1 image, R2 Time Stamp)."""
+    heading_txt = f"Screenshot {ss_num}({ev_entry['evd_id']})"
+    p_h = doc.add_paragraph()
+    p_h.paragraph_format.space_before = Pt(8)
+    p_h.paragraph_format.space_after = Pt(3)
+    p_h.paragraph_format.keep_with_next = True
+    _add_bookmark(p_h, ev_entry["bookmark"], ev_entry["bm_id"])
+    r_h = p_h.add_run(heading_txt)
+    r_h.bold = True
+    r_h.font.name = "Cambria"
+    r_h.font.size = Pt(11.5)
+    r_h.font.color.rgb = RGBColor(54, 96, 145)
+
+    stbl = doc.add_table(rows=3, cols=1)
+    stbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    _set_table_grid_borders(stbl, "000000", sz="6")
+    _prevent_row_split(stbl)
+
+    c_cap = stbl.rows[0].cells[0]
+    c_cap.width = Inches(6.35)
+    p_cap = c_cap.paragraphs[0]
+    p_cap.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    p_cap.paragraph_format.space_before = Pt(0)
+    p_cap.paragraph_format.space_after = Pt(0)
+    r_cap = p_cap.add_run(caption_sentence)
+    r_cap.font.name = "Cambria"
+    r_cap.font.size = Pt(10.0)
+    _set_cell_margins(c_cap, top=45, bottom=45, left=60, right=60)
+
+    c_img = stbl.rows[1].cells[0]
+    c_img.width = Inches(6.35)
+    _populate_boxed_media_cell(c_img, proof_path, width_in=6.1, portrait_height_in=4.3)
+    _set_cell_margins(c_img, top=50, bottom=50, left=50, right=50)
+
+    for c_r in (c_cap, c_img):
+        for p_k in c_r.paragraphs:
+            p_k.paragraph_format.keep_with_next = True
+
+    c_ts = stbl.rows[2].cells[0]
+    c_ts.width = Inches(6.35)
+    p_ts = c_ts.paragraphs[0]
+    p_ts.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    p_ts.paragraph_format.space_after = Pt(0)
+    r_lbl = p_ts.add_run("Time Stamp: ")
+    r_lbl.bold = True
+    r_lbl.font.name = "Cambria"
+    r_lbl.font.size = Pt(9.5)
+    r_val = p_ts.add_run(ts_str)
+    r_val.font.name = "Cambria"
+    r_val.font.size = Pt(9.5)
+    _set_cell_margins(c_ts, top=35, bottom=35, left=60, right=60)
+
+    doc.add_paragraph().paragraph_format.space_after = Pt(10)
+
+
+def _render_screenshot_card_3x2_pair(doc, left: dict, right: dict):
+    """Renders side-by-side bookmarked Screenshot headings + 3x2 boxed card for consecutive portrait captures."""
+    p_hdr = doc.add_paragraph()
+    p_hdr.paragraph_format.space_before = Pt(8)
+    p_hdr.paragraph_format.space_after = Pt(3)
+    p_hdr.paragraph_format.keep_with_next = True
+    p_hdr.paragraph_format.tab_stops.add_tab_stop(Inches(3.4), WD_TAB_ALIGNMENT.LEFT)
+
+    _add_bookmark(p_hdr, left["ev_entry"]["bookmark"], left["ev_entry"]["bm_id"])
+    r_l = p_hdr.add_run(f"Screenshot {left['ss_num']}({left['ev_entry']['evd_id']})")
+    r_l.bold = True
+    r_l.font.name = "Cambria"
+    r_l.font.size = Pt(11.0)
+    r_l.font.color.rgb = RGBColor(54, 96, 145)
+
+    p_hdr.add_run("\t")
+    _add_bookmark(p_hdr, right["ev_entry"]["bookmark"], right["ev_entry"]["bm_id"])
+    r_r = p_hdr.add_run(f"Screenshot {right['ss_num']}({right['ev_entry']['evd_id']})")
+    r_r.bold = True
+    r_r.font.name = "Cambria"
+    r_r.font.size = Pt(11.0)
+    r_r.font.color.rgb = RGBColor(54, 96, 145)
+
+    stbl = doc.add_table(rows=3, cols=2)
+    stbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    _set_table_grid_borders(stbl, "000000", sz="6")
+    _prevent_row_split(stbl)
+    col_w = Inches(3.2)
+
+    for col_idx, item in enumerate((left, right)):
+        c_cap = stbl.rows[0].cells[col_idx]
+        c_cap.width = col_w
+        p_cap = c_cap.paragraphs[0]
+        p_cap.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        rc = p_cap.add_run(item["caption"])
+        rc.font.name = "Cambria"
+        rc.font.size = Pt(9.5)
+        _set_cell_margins(c_cap, top=40, bottom=40, left=50, right=50)
+
+        c_img = stbl.rows[1].cells[col_idx]
+        c_img.width = col_w
+        _populate_boxed_media_cell(c_img, item["proof_path"], width_in=2.95, portrait_height_in=4.0)
+        _set_cell_margins(c_img, top=45, bottom=45, left=40, right=40)
+
+        c_ts = stbl.rows[2].cells[col_idx]
+        for c_r in (c_cap, c_img):
+            for p_k in c_r.paragraphs:
+                p_k.paragraph_format.keep_with_next = True
+        c_ts.width = col_w
+        p_ts = c_ts.paragraphs[0]
+        p_ts.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        rl = p_ts.add_run("Time Stamp: ")
+        rl.bold = True
+        rl.font.name = "Cambria"
+        rl.font.size = Pt(9.0)
+        rv = p_ts.add_run(item["ts_str"])
+        rv.font.name = "Cambria"
+        rv.font.size = Pt(9.0)
+        _set_cell_margins(c_ts, top=30, bottom=30, left=50, right=50)
+
+    doc.add_paragraph().paragraph_format.space_after = Pt(10)
+
+
+def _render_network_analysis_section(doc, sec_num: int, net_eps: list, api_cards: list, bm_entry: dict):
+    """Renders Section 6 (or 5): Network Analysis with API ENDPOINT | RESPONSE table + API screenshots."""
+    _add_section_heading(
+        doc,
+        f"{sec_num}. Network Analysis",
+        bookmark_name=bm_entry["bookmark"],
+        bm_id=bm_entry["bm_id"],
+    )
+
+    p_desc = doc.add_paragraph()
+    p_desc.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    p_desc.paragraph_format.space_after = Pt(6)
+    r_d = p_desc.add_run(
+        "During automated navigation and cashier probing, network traffic interception recorded the following "
+        "backend API endpoints and server responses linking client actions to payment gateways and core betting services:"
+    )
+    r_d.font.name = "Cambria"
+    r_d.font.size = Pt(10.0)
+
+    if net_eps:
+        display_eps = net_eps[:20]
+        tbl = doc.add_table(rows=len(display_eps) + 1, cols=2)
+        tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+        _set_table_grid_borders(tbl, "000000", sz="4")
+        _prevent_row_split(tbl)
+        widths = [Inches(2.8), Inches(3.87)]
+
+        for c_i, h_txt in enumerate(("API ENDPOINT", "RESPONSE")):
+            c = tbl.rows[0].cells[c_i]
+            c.width = widths[c_i]
+            p = c.paragraphs[0]
+            r = p.add_run(h_txt)
+            r.bold = True
+            r.font.name = "Cambria"
+            r.font.size = Pt(9.5)
+            r.font.color.rgb = RGBColor(255, 255, 255)
+            _set_cell_background(c, "64748B")
+            _set_cell_margins(c, top=40, bottom=40, left=50, right=50)
+
+        for r_i, ep in enumerate(display_eps, start=1):
+            c0, c1 = tbl.rows[r_i].cells[0], tbl.rows[r_i].cells[1]
+            c0.width, c1.width = widths[0], widths[1]
+
+            ep_url = str(ep.get("endpoint_url") or ep.get("url") or "N/A")
+            method = str(ep.get("method") or "").upper()
+            phase = str(ep.get("phase") or ep.get("action_trigger") or "")
+            left_lines = [f"[{method}] {ep_url}" if method else ep_url]
+            if phase:
+                left_lines.append(f"Context: {phase}")
+            render_text_with_hyperlinks(c0.paragraphs[0], "\n".join(left_lines), font_name="Courier New", font_size=Pt(8.0))
+
+            resp_payload = ep.get("data") or ep.get("response") or ep.get("body")
+            if resp_payload is not None:
+                resp_str = json.dumps(resp_payload, indent=2) if isinstance(resp_payload, (dict, list)) else str(resp_payload)
+            else:
+                parts = []
+                for fld, lbl in (
+                    ("merchant_order_id", "Order"),
+                    ("payee_vpa", "VPA"),
+                    ("beneficiary_name", "Beneficiary"),
+                    ("raw_upi_intent", "UPI Intent"),
+                ):
+                    if ep.get(fld):
+                        parts.append(f"{lbl}: {ep[fld]}")
+                resp_str = "\n".join(parts) if parts else "HTTP response telemetry captured"
+
+            if len(resp_str) > 550:
+                resp_str = resp_str[:547] + "..."
+            r_resp = c1.paragraphs[0].add_run(resp_str)
+            r_resp.font.name = "Courier New"
+            r_resp.font.size = Pt(8.0)
+
+            _set_cell_margins(c0, top=35, bottom=35, left=45, right=45)
+            _set_cell_margins(c1, top=35, bottom=35, left=45, right=45)
+
+        doc.add_paragraph().paragraph_format.space_after = Pt(8)
+
+    for card in api_cards:
+        _render_screenshot_card_3x1(
+            doc,
+            card["ss_num"],
+            card["ev_entry"],
+            card["caption"],
+            card["proof_path"],
+            card["ts_str"],
+        )
+
+
+def _ub_fmt_compact(val) -> str:
+    if val is None:
+        return "NA"
+    n = float(val)
+    if n >= 1_000_000_000:
+        return f"{n / 1_000_000_000:.2f}B"
+    if n >= 1_000_000:
+        return f"{n / 1_000_000:.2f}M"
+    if n >= 1_000:
+        return f"{n / 1_000:.1f}K"
+    return f"{int(round(n)):,}"
+
+
+def _ub_fmt_dur(sec) -> str:
+    if sec is None or float(sec or 0) <= 0:
+        return "NA"
+    s = int(round(float(sec)))
+    m, r = divmod(s, 60)
+    h, m = divmod(m, 60)
+    return f"{h:02d}:{m:02d}:{r:02d}" if h else f"{m:02d}:{r:02d}"
+
+
+def _ub_add_chart_to_cell(cell, img_path: str = None, caption: str = "", width_in: float = 4.45):
+    if not img_path or not os.path.exists(img_path):
+        return
+    p_img = cell.add_paragraph()
+    p_img.paragraph_format.space_before = Pt(4)
+    p_img.paragraph_format.space_after = Pt(2)
+    p_img.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    try:
+        r_im = p_img.add_run()
+        r_im.add_picture(img_path, width=Inches(width_in))
+        if caption:
+            p_cap = cell.add_paragraph()
+            p_cap.paragraph_format.space_before = Pt(0)
+            p_cap.paragraph_format.space_after = Pt(2)
+            rc = p_cap.add_run(caption)
+            rc.italic = True
+            rc.font.name = "Cambria"
+            rc.font.size = Pt(7.5)
+            rc.font.color.rgb = RGBColor(100, 116, 139)
+    except Exception as e:
+        logger.debug(f"Failed embedding chart {img_path}: {e}")
+
+
+def _render_userbase_details_section(
+    doc,
+    sec_num: int,
+    target_domain: str,
+    ub_data: dict,
+    ub_charts: dict,
+    ev_entry: dict,
+    bm_entry: dict,
+    ts_disp: str,
+):
+    """
+    Renders Section: Userbase Details (SimilarWeb 6-Month Traffic & Audience Intelligence)
+    matching the 12-row `Dimension | Observed SimilarWeb Data` forensic schema + visual chart cards.
+    Strictly preserves truth: unindexed or fallback-resolved domains carry explicit notices.
+    """
+    doc.add_page_break()
+    _add_section_heading(
+        doc,
+        f"{sec_num}. Userbase Details",
+        bookmark_name=bm_entry["bookmark"],
+        bm_id=bm_entry["bm_id"],
+    )
+
+    ub = ub_data or {}
+    indexed = bool(ub.get("indexed"))
+    resolved_dom = str(ub.get("resolved_domain") or target_domain or "Target Domain")
+    queried_dom = str(ub.get("queried_domain") or target_domain or "Target Domain")
+    start_m = str(ub.get("start_month") or "2025-09")
+    end_m = str(ub.get("end_month") or "2026-11")
+    win_lbl = f"{start_m} to {end_m}"
+    try:
+        sy, sm = map(int, start_m.split("-")[:2])
+        ey, em = map(int, end_m.split("-")[:2])
+        win_m = max(1, (ey - sy) * 12 + (em - sm) + 1)
+    except Exception:
+        win_m = 15
+    ftype = str(ub.get("fallback_type") or ("exact" if indexed else "unindexed"))
+    res_note = str(ub.get("resolution_note") or "").strip()
+    tried_list = ub.get("tried_domains") or []
+
+    p_intro = doc.add_paragraph()
+    p_intro.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    p_intro.paragraph_format.space_after = Pt(6)
+    r_i = p_intro.add_run(
+        f"Web traffic scale, geographic concentration, acquisition channels, referral dependencies, and engagement "
+        f"telemetry were queried via the SimilarWeb REST API for {queried_dom} across the full {win_m}-month snapshot window "
+        f"({win_lbl}). Retrieved Evidence ID: {ev_entry.get('evd_id', 'EVD-UB-001')} | Snapshot Captured: {ts_disp}."
+    )
+    r_i.font.name = "Cambria"
+    r_i.font.size = Pt(10.0)
+
+    # Prominent Resolution / Fallback / Unindexed Notice Box (1x1 styled callout)
+    is_warn_box = (not indexed) or (ftype != "exact")
+    box_bg = "FFFBEB" if is_warn_box else "EFF6FF"
+    box_border = "D97706" if is_warn_box else "2563EB"
+    box_title_rgb = RGBColor(146, 64, 14) if is_warn_box else RGBColor(30, 64, 175)
+    box_title_txt = (
+        "DOMAIN RESOLUTION & INDEXING NOTICE: "
+        if is_warn_box
+        else "SIMILARWEB SNAPSHOT SCOPE: "
+    )
+
+    ntbl = doc.add_table(rows=1, cols=1)
+    ntbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    _set_table_grid_borders(ntbl, box_border, sz="6")
+    _prevent_row_split(ntbl)
+    nc = ntbl.rows[0].cells[0]
+    nc.width = Inches(6.67)
+    _set_cell_background(nc, box_bg)
+    _set_cell_margins(nc, top=65, bottom=65, left=90, right=90)
+    np0 = nc.paragraphs[0]
+    np0.paragraph_format.space_after = Pt(2)
+    rn_hdr = np0.add_run(box_title_txt)
+    rn_hdr.bold = True
+    rn_hdr.font.name = "Cambria"
+    rn_hdr.font.size = Pt(9.5)
+    rn_hdr.font.color.rgb = box_title_rgb
+    rn_body = np0.add_run(res_note or f"Evaluated {queried_dom} across {win_lbl}.")
+    rn_body.font.name = "Cambria"
+    rn_body.font.size = Pt(9.5)
+    rn_body.font.color.rgb = RGBColor(30, 41, 59)
+
+    if tried_list:
+        np_c = nc.add_paragraph()
+        np_c.paragraph_format.space_before = Pt(2)
+        np_c.paragraph_format.space_after = Pt(0)
+        rc_lbl = np_c.add_run("Lookup Cascade Evaluated: ")
+        rc_lbl.bold = True
+        rc_lbl.font.name = "Cambria"
+        rc_lbl.font.size = Pt(8.5)
+        rc_lbl.font.color.rgb = RGBColor(71, 85, 105)
+        cascade_str = "  |  ".join(f"{t.get('domain')} -> {t.get('status')}" for t in tried_list)
+        rc_val = np_c.add_run(cascade_str)
+        rc_val.font.name = "Cambria"
+        rc_val.font.size = Pt(8.5)
+        rc_val.font.color.rgb = RGBColor(71, 85, 105)
+
+    p_sub = doc.add_paragraph()
+    p_sub.paragraph_format.space_before = Pt(8)
+    p_sub.paragraph_format.space_after = Pt(4)
+    p_sub.paragraph_format.keep_with_next = True
+    r_s = p_sub.add_run(f"{sec_num}.1 SimilarWeb 12-Parameter Userbase Matrix — {resolved_dom}")
+    r_s.bold = True
+    r_s.font.name = "Cambria"
+    r_s.font.size = Pt(11.0)
+    r_s.font.color.rgb = RGBColor(17, 85, 204)
+
+    # Build the 12 rows matching parimatchs123.com template
+    if not indexed:
+        na_msg = (
+            f"NA — Domain unindexed / below reporting threshold in SimilarWeb for {win_lbl}. "
+            "No synthetic or estimated metrics fabricated."
+        )
+        rows_spec = [
+            (f"Total Visits ({win_lbl})", [na_msg], None, ""),
+            ("Age Grouping / Age Distribution", [na_msg], None, ""),
+            ("Payment Gateways / Outgoing Referrals", [na_msg], None, ""),
+            ("Device Distribution", [na_msg], None, ""),
+            (f"Monthly Trajectory ({win_lbl})", [na_msg], None, ""),
+            ("Social Breakdown", [na_msg], None, ""),
+            ("Similar Sites", [na_msg], None, ""),
+            ("Geography (All Traffic)", [na_msg], None, ""),
+            ("Marketing Channels (India / Worldwide)", [na_msg], None, ""),
+            ("Display Advertising & Top Publishers", [na_msg], None, ""),
+            ("Incoming Referrals", [na_msg], None, ""),
+            ("Unique Visitors & Engagement", [na_msg], None, ""),
+        ]
+    else:
+        tot_v = ub.get("total_visits_6m")
+        avg_v = ub.get("avg_monthly_visits")
+        act_m = int(ub.get("active_months_count") or 0)
+        peak = ub.get("peak_month") or {}
+        lat_m = ub.get("latest_month") or end_m
+        lat_v = ub.get("latest_month_visits")
+        in_v = ub.get("india_visits_6m")
+        in_sh = ub.get("india_share_pct")
+
+        r1_lines = [
+            f"{win_m}-Month Cumulative Visits ({win_lbl}): {_ub_fmt_compact(tot_v)} ({int(round(tot_v or 0)):,} visits across {act_m} active months)",
+            f"Monthly Average: {_ub_fmt_compact(avg_v)} visits/month | Latest ({lat_m}): {_ub_fmt_compact(lat_v)}",
+            f"India Footprint: {_ub_fmt_compact(in_v)} visits ({in_sh or 0:.2f}% share of global traffic)",
+        ]
+        if peak.get("month"):
+            r1_lines.append(f"Peak Month Observed: {peak['month']} with {_ub_fmt_compact(peak.get('visits'))} visits")
+
+        # R2: Age Distribution
+        age_d = ub.get("age_demographics")
+        if isinstance(age_d, dict):
+            age_pairs = [
+                ("18-24", age_d.get("age_18_to_24")),
+                ("25-34", age_d.get("age_25_to_34")),
+                ("35-44", age_d.get("age_35_to_44")),
+                ("45-54", age_d.get("age_45_to_54")),
+                ("55-64", age_d.get("age_55_to_64")),
+                ("65+", age_d.get("age_65_plus")),
+            ]
+            r2_lines = [f"{lbl}: {float(val) * 100.0:.2f}%" for lbl, val in age_pairs if val is not None]
+            if not r2_lines:
+                r2_lines = [f"NA — Age demographic breakdown not returned for {resolved_dom} ({win_lbl})."]
+        else:
+            r2_lines = [
+                f"NA — Below SimilarWeb reporting threshold / Not exposed via REST API for {resolved_dom} ({win_lbl}).",
+                "Zero demographic figures estimated or fabricated.",
+            ]
+
+        # R3: Payment Gateways / Outgoing Referrals
+        pg_list = ub.get("payment_gateways_detected") or []
+        out_refs = ub.get("outgoing_referrals") or []
+        if out_refs:
+            top_out = ", ".join(
+                f"{r.get('domain')} ({float(r['share']) * 100.0:.2f}%)" if r.get("share") is not None else str(r.get("domain"))
+                for r in out_refs[:8]
+            )
+            r3_lines = [f"Top Outgoing Referrals ({len(out_refs)} captured): {top_out}"]
+            if pg_list:
+                r3_lines.append("Payment / Wallet Domains Detected: " + ", ".join(str(p.get("domain")) for p in pg_list))
+            else:
+                r3_lines.append("Payment Gateway Note: No explicit standalone payment-processor domain surfaced in top outgoing referrals; deposits are likely embedded/proxied via dynamic merchant endpoints (see Section 1 / Network Analysis).")
+        else:
+            r3_lines = [f"None / Below threshold — No external outgoing referral or payment redirect domains recorded by SimilarWeb for {resolved_dom} ({win_lbl})."]
+
+        # R4: Device Distribution
+        mob_sh = ub.get("mobile_share_pct") or 0.0
+        dsk_sh = ub.get("desktop_share_pct") or 0.0
+        r4_lines = [
+            f"Mobile Web: {mob_sh:.2f}% ({_ub_fmt_compact(ub.get('mobile_visits_6m'))} visits)",
+            f"Desktop: {dsk_sh:.2f}% ({_ub_fmt_compact(ub.get('desktop_visits_6m'))} visits)",
+            f"Dominant Platform: {'Mobile-first userbase' if mob_sh >= dsk_sh else 'Desktop-weighted userbase'}",
+        ]
+
+        # R5: Monthly Trajectory
+        m_series = ub.get("monthly_series") or []
+        if m_series:
+            r5_lines = [
+                f"{m['month']}: {_ub_fmt_compact(m['visits'])} visits (UV: {_ub_fmt_compact(m.get('unique_visitors'))}, India: {_ub_fmt_compact(m.get('india_visits'))})"
+                for m in m_series
+            ]
+        else:
+            r5_lines = [f"No monthly time-series rows returned for {resolved_dom} ({win_lbl})."]
+
+        # R6: Social Breakdown
+        soc_chs = ub.get("social_channels") or []
+        if soc_chs:
+            r6_lines = [
+                f"{c['source_type']}: {c['share_pct']:.2f}% of acquisition ({_ub_fmt_compact(c['visits'])} visits)"
+                for c in soc_chs
+            ]
+            r6_lines.append("Platform-level social network split (YouTube / Facebook / Telegram / Instagram) is Web-UI only and not exposed separately via SimilarWeb REST API.")
+        else:
+            r6_lines = [
+                f"Social acquisition share recorded near 0% or below threshold in {ub.get('marketing_channels_geo', 'India')} REST channel telemetry ({win_lbl}).",
+                "Individual social platform shares are Web-UI only and unavailable via REST API.",
+            ]
+
+        # R7: Similar Sites
+        sim_sites = ub.get("similar_sites") or []
+        if sim_sites:
+            r7_lines = [
+                "Correlated Mirror / Competitor Sites: " + ", ".join(
+                    f"{s.get('domain')} ({float(s.get('affinity') or s.get('similarity_score') or 0) * 100.0:.1f}% affinity)"
+                    for s in sim_sites[:8]
+                )
+            ]
+        else:
+            r7_lines = [f"No high-affinity similar sites returned by SimilarWeb for {resolved_dom}."]
+
+        # R8: Geography
+        geos = ub.get("geo_countries") or []
+        if geos:
+            r8_lines = [
+                f"#{i + 1} {g['country_name']}: {g['share_pct']:.2f}% ({_ub_fmt_compact(g.get('visits'))} visits"
+                + (f", Country Rank #{int(g['rank']):,})" if g.get("rank") else ")")
+                for i, g in enumerate(geos[:6])
+            ]
+        else:
+            r8_lines = [f"India Share (from India vs World v5 ratio): {in_sh or 0:.2f}% ({_ub_fmt_compact(in_v)} visits)"]
+
+        # R9: Marketing Channels
+        chs = ub.get("marketing_channels") or []
+        ch_geo = ub.get("marketing_channels_geo") or "India"
+        if chs:
+            r9_lines = [
+                " | ".join(f"{c['source_type']}: {c['share_pct']:.2f}% ({_ub_fmt_compact(c['visits'])})" for c in chs[:10])
+            ]
+        else:
+            r9_lines = [f"No channel breakdown returned via SimilarWeb REST API for {resolved_dom}."]
+
+        # R10: Display Advertising & Top Publishers
+        disp_row = next((c for c in chs if "display" in str(c.get("source_type", "")).lower()), None)
+        if disp_row and float(disp_row.get("visits") or 0) > 0:
+            r10_lines = [
+                f"Display Advertising Channel ({ch_geo}): {disp_row['share_pct']:.2f}% share ({_ub_fmt_compact(disp_row['visits'])} visits).",
+                "Granular Ad Publisher domains are Web-UI / Ad Intelligence only and not exposed in this REST API tier.",
+            ]
+        else:
+            r10_lines = [
+                f"Display Advertising volume near 0% / not active in {ch_geo} REST channel mix ({win_lbl}).",
+                "Individual publisher domains are not exposed via REST API.",
+            ]
+
+        # R11: Incoming Referrals
+        in_refs = ub.get("incoming_referrals") or []
+        if in_refs:
+            r11_lines = [
+                "Top Upstream Referrers: " + ", ".join(
+                    f"{r.get('domain')} ({float(r['share']) * 100.0:.2f}%)" if r.get("share") is not None else str(r.get("domain"))
+                    for r in in_refs[:8]
+                )
+            ]
+        else:
+            r11_lines = [f"No external incoming referral domains surfaced in SimilarWeb index for {resolved_dom} ({win_lbl})."]
+
+        # R12: Unique Visitors & Engagement
+        br_val = ub.get("bounce_rate")
+        br_str = f"{float(br_val) * 100.0:.2f}%" if br_val is not None else "NA"
+        ppv_val = ub.get("pages_per_visit")
+        ppv_str = f"{float(ppv_val):.2f}" if ppv_val is not None else "NA"
+        gr_str = f"#{int(ub['global_rank']):,}" if ub.get("global_rank") else "Unranked"
+        cr_str = f"#{int(ub['india_rank']):,}" if ub.get("india_rank") else "Unranked"
+        r12_lines = [
+            f"Monthly Average Unique Visitors: {_ub_fmt_compact(ub.get('avg_monthly_unique_visitors'))} | Latest ({lat_m}): {_ub_fmt_compact(ub.get('latest_unique_visitors'))}",
+            f"Avg. Visit Duration: {_ub_fmt_dur(ub.get('avg_visit_duration_sec'))} | Pages / Visit: {ppv_str} | Bounce Rate: {br_str}",
+            f"Global Rank (Latest): {gr_str} | India Country Rank (Latest): {cr_str}",
+        ]
+
+        rows_spec = [
+            (f"Total Visits ({win_lbl})", r1_lines, ub_charts.get("total_visits"), f"Figure UB-1: Total Visits & India Scale Snapshot ({resolved_dom})"),
+            ("Age Grouping / Age Distribution", r2_lines, ub_charts.get("age_distribution"), f"Figure UB-2: Age Distribution ({resolved_dom})"),
+            ("Payment Gateways / Outgoing Referrals", r3_lines, ub_charts.get("outgoing_referrals"), f"Figure UB-3: Outgoing Referrals ({resolved_dom})"),
+            ("Device Distribution", r4_lines, ub_charts.get("device_distribution"), f"Figure UB-4: Device Distribution ({resolved_dom})"),
+            (f"Monthly Trajectory ({win_m}M Window / {act_m} Active)", r5_lines, ub_charts.get("monthly_trajectory"), f"Figure UB-5: {win_m}-Month Visits Trajectory ({resolved_dom})"),
+            ("Social Breakdown", r6_lines, None, ""),
+            ("Similar Sites", r7_lines, ub_charts.get("similar_sites"), f"Figure UB-6: Similar Sites & Mirror Overlap ({resolved_dom})"),
+            ("Geography (All Traffic)", r8_lines, ub_charts.get("geography"), f"Figure UB-7: Geography Traffic Share ({resolved_dom})"),
+            (f"Marketing Channels ({ch_geo})", r9_lines, ub_charts.get("marketing_channels"), f"Figure UB-8: Marketing Channels Overview ({resolved_dom})"),
+            ("Display Advertising & Top Publishers", r10_lines, None, ""),
+            ("Incoming Referrals", r11_lines, ub_charts.get("incoming_referrals"), f"Figure UB-9: Incoming Referral Sources ({resolved_dom})"),
+            ("Unique Visitors & Engagement", r12_lines, ub_charts.get("engagement_uv"), f"Figure UB-10: Unique Visitors & Engagement KPIs ({resolved_dom})"),
+        ]
+
+    tbl = doc.add_table(rows=len(rows_spec) + 1, cols=2)
+    tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    tbl.autofit = False
+    _set_table_grid_borders(tbl, "000000", sz="4")
+    _prevent_row_split(tbl)
+    col_widths_in = [1.75, 4.90]
+    col_widths = [Inches(w) for w in col_widths_in]
+
+    # Enforce strict fixed column widths so LibreOffice PDF honors 1.75" | 4.90" without clipping wide charts
+    tbl_pr = tbl._tbl.tblPr
+    for old_tag in ("w:tblW", "w:tblLayout"):
+        for el in tbl_pr.findall(docx.oxml.shared.qn(old_tag)):
+            tbl_pr.remove(el)
+    tbl_w = docx.oxml.shared.OxmlElement("w:tblW")
+    tbl_w.set(docx.oxml.shared.qn("w:w"), str(int(sum(col_widths_in) * 1440)))
+    tbl_w.set(docx.oxml.shared.qn("w:type"), "dxa")
+    tbl_pr.append(tbl_w)
+    tbl_layout = docx.oxml.shared.OxmlElement("w:tblLayout")
+    tbl_layout.set(docx.oxml.shared.qn("w:type"), "fixed")
+    tbl_pr.append(tbl_layout)
+    for grid_col, w_in in zip(tbl._tbl.tblGrid.findall(docx.oxml.shared.qn("w:gridCol")), col_widths_in):
+        grid_col.set(docx.oxml.shared.qn("w:w"), str(int(w_in * 1440)))
+    for col, w_em in zip(tbl.columns, col_widths):
+        col.width = w_em
+
+    def _force_cell_dxa(cell, w_in: float):
+        tc_pr = cell._tc.get_or_add_tcPr()
+        for el in tc_pr.findall(docx.oxml.shared.qn("w:tcW")):
+            tc_pr.remove(el)
+        tc_w = docx.oxml.shared.OxmlElement("w:tcW")
+        tc_w.set(docx.oxml.shared.qn("w:w"), str(int(w_in * 1440)))
+        tc_w.set(docx.oxml.shared.qn("w:type"), "dxa")
+        tc_pr.append(tc_w)
+
+    for c_i, h_txt in enumerate(("Dimension", f"Observed SimilarWeb Intelligence ({win_lbl})")):
+        hc = tbl.rows[0].cells[c_i]
+        hc.width = col_widths[c_i]
+        _force_cell_dxa(hc, col_widths_in[c_i])
+        _set_cell_background(hc, "A5C9EB")
+        _set_cell_margins(hc, top=45, bottom=45, left=55, right=55)
+        hr = hc.paragraphs[0].add_run(h_txt)
+        hr.bold = True
+        hr.font.name = "Cambria"
+        hr.font.size = Pt(9.5)
+
+    for r_i, (dim_lbl, lines, chart_p, chart_cap) in enumerate(rows_spec, start=1):
+        c0, c1 = tbl.rows[r_i].cells[0], tbl.rows[r_i].cells[1]
+        c0.width, c1.width = col_widths[0], col_widths[1]
+        _force_cell_dxa(c0, col_widths_in[0])
+        _force_cell_dxa(c1, col_widths_in[1])
+        row_bg = "F8FAFC" if (r_i % 2 == 0) else "FFFFFF"
+        _set_cell_background(c0, "F1F5F9")
+        _set_cell_background(c1, row_bg)
+        _set_cell_margins(c0, top=40, bottom=40, left=50, right=50)
+        _set_cell_margins(c1, top=40, bottom=40, left=55, right=55)
+
+        r_dim = c0.paragraphs[0].add_run(dim_lbl)
+        r_dim.bold = True
+        r_dim.font.name = "Cambria"
+        r_dim.font.size = Pt(9.0)
+        r_dim.font.color.rgb = RGBColor(15, 23, 42)
+
+        for l_idx, line in enumerate(lines):
+            p_l = c1.paragraphs[0] if l_idx == 0 else c1.add_paragraph()
+            p_l.paragraph_format.space_before = Pt(0 if l_idx == 0 else 1.5)
+            p_l.paragraph_format.space_after = Pt(1.5)
+            prefix = "• " if len(lines) > 1 else ""
+            rl = p_l.add_run(f"{prefix}{line}")
+            rl.font.name = "Cambria"
+            rl.font.size = Pt(8.8)
+            rl.font.color.rgb = RGBColor(30, 41, 59)
+
+        if chart_p:
+            _ub_add_chart_to_cell(c1, chart_p, caption=chart_cap, width_in=4.45)
+
+
+def _render_evidence_index_annexure(doc, sec_num: int, ev_reg: EvidenceRegistry, bm_entry: dict):
+    """Renders Annexure I / Evidence Index Annexure (7-col #A5C9EB table) + 9x2 Legend table."""
+    doc.add_page_break()
+    _add_section_heading(
+        doc,
+        "Annexure - I",
+        bookmark_name=bm_entry["bookmark"],
+        bm_id=bm_entry["bm_id"],
+        size=Pt(14),
+        color=RGBColor(26, 26, 26),
+        space_before=Pt(8),
+        space_after=Pt(4),
+        center=True,
+    )
+    _add_section_heading(
+        doc,
+        f"{sec_num}. Evidence Index Annexure",
+        size=Pt(13),
+        color=RGBColor(54, 96, 145),
+        space_before=Pt(4),
+        space_after=Pt(6),
+    )
+
+    cols = [
+        "S.No",
+        "Evidence / Annexure ID",
+        "Description of Evidence",
+        "Game / URL / Feature",
+        "Date & Time Captured",
+        "Finding Supported / Report Ref.",
+        "Remarks / Limitations",
+    ]
+    widths = [Inches(0.38), Inches(1.05), Inches(1.30), Inches(1.35), Inches(0.95), Inches(0.95), Inches(0.75)]
+    tbl = doc.add_table(rows=len(ev_reg.records) + 1, cols=7)
+    tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    _set_table_grid_borders(tbl, "000000", sz="4")
+    _prevent_row_split(tbl)
+
+    for idx, name in enumerate(cols):
+        c = tbl.rows[0].cells[idx]
+        c.width = widths[idx]
+        p = c.paragraphs[0]
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        r = p.add_run(name)
+        r.bold = True
+        r.font.name = "Times New Roman"
+        r.font.size = Pt(8.5)
+        _set_cell_background(c, "A5C9EB")
+        _set_cell_margins(c, top=50, bottom=50, left=35, right=35)
+
+    for r_i, item in enumerate(ev_reg.records, start=1):
+        row = tbl.rows[r_i]
+        vals = [
+            item["sno"],
+            item["evd_id"],
+            item["description"],
+            item["feature_or_url"],
+            item["timestamp"],
+            item["report_ref"],
+            item["remarks"] or "-",
+        ]
+        for c_i, val in enumerate(vals):
+            cell = row.cells[c_i]
+            cell.width = widths[c_i]
+            p = cell.paragraphs[0]
+            if c_i in (0, 1, 4, 5):
+                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            if c_i == 5:
+                _add_hyperlink(
+                    p,
+                    text=val,
+                    anchor=item["bookmark"],
+                    tooltip=item["tooltip"],
+                    font_name="Times New Roman",
+                    font_size=Pt(8.0),
+                    bold=True,
+                )
+            elif c_i == 3 and (str(val).startswith("http") or "." in str(val)):
+                render_text_with_hyperlinks(p, str(val), font_name="Times New Roman", font_size=Pt(7.5), evidence_registry=ev_reg)
+            else:
+                r = p.add_run(str(val))
+                r.font.name = "Times New Roman"
+                r.font.size = Pt(8.0)
+                if c_i == 1:
+                    r.bold = True
+            _set_cell_background(cell, "FFFFFF")
+            _set_cell_margins(cell, top=35, bottom=35, left=35, right=35)
+
+    # Legend Table (9x2 matching CashRummy & PG99)
+    p_leg = doc.add_paragraph()
+    p_leg.paragraph_format.space_before = Pt(10)
+    p_leg.paragraph_format.space_after = Pt(4)
+    p_leg.paragraph_format.keep_with_next = True
+    r_leg = p_leg.add_run("Legend")
+    r_leg.bold = True
+    r_leg.font.name = "Cambria"
+    r_leg.font.size = Pt(11)
+
+    legend_rows = [
+        ("EVD", "Evidence"),
+        ("URL", "Uniform Resource Locator"),
+        ("SS", "Screenshot"),
+        ("TLG", "Telegram Channel"),
+        ("NEP", "Network Endpoint Details"),
+        ("MD", "Merchant Details"),
+        ("SHAC", "SHA-256 Certificate Fingerprint"),
+        ("WN", "WhatsApp Number"),
+        ("APK", "Android Package Kit"),
+        ("UB", "Userbase Details (SimilarWeb)"),
+    ]
+    ltbl = doc.add_table(rows=len(legend_rows), cols=2)
+    ltbl.alignment = WD_TABLE_ALIGNMENT.LEFT
+    _set_table_grid_borders(ltbl, "000000", sz="4")
+    _prevent_row_split(ltbl)
+    for idx, (abbr, full) in enumerate(legend_rows):
+        c0, c1 = ltbl.rows[idx].cells[0], ltbl.rows[idx].cells[1]
+        c0.width, c1.width = Inches(1.1), Inches(3.2)
+        r0 = c0.paragraphs[0].add_run(abbr)
+        r0.bold = True
+        r0.font.name, r0.font.size = "Cambria", Pt(9.0)
+        r1 = c1.paragraphs[0].add_run(full)
+        r1.font.name, r1.font.size = "Cambria", Pt(9.0)
+        _set_cell_margins(c0, top=18, bottom=18, left=45, right=45)
+        _set_cell_margins(c1, top=18, bottom=18, left=45, right=45)
+        if idx < len(legend_rows) - 1:
+            c0.paragraphs[0].paragraph_format.keep_with_next = True
+
+
+def _render_similarity_matrix_annexure(doc, target_domain: str, similar_sites: list, bm_entry: dict = None):
+    """Renders Annexure - III per-website Technical & UI Similarity Parameter Matrix (PG99-03Dec2026)."""
+    if not similar_sites:
+        return
+    doc.add_page_break()
+    _add_section_heading(
+        doc,
+        "Annexure - III",
+        bookmark_name=bm_entry["bookmark"] if bm_entry else None,
+        bm_id=bm_entry["bm_id"] if bm_entry else 299,
+        size=Pt(14),
+        color=RGBColor(26, 26, 26),
+        space_before=Pt(8),
+        space_after=Pt(4),
+        center=True,
+    )
+    _add_section_heading(
+        doc,
+        "Technical & UI Similarity Parameter Breakdown",
+        size=Pt(12),
+        color=RGBColor(54, 96, 145),
+        space_before=Pt(2),
+        space_after=Pt(6),
+    )
+
+    p_intro = doc.add_paragraph()
+    p_intro.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    p_intro.paragraph_format.space_after = Pt(8)
+    r_i = p_intro.add_run(
+        f"The target web application {target_domain} was evaluated against correlated websites listed below "
+        f"across shared infrastructure, payment identifiers, code bundles, and visual parameters:"
+    )
+    r_i.font.name, r_i.font.size = "Cambria", Pt(10.0)
+
+    for s_obj in similar_sites[:10]:
+        s_dom = s_obj.get("domain", "Unknown Domain")
+        ev_items = s_obj.get("evidence", []) or []
+        if not ev_items:
+            continue
+
+        p_dom = doc.add_paragraph()
+        p_dom.paragraph_format.space_before = Pt(6)
+        p_dom.paragraph_format.space_after = Pt(3)
+        p_dom.paragraph_format.keep_with_next = True
+        r_d = p_dom.add_run(f"{s_dom} (Relationship Tier: {_format_similarity_verdict(s_obj).replace(chr(10), ' ')})")
+        r_d.bold = True
+        r_d.font.name = "Cambria"
+        r_d.font.size = Pt(10.5)
+        r_d.font.color.rgb = RGBColor(54, 96, 145)
+
+        sorted_ev = sorted(ev_items, key=lambda x: KIND_WEIGHTS.get(x.get("kind"), 0), reverse=True)
+        tbl = doc.add_table(rows=len(sorted_ev) + 1, cols=4)
+        tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+        _set_table_grid_borders(tbl, "000000", sz="4")
+        _prevent_row_split(tbl)
+        widths = [Inches(1.65), Inches(2.55), Inches(0.70), Inches(1.75)]
+
+        for c_i, h_txt in enumerate(("Parameter Type", "Shared Value / Intercepted Evidence", "Weight", "Layer")):
+            c = tbl.rows[0].cells[c_i]
+            c.width = widths[c_i]
+            p = c.paragraphs[0]
+            if c_i == 2:
+                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            r = p.add_run(h_txt)
+            r.bold = True
+            r.font.name = "Cambria"
+            r.font.size = Pt(8.5)
+            _set_cell_background(c, "A5C9EB")
+            _set_cell_margins(c, top=35, bottom=35, left=40, right=40)
+            p.paragraph_format.keep_with_next = True
+
+        for r_i, ev in enumerate(sorted_ev, start=1):
+            row = tbl.rows[r_i]
+            kind = ev.get("kind", "")
+            p_type = KIND_DISPLAY_NAMES.get(kind, str(kind))
+            layer_disp = LAYER_DISPLAY_NAMES.get(ev.get("layer", ""), str(ev.get("layer", "")))
+            w_val = KIND_WEIGHTS.get(kind, 1)
+            dt = ev.get("detail", "")
+            dt_str = ", ".join(str(x) for x in dt) if isinstance(dt, list) else str(dt)
+            if len(dt_str) > 120:
+                dt_str = dt_str[:117] + "..."
+
+            vals = [p_type, dt_str, f"{w_val}/10", layer_disp]
+            for c_i, v in enumerate(vals):
+                cell = row.cells[c_i]
+                cell.width = widths[c_i]
+                p = cell.paragraphs[0]
+                if c_i == 2:
+                    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                r = p.add_run(v)
+                r.font.name = "Cambria"
+                r.font.size = Pt(8.5)
+                _set_cell_margins(cell, top=25, bottom=25, left=40, right=40)
+
+        doc.add_paragraph().paragraph_format.space_after = Pt(6)
 
 
 def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_date=None):
@@ -1034,15 +2326,29 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     r_thdr.font.color.rgb = RGBColor(26, 26, 26)
 
     cf_path = os.path.join(output_dir, "crawler_forensics.json")
-    has_deep_gateway_telemetry = False
+    cf_data = {}
     if os.path.exists(cf_path):
         try:
             with open(cf_path, "r", encoding="utf-8") as f:
-                c_data = json.load(f)
-                if c_data.get("payment_apis") or c_data.get("gateway_audit_records") or c_data.get("network_endpoints"):
-                    has_deep_gateway_telemetry = True
+                cf_data = json.load(f) or {}
         except Exception:
-            pass
+            cf_data = {}
+
+    net_eps = (
+        cf_data.get("gateway_audit_records")
+        or cf_data.get("network_endpoints")
+        or cf_data.get("payment_apis")
+        or []
+    )
+    if not net_eps:
+        api_cap_path = os.path.join(output_dir, "api_capture_results.json")
+        if os.path.exists(api_cap_path):
+            try:
+                with open(api_cap_path, "r", encoding="utf-8") as f:
+                    ac = json.load(f)
+                net_eps = ac if isinstance(ac, list) else (ac.get("endpoints") or ac.get("requests") or [])
+            except Exception:
+                net_eps = []
 
     has_cashier_intel = bool(
         mule.get("beneficiary_upi_ids") or
@@ -1052,43 +2358,377 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         intel.get("betting_platform", {}).get("official_whatsapps")
     )
 
-    toc_items = [
-        ("1. Executive summary", "3"),
-        ("2. Brief description", "4"),
-        ("3. Observations", "4"),
-    ]
-    curr_page = 5
-    if similar_sites:
-        toc_items.append(("   3.1 Similarity Analysis", str(curr_page)))
-        curr_page += 1
-    if has_cashier_intel:
-        toc_items.append(("   3.2 Payment Account Details", str(curr_page)))
-        curr_page += 1
-    if INCLUDE_WORKFLOW_DIAGRAM_IN_DOCX:
-        toc_items.append(("   3.3 Workflow Diagram & Technical Architecture", str(curr_page)))
-        curr_page += 1
-    toc_items.append(("4. Screenshots", str(curr_page)))
-    curr_page += 1
-    toc_items.append(("Annexure - I", str(curr_page)))
-    curr_page += 1
-    toc_items.append(("Annexure - II (Meeting with the Authority)", str(curr_page)))
-    if has_deep_gateway_telemetry:
-        curr_page += 1
-        toc_items.append(("Annexure - III (Payment Gateway & Network Telemetry Dossiers)", str(curr_page)))
+    recorded_journey = cf_data.get("recorded_journey") or []
+    landing_url_recorded = str((recorded_journey[0].get("details") or {}).get("url") or "") if recorded_journey else ""
+    has_any_ocr_content = any(bool((s.get("ocr_text") or "").strip()) for s in segments)
+    is_target_unreachable = (
+        "chrome-error://" in landing_url_recorded
+        and not has_any_ocr_content
+        and not has_cashier_intel
+        and not (intel.get("apk_evidence") or {}).get("apk_discovered")
+        and not net_eps
+    )
+    target_status_str = "Not Available / Blocked" if is_target_unreachable else "Active & Available"
 
-    for item_text, page_num in toc_items:
+    modes = mule.get("payment_modes_supported", [])
+    crypto_list = mule.get("crypto_wallets", [])
+    upis = mule.get("beneficiary_upi_ids", [])
+    has_utr = mule.get("mandatory_utr_verification", False)
+    was = intel.get("betting_platform", {}).get("official_whatsapps", [])
+    apk_data = intel.get("apk_evidence", {})
+    promoted_target_name = red_dom or target_domain
+    promoted_target_url = (f"https://{red_dom}" if red_dom else target_url)
+    if is_telegram_origin and red_dom:
+        promoted_target_name = red_dom
+    elif not is_telegram_origin and not red_dom:
+        promoted_target_name = target_domain
+    promoted_game_name = promoted_target_name.split(".")[0].capitalize()
+
+    investigators, complaint_img_path = _resolve_investigators_and_complaint(output_dir, task_id, case_meta)
+    enriched_apks = _enrich_apk_records(apk_data, target_url)
+
+    # -------------------------------------------------------------
+    # PRE-REGISTER EVIDENCE IDS & BOOKMARKS (EVD-* + TOC + Screenshots)
+    # -------------------------------------------------------------
+    ev_reg = EvidenceRegistry()
+
+    # Pre-process screenshots so Summary of Findings & Evidence Index know exact EVD-SS# IDs
+    proof_caption_cache = {}
+    had_enrichment = False
+    prepared_ui_cards = []
+    prepared_api_cards = []
+    ss_counter = 0
+
+    for seg in segments:
+        proof_path = seg.get("proof_frame")
+        if proof_path:
+            try:
+                from engine.frame_annotator import ensure_annotated_proof_frame
+                proof_path = ensure_annotated_proof_frame(proof_path)
+                seg["proof_frame"] = proof_path
+            except Exception:
+                pass
+        prev_ai_sum = seg.get("ai_summary", "")
+        cap_txt = generate_segment_caption(seg, promoted_game_name, proof_cache=proof_caption_cache)
+        if seg.get("ai_summary") != prev_ai_sum:
+            had_enrichment = True
+
+        seg_start = seg.get("start_time")
+        if seg_start is not None and str(seg_start).replace(".", "").isdigit():
+            ts_str = f"{timestamp_table_disp} (Frame: {format_time_val(seg_start)})"
+        else:
+            ts_str = timestamp_table_disp
+
+        low_cap = f"{cap_txt} {seg.get('ai_summary', '')}".lower()
+        is_api_shot = ("api response" in low_cap or "network endpoint" in low_cap or "gateway json" in low_cap)
+        card = {
+            "seg": seg,
+            "caption": cap_txt,
+            "proof_path": proof_path,
+            "ts_str": ts_str,
+            "is_portrait": False,
+            "is_api": is_api_shot,
+        }
+        if proof_path and os.path.exists(proof_path):
+            try:
+                _, is_p = _prepare_proof_image(proof_path)
+                card["is_portrait"] = is_p
+            except Exception:
+                pass
+        if is_api_shot:
+            prepared_api_cards.append(card)
+        else:
+            prepared_ui_cards.append(card)
+
+    # Pre-fetch 6-month SimilarWeb Userbase Intelligence (transparent subdomain -> redirect fallback)
+    ub_data = intel.get("userbase_details")
+    if not isinstance(ub_data, dict):
+        try:
+            from engine.similarweb_client import fetch_userbase_intelligence_6m
+            ub_data = fetch_userbase_intelligence_6m(target_domain, redirected_domain=red_dom)
+        except Exception as e_ub:
+            logger.warning(f"SimilarWeb 6M lookup unavailable for {target_domain}: {e_ub}")
+            ub_data = {
+                "indexed": False,
+                "queried_domain": target_domain,
+                "redirected_domain": red_dom,
+                "resolved_domain": target_domain,
+                "start_month": "2025-09",
+                "end_month": "2026-11",
+                "fallback_type": "unindexed",
+                "resolution_note": f"SimilarWeb REST API lookup unavailable ({e_ub}).",
+                "tried_domains": [],
+            }
+    ub_charts = {}
+    if ub_data and ub_data.get("indexed") and output_dir:
+        try:
+            from engine.userbase_charts import generate_userbase_parameter_charts
+            ub_charts = generate_userbase_parameter_charts(ub_data, Path(output_dir) / "userbase_charts")
+        except Exception as e_ch:
+            logger.warning(f"Userbase chart generation skipped: {e_ch}")
+
+    # Dynamic section numbers following PG99-03Dec2026 & CashRummy-17Nov2026 consensus + Option B Userbase Details
+    has_sim = bool(similar_sites)
+    has_net = bool(net_eps or prepared_api_cards)
+    sec_exec = 1
+    sec_sim = 2 if has_sim else None
+    sec_brief = 3 if has_sim else 2
+    sec_obs = sec_brief + 1
+    sec_userbase = sec_obs + 1
+    sec_shots = sec_userbase + 1
+    sec_net = (sec_shots + 1) if has_net else None
+    sec_idx = (sec_net + 1) if has_net else (sec_shots + 1)
+
+    bm_exec = {"bookmark": "sec_exec", "bm_id": ev_reg.next_bm_id()}
+    bm_sim = {"bookmark": "sec_sim", "bm_id": ev_reg.next_bm_id()}
+    bm_brief = {"bookmark": "sec_brief", "bm_id": ev_reg.next_bm_id()}
+    bm_obs = {"bookmark": "sec_obs", "bm_id": ev_reg.next_bm_id()}
+    bm_userbase = {"bookmark": "sec_userbase", "bm_id": ev_reg.next_bm_id()}
+    bm_shots = {"bookmark": "sec_shots", "bm_id": ev_reg.next_bm_id()}
+    bm_net = {"bookmark": "sec_net", "bm_id": ev_reg.next_bm_id()}
+    bm_ann1 = {"bookmark": "annex_idx", "bm_id": ev_reg.next_bm_id()}
+    bm_ann2 = {"bookmark": "annex_block", "bm_id": ev_reg.next_bm_id()}
+    bm_ann3 = {"bookmark": "annex_sim", "bm_id": ev_reg.next_bm_id()}
+    if has_sim:
+        ev_reg.token_map["technical"] = {"anchor": bm_sim["bookmark"], "tooltip": "Jump to Section 2: Technical Similarities"}
+
+    # Register Web Application URL rows (EVD-URL1-001, ...)
+    web_app_rows = []
+    if is_telegram_origin or is_youtube_origin:
+        u1 = ev_reg.register(
+            prefix="URL", item_index=1,
+            description=f"{origin_type_str} Origin Link ({target_domain})",
+            feature_or_url=target_url,
+            timestamp=timestamp_table_disp,
+            report_ref="#URL",
+            bookmark="bm_url_table",
+            aliases=["#URL", "#Web"],
+            tooltip="Jump to Web Application details table",
+        )
+        web_app_rows.append({"ev": u1, "name": target_domain, "link": target_url, "status": "Active & Available", "ts": timestamp_table_disp})
+        if red_dom or promoted_target_url != target_url:
+            u2 = ev_reg.register(
+                prefix="URL", item_index=2,
+                description=f"Promoted Gaming Web Application ({promoted_target_name})",
+                feature_or_url=promoted_target_url,
+                timestamp=timestamp_table_disp,
+                report_ref="#URL",
+                bookmark="bm_url_table",
+            )
+            web_app_rows.append({"ev": u2, "name": promoted_game_name, "link": promoted_target_url, "status": "Active & Available", "ts": timestamp_table_disp})
+    else:
+        u1 = ev_reg.register(
+            prefix="URL", item_index=1,
+            description=f"{promoted_game_name} Web Application Link",
+            feature_or_url=target_url,
+            timestamp=timestamp_table_disp,
+            report_ref="#URL",
+            bookmark="bm_url_table",
+            aliases=["#URL", "#Web"],
+            tooltip="Jump to Web Application details table",
+        )
+        web_app_rows.append({"ev": u1, "name": promoted_game_name, "link": target_url, "status": target_status_str, "ts": timestamp_table_disp})
+        if red_dom and promoted_target_url != target_url:
+            u2 = ev_reg.register(
+                prefix="URL", item_index=2,
+                description=f"Redirected Exchange Backend ({red_dom})",
+                feature_or_url=promoted_target_url,
+                timestamp=timestamp_table_disp,
+                report_ref="#URL",
+                bookmark="bm_url_table",
+            )
+            web_app_rows.append({"ev": u2, "name": promoted_game_name, "link": promoted_target_url, "status": "Active & Available", "ts": timestamp_table_disp})
+
+    # Also include active WhatsApp / Telegram channel links inside EVD-URL / EVD-TLG / EVD-WN
+    for idx_s, sim in enumerate(similar_sites[:3], start=len(web_app_rows) + 1):
+        if sim.get("tier") in ("mirror", "likely_same_operator"):
+            s_dom = sim.get("domain", "")
+            s_link = f"https://{s_dom}" if s_dom and not s_dom.startswith("http") else s_dom
+            if s_link and all(r["link"].rstrip("/") != s_link.rstrip("/") for r in web_app_rows):
+                u_s = ev_reg.register(
+                    prefix="URL", item_index=idx_s,
+                    description=f"Correlated Mirror / Same-Operator Link ({s_dom})",
+                    feature_or_url=s_link,
+                    timestamp=timestamp_table_disp,
+                    report_ref="#URL",
+                    bookmark="bm_url_table",
+                )
+                web_app_rows.append({"ev": u_s, "name": s_dom.split(".")[0].capitalize(), "link": s_link, "status": "Active & Available", "ts": timestamp_table_disp})
+
+    # Register NEP / SHAC / MD / APK / FLOW / Screenshots in EvidenceRegistry
+    net_info = intel.get("network_info", {})
+    ip_val = net_info.get("ip", "N/A")
+    ssl_info = intel.get("ssl_intelligence", {})
+    ssl_hash_raw = ssl_info.get("sha256") or case_meta.get("ssl_sha256") or "N/A"
+
+    ev_nep = ev_reg.register(
+        prefix="NEP",
+        description=f"Network Endpoint & Server IP Details ({target_domain})",
+        feature_or_url=f"IP: {ip_val}" if ip_val != "N/A" else target_domain,
+        timestamp=timestamp_table_disp,
+        report_ref="#NEP",
+        bookmark="bm_nep_row",
+        aliases=["#NEP"],
+        tooltip="Jump to Network Endpoint Details (EVD-NEP)",
+    )
+    ev_shac = ev_reg.register(
+        prefix="SHAC",
+        description=f"TLS/SSL SHA-256 Certificate Fingerprint ({target_domain})",
+        feature_or_url=ssl_hash_raw[:24] + "..." if len(str(ssl_hash_raw)) > 24 else str(ssl_hash_raw),
+        timestamp=timestamp_table_disp,
+        report_ref="#SHAC",
+        bookmark="bm_shac_row",
+        aliases=["#SHAC"],
+        tooltip="Jump to SHA256 Certificate Fingerprint (EVD-SHAC)",
+    )
+    ev_md = None
+    if upis or crypto_list or mule.get("account_numbers") or (qr_data.get("upi_id") and qr_data.get("upi_id") != "N/A"):
+        md_feat = upis[0] if upis else (crypto_list[0] if crypto_list else (qr_data.get("upi_id") or "Merchant Account"))
+        ev_md = ev_reg.register(
+            prefix="MD",
+            description="Merchant / Beneficiary Financial Account Details",
+            feature_or_url=str(md_feat),
+            timestamp=timestamp_table_disp,
+            report_ref="#MD",
+            bookmark="bm_md_row",
+            aliases=["#MD"],
+            tooltip="Jump to Merchant Account Details (EVD-MD)",
+        )
+
+    apk_ev_entries = []
+    for a_i, apk_rec in enumerate(enriched_apks, start=1):
+        a_name = apk_rec.get("app_name") or Path(str(apk_rec.get("filename") or f"App_{a_i}")).stem
+        ev_a = ev_reg.register(
+            prefix="APK", item_index=a_i,
+            description=f"Android APK Metadata & Hashes ({a_name})",
+            feature_or_url=str(apk_rec.get("package_name") or apk_rec.get("url") or a_name),
+            timestamp=timestamp_table_disp,
+            report_ref="#APK",
+            bookmark=f"bm_apk_{a_i}",
+            aliases=["#APK"],
+            tooltip=f"Jump to APK Analysis: {a_name}",
+        )
+        apk_ev_entries.append({"apk": apk_rec, "ev_entry": ev_a})
+
+    ev_flow = None
+    if INCLUDE_WORKFLOW_DIAGRAM_IN_DOCX:
+        ev_flow = ev_reg.register(
+            prefix="FLOW",
+            description=f"User Navigation Flow Diagram ({promoted_game_name})",
+            feature_or_url=target_domain,
+            timestamp=timestamp_table_disp,
+            report_ref="#FlowDiagram",
+            bookmark="bm_flow_card",
+            aliases=["#FlowDiagram", "#Flow"],
+            tooltip="Jump to User Navigation Flow Diagram",
+        )
+
+    ub_resolved_disp = str((ub_data or {}).get("resolved_domain") or target_domain)
+    if (ub_data or {}).get("indexed"):
+        ub_remarks = (
+            f"Indexed ({ub_data.get('fallback_type', 'exact')}): "
+            f"{_ub_fmt_compact(ub_data.get('total_visits_6m'))} total visits"
+        )
+    else:
+        ub_remarks = "Unindexed / NA in SimilarWeb"
+    ev_ub = ev_reg.register(
+        prefix="UB",
+        description=f"SimilarWeb Userbase & Traffic Intelligence ({ub_resolved_disp})",
+        feature_or_url=ub_resolved_disp,
+        timestamp=timestamp_table_disp,
+        report_ref="#Userbase",
+        remarks=ub_remarks,
+        bookmark=bm_userbase["bookmark"],
+        aliases=["#Userbase", "Userbase Details"],
+        tooltip="Jump to Userbase Details (SimilarWeb)",
+    )
+
+    # Register every UI & API screenshot sequentially
+    for c_list in (prepared_ui_cards, prepared_api_cards):
+        for card in c_list:
+            ss_counter += 1
+            card["ss_num"] = ss_counter
+            short_cap = card["caption"][:65] + ("..." if len(card["caption"]) > 65 else "")
+            low_c = card["caption"].lower()
+            ref_tag = "#Network" if card["is_api"] else (
+                "#Deposit" if ("deposit" in low_c or "qr" in low_c or "upi" in low_c) else (
+                    "#Withdraw" if "withdraw" in low_c else (
+                        "#Login" if ("login" in low_c or "register" in low_c) else "#Home"
+                    )
+                )
+            )
+            ev_ss = ev_reg.register(
+                prefix="SS", item_index=ss_counter,
+                description=short_cap,
+                feature_or_url=f"{promoted_game_name} ({ref_tag.lstrip('#')})",
+                timestamp=card["ts_str"],
+                report_ref=f"#Screenshot{ss_counter}",
+                bookmark=f"bm_ss_{ss_counter}",
+                aliases=[f"Screenshot {ss_counter}", f"#Screenshot{ss_counter}"],
+                tooltip=f"Jump to Screenshot {ss_counter}: {short_cap}",
+            )
+            card["ev_entry"] = ev_ss
+
+    all_cards = prepared_ui_cards + prepared_api_cards
+    first_ss = f"Screenshot {all_cards[0]['ss_num']}" if all_cards else None
+
+    def _find_ss(keywords):
+        for card in prepared_ui_cards:
+            txt = f"{card['caption']} {card['seg'].get('ai_summary', '')}".lower()
+            if any(k in txt for k in keywords):
+                return f"Screenshot {card['ss_num']}"
+        return first_ss
+
+    ss_casino = _find_ss(["casino", "roulette", "aviator", "slot", "dealer", "game"])
+    ss_sports = _find_ss(["sport", "cricket", "football", "odds", "match"])
+    ss_deposit = _find_ss(["deposit", "recharge", "upi", "payment", "cashier"])
+    ss_qr = _find_ss(["qr", "scan", "upi"])
+    ss_crypto = _find_ss(["usdt", "tron", "crypto", "wallet"])
+    ss_login = _find_ss(["register", "login", "signup"])
+
+    toc_items = [
+        (f"{sec_exec}. Executive summary", "3", bm_exec["bookmark"], "Jump to 1. Executive summary"),
+    ]
+    curr_page = 4
+    if has_sim:
+        toc_items.append((f"{sec_sim}. Technical Similarities with previous analyzed applications", str(curr_page), bm_sim["bookmark"], "Jump to Technical Similarities"))
+        curr_page += 1
+    toc_items.append((f"{sec_brief}. Brief description of the Channel", str(curr_page), bm_brief["bookmark"], "Jump to Brief description"))
+    curr_page += 1
+    toc_items.append((f"{sec_obs}. Observations based on web application", str(curr_page), bm_obs["bookmark"], "Jump to Observations & Flow Diagram"))
+    curr_page += 2
+    toc_items.append((f"{sec_userbase}. Userbase Details", str(curr_page), bm_userbase["bookmark"], "Jump to Userbase Details (SimilarWeb)"))
+    curr_page += 3 if (ub_data and ub_data.get("indexed")) else 1
+    toc_items.append((f"{sec_shots}. Screenshots", str(curr_page), bm_shots["bookmark"], "Jump to Screenshots"))
+    curr_page += max(1, (len(prepared_ui_cards) + 1) // 2)
+    if has_net:
+        toc_items.append((f"{sec_net}. Network Analysis", str(curr_page), bm_net["bookmark"], "Jump to Network Analysis"))
+        curr_page += 2
+    toc_items.append((f"{sec_idx}. Evidence Index Annexure", str(curr_page), bm_ann1["bookmark"], "Jump to Evidence Index Annexure"))
+    curr_page += 2
+    toc_items.append(("Annexure - II (Emergency Blocking Inventory)", str(curr_page), bm_ann2["bookmark"], "Jump to Annexure - II"))
+    if has_sim:
+        curr_page += 1
+        toc_items.append(("Annexure - III (Technical & UI Similarity Parameter Breakdown)", str(curr_page), bm_ann3["bookmark"], "Jump to Annexure - III"))
+
+    for item_text, page_num, anchor_bm, tip in toc_items:
         p_item = doc.add_paragraph()
         p_item.paragraph_format.space_before = Pt(6)
         p_item.paragraph_format.space_after = Pt(6)
         p_item.paragraph_format.tab_stops.add_tab_stop(Inches(6.5), WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
 
-        r_title = p_item.add_run(item_text)
-        r_title.bold = True
-        r_title.font.size = Pt(11)
-        r_title.font.name = "Cambria"
-
+        _add_hyperlink(
+            p_item,
+            text=item_text,
+            anchor=anchor_bm,
+            tooltip=tip,
+            color="1A1A1A",
+            underline=False,
+            font_name="Cambria",
+            font_size=Pt(11),
+            bold=True,
+        )
         p_item.add_run("\t")
-
         r_pg = p_item.add_run(page_num)
         r_pg.bold = True
         r_pg.font.size = Pt(11)
@@ -1099,14 +2739,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     # -------------------------------------------------------------
     # SECTION 1: EXECUTIVE SUMMARY
     # -------------------------------------------------------------
-    h1 = doc.add_paragraph()
-    h1.paragraph_format.space_before = Pt(14)
-    h1.paragraph_format.space_after = Pt(6)
-    r_h1 = h1.add_run("1. Executive summary")
-    r_h1.bold = True
-    r_h1.font.size = Pt(14)
-    r_h1.font.name = "Cambria"
-    r_h1.font.color.rgb = RGBColor(54, 96, 145)
+    _add_section_heading(doc, f"{sec_exec}. Executive summary", bookmark_name=bm_exec["bookmark"], bm_id=bm_exec["bm_id"])
 
     # Purpose of the Report
     p_purp_lbl = doc.add_paragraph()
@@ -1120,289 +2753,313 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     p_purp_val = doc.add_paragraph()
     p_purp_val.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
     p_purp_val.paragraph_format.space_before = Pt(0)
-    p_purp_val.paragraph_format.space_after = Pt(3)
-    p_purp_val.add_run(
-        f"The purpose of this report is to provide the technical assessment of the {target_domain} ({origin_type_str}), "
-        f"to determine whether it is an online money game or otherwise, and to categorise the channel/application accordingly."
+    p_purp_val.paragraph_format.space_after = Pt(4)
+    render_text_with_hyperlinks(
+        p_purp_val,
+        f"The purpose of this report is to provide a technical assessment of the {promoted_game_name} ({target_url}) "
+        f"{origin_type_str.lower()} to evaluate its wagering activities, deposit mechanisms, APK distribution, and associated "
+        f"infrastructure, and to determine whether it operates as an online money game.",
+        font_name="Cambria",
+        font_size=Pt(10.5),
+        evidence_registry=ev_reg,
     )
 
-    # Dynamic Highlights (Origin Platform vs Destination Web App)
-    p_orig_hdr = doc.add_paragraph()
-    p_orig_hdr.paragraph_format.space_before = Pt(3)
-    p_orig_hdr.paragraph_format.space_after = Pt(1)
-    r_ohdr = p_orig_hdr.add_run(f"{origin_type_str} - {target_domain}:")
-    r_ohdr.bold = True
-    r_ohdr.font.name = "Cambria"
-    r_ohdr.font.size = Pt(11)
+    # Complaint Reference / Optional Complaint Box
+    complaint_disp = str(case_meta.get("complaint_id") or complaint_id or "General Complaint (OGAI Reference)")
+    p_cmp_lbl = doc.add_paragraph()
+    p_cmp_lbl.paragraph_format.space_before = Pt(4)
+    p_cmp_lbl.paragraph_format.space_after = Pt(2)
+    r_clbl = p_cmp_lbl.add_run("Complaint:")
+    r_clbl.bold = True
+    r_clbl.font.name = "Cambria"
+    r_clbl.font.size = Pt(11)
 
-    origin_bullets = [
-        f"{target_domain} channel/interface promotes an online gambling platform through direct registration links containing referral parameters.",
-        "The platform advertises recharge incentives, deposit bonuses, and promotional bonus benefits to attract users to the gaming service.",
-        "Registration instructions and betting guidance are provided through promotional content to facilitate new user account creation."
-    ]
-    if red_dom:
-        origin_bullets.append(
-            f"The platform initially provides an access link; however, upon user interaction/authentication, it redirects to a different exchange URL ({red_dom}), through which the live gambling service is accessed."
-        )
-    for b in origin_bullets:
-        p_b = doc.add_paragraph(style='List Bullet')
-        p_b.paragraph_format.space_before = Pt(0)
-        p_b.paragraph_format.space_after = Pt(1.5)
-        r_b = p_b.add_run(b)
-        r_b.font.name = "Cambria"
-        r_b.font.size = Pt(10)
+    if complaint_img_path:
+        ctbl = doc.add_table(rows=1, cols=1)
+        ctbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+        _set_table_grid_borders(ctbl, "000000", sz="6")
+        c_cell = ctbl.rows[0].cells[0]
+        c_cell.width = Inches(6.35)
+        _populate_boxed_media_cell(c_cell, complaint_img_path, width_in=6.1, portrait_height_in=3.8)
+        _set_cell_margins(c_cell, top=40, bottom=40, left=45, right=45)
+    p_cmp_val = doc.add_paragraph()
+    p_cmp_val.paragraph_format.space_after = Pt(4)
+    render_text_with_hyperlinks(
+        p_cmp_val,
+        f"Complaint / Reference ID: {complaint_disp}" + (f" (Dated: {complaint_date_disp})" if complaint_date_disp and complaint_date_disp != "N/A" else ""),
+        font_name="Cambria",
+        font_size=Pt(10.0),
+        evidence_registry=ev_reg,
+    )
 
-    # Web Application Highlights
-    promoted_game_name = (red_dom or target_domain).split(".")[0].capitalize()
-    p_app_hdr = doc.add_paragraph()
-    p_app_hdr.paragraph_format.space_before = Pt(3)
-    p_app_hdr.paragraph_format.space_after = Pt(1)
-    r_ahdr = p_app_hdr.add_run(f"Web Application: ({promoted_game_name})")
-    r_ahdr.bold = True
-    r_ahdr.font.name = "Cambria"
-    r_ahdr.font.size = Pt(11)
+    # Summary of Findings (Inline clickable Screenshot N / EVD-* citations)
+    p_sof = doc.add_paragraph()
+    p_sof.paragraph_format.space_before = Pt(6)
+    p_sof.paragraph_format.space_after = Pt(3)
+    r_sof = p_sof.add_run("Summary of Findings")
+    r_sof.bold = True
+    r_sof.font.name = "Cambria"
+    r_sof.font.size = Pt(11)
 
-    modes = mule.get("payment_modes_supported", [])
-    crypto_list = mule.get("crypto_wallets", [])
-    upis = mule.get("beneficiary_upi_ids", [])
-    has_utr = mule.get("mandatory_utr_verification", False)
-    was = intel.get("betting_platform", {}).get("official_whatsapps", [])
-    apk_data = intel.get("apk_evidence", {})
-
-    app_bullets = []
-    # 1. Offering catalog
+    summary_bullets = []
     offerings = []
     if has_sports and detected_sports:
         offerings.append(f"sports wagering ({', '.join(detected_sports[:3])})")
     elif has_sports:
-        offerings.append("sports wagering and betting exchanges")
+        offerings.append("sports wagering and betting markets")
     if has_casino and detected_casinos:
-        offerings.append(f"live interactive casino games ({', '.join(detected_casinos[:3])})")
+        offerings.append(f"interactive casino / live dealer games ({', '.join(detected_casinos[:3])})")
     elif has_casino:
         offerings.append("live casino and table games")
     if not offerings:
-        offerings = ["online gambling and casino wagering"]
-    app_bullets.append(f"{promoted_game_name} web application provides dedicated facilities for {' and '.join(offerings)} alongside player account management.")
-
-    # 2. Sports fixtures or casino tables
-    if has_sports:
-        app_bullets.append("The platform displays active real-time sporting fixtures with live betting markets, back/lay options, and selectable wagering odds.")
-    elif has_casino:
-        app_bullets.append("The platform provides real-time live dealer streams and betting tables with active staking options.")
-
-    # 3. Deposit functionality (Strictly evidence-grounded)
+        offerings = ["real-money gaming and casino wagering"]
+    if is_target_unreachable:
+        summary_bullets.append(
+            f"Automated browser traversal to {target_domain} ({target_url}) failed with a connection reset / access block (`chrome-error://chromewebdata/`), leaving live UI content unrendered from this network."
+            + (f" ({first_ss})" if first_ss else "")
+        )
+        summary_bullets.append(
+            f"Passive DNS resolution recorded endpoint IP telemetry ({ip_val}), while interactive authentication, cashier exploration, and APK harvesting could not execute because the origin connection was blocked."
+            if ip_val and ip_val != "N/A"
+            else "Interactive authentication, cashier exploration, and APK harvesting could not execute because the origin connection was reset or blocked."
+        )
+    else:
+        summary_bullets.append(
+            f"The {promoted_game_name} web application provides multiple real-money gambling options, including "
+            f"{' and '.join(offerings)}, alongside user registration and account management."
+            + (f" ({ss_casino or ss_sports or first_ss})" if (ss_casino or ss_sports or first_ss) else "")
+        )
+        if ss_login:
+            summary_bullets.append(
+                f"Users are prompted to register or authenticate prior to wagering, with promotional bonus and referral triggers present in the onboarding flow. ({ss_login})"
+            )
     if upis or "UPI" in modes or "IMPS" in modes:
-        pay_str = f"Indian Rupee (INR) via UPI (identified VPA: {upis[0]})" if upis else "Indian Rupee (INR) via UPI / IMPS"
-        if crypto_list:
-            app_bullets.append(f"Deposit functionality facilitates both fiat transactions ({pay_str}) and cryptocurrency assets ({', '.join(crypto_list[:2])}).")
-        else:
-            app_bullets.append(f"Deposit functionality operates through fiat currency channels ({pay_str}), routing player funds to unverified intermediary beneficiary accounts.")
+        pay_str = f"UPI / bank transfer (identified VPA: {upis[0]})" if upis else "UPI / IMPS payment channels"
+        summary_bullets.append(
+            f"The Deposit interface routes fiat Indian Rupee (INR) transfers via {pay_str}"
+            + (", accepting cryptocurrency deposits as well." if crypto_list else ".")
+            + (f" ({ss_deposit or ss_qr})" if (ss_deposit or ss_qr) else "")
+        )
     elif crypto_list:
-        app_bullets.append(f"Deposit functionality operates via digital assets and cryptocurrency wallets ({', '.join(crypto_list[:2])}).")
-    else:
-        app_bullets.append("The platform provides an integrated cashier interface with dynamic recharge channels for player balance top-ups.")
-
-    # 4. UTR reconciliation or WhatsApp desk
+        summary_bullets.append(
+            f"Deposit functionality supports digital asset transfers to cryptocurrency wallet address(es) ({', '.join(crypto_list[:2])})."
+            + (f" ({ss_crypto or ss_deposit})" if (ss_crypto or ss_deposit) else "")
+        )
     if has_utr:
-        app_bullets.append("Recharge confirmation requires players to manually submit 12-digit Bank Unique Transaction Reference (UTR) numbers, evidencing peer-to-peer money mule settlement.")
+        summary_bullets.append(
+            "Deposit confirmation enforces manual submission of a 12-digit Unique Transaction Reference (UTR) code for peer-to-peer payment reconciliation."
+            + (f" ({ss_deposit})" if ss_deposit else "")
+        )
     elif was:
-        app_bullets.append(f"Payment routing and customer onboarding are coordinated via external unmonitored WhatsApp cashier channels ({was[0]}).")
+        summary_bullets.append(
+            f"Cashier assistance and deposit onboarding redirect users to external unmonitored WhatsApp channels ({was[0]})."
+            + (f" ({ss_deposit or first_ss})" if (ss_deposit or first_ss) else "")
+        )
+    if red_dom:
+        summary_bullets.append(
+            f"Navigation from {target_domain} redirects users to associated gambling exchange domain {red_dom} to access live wagering functionality."
+        )
+    if apk_ev_entries:
+        apk_refs = "".join(f"({item['ev_entry']['evd_id']})" for item in apk_ev_entries)
+        summary_bullets.append(
+            f"Direct Android application package (APK) distribution was identified on the platform, allowing mobile sideloading outside official app stores. {apk_refs}"
+        )
+    if similar_sites:
+        summary_bullets.append(
+            f"Technical similarity analysis identified {len(similar_sites)} correlated website(s) sharing infrastructure, tracking identifiers, or software templates with {target_domain}. (Technical)"
+        )
 
-    # 5. Mobile APK distribution or Syndicate Redirect
-    if apk_data.get("apk_discovered"):
-        apk_fn = apk_data["apks"][0]["url"].split("/")[-1]
-        app_bullets.append(f"Direct Android application package (APK) distribution was captured on the portal ({apk_fn}), enabling bypass of official app store controls.")
-    elif red_dom:
-        app_bullets.append(f"Authentication workflows systematically redirect users to syndicated exchange domain '{red_dom}', establishing backend multi-domain syndication.")
-    else:
-        app_bullets.append("The platform maintains persistent session tracking and promotional recharge incentives to encourage ongoing gambling participation.")
-
-    for b in app_bullets:
+    for b in summary_bullets:
         p_b = doc.add_paragraph(style='List Bullet')
+        p_b.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         p_b.paragraph_format.space_before = Pt(0)
-        p_b.paragraph_format.space_after = Pt(1.5)
-        r_b = p_b.add_run(b)
-        r_b.font.name = "Cambria"
-        r_b.font.size = Pt(10)
+        p_b.paragraph_format.space_after = Pt(2)
+        render_text_with_hyperlinks(p_b, b, font_name="Cambria", font_size=Pt(10.0), evidence_registry=ev_reg)
 
-    # Prepared For / By / Complaint
-    def add_meta_block(label, val, is_link=False):
-        p_lbl = doc.add_paragraph()
-        p_lbl.paragraph_format.space_before = Pt(2)
-        p_lbl.paragraph_format.space_after = Pt(0)
-        r_l = p_lbl.add_run(label)
-        r_l.bold = True
-        r_l.font.name = "Cambria"
-        r_l.font.size = Pt(10.5)
+    # Major Observations (Grouped under Web Application: / Mobile Application:)
+    p_mobs = doc.add_paragraph()
+    p_mobs.paragraph_format.space_before = Pt(6)
+    p_mobs.paragraph_format.space_after = Pt(3)
+    r_mobs = p_mobs.add_run("Major Observations")
+    r_mobs.bold = True
+    r_mobs.font.name = "Cambria"
+    r_mobs.font.size = Pt(11)
 
-        p_v = doc.add_paragraph()
-        p_v.paragraph_format.space_before = Pt(0)
-        p_v.paragraph_format.space_after = Pt(1.5)
-        if is_link and val.startswith("http"):
-            _add_hyperlink(p_v, val, val)
-        else:
-            r_v = p_v.add_run(val)
-            r_v.font.name = "Cambria"
-            r_v.font.size = Pt(10)
+    if is_telegram_origin or is_youtube_origin:
+        p_og_sub = doc.add_paragraph()
+        p_og_sub.paragraph_format.space_before = Pt(3)
+        p_og_sub.paragraph_format.space_after = Pt(1.5)
+        r_ogs = p_og_sub.add_run(f"{origin_type_str}: {target_domain}")
+        r_ogs.bold = True
+        r_ogs.underline = True
+        r_ogs.font.name = "Cambria"
+        r_ogs.font.size = Pt(10.5)
+        for b in [
+            f"The {origin_type_str.lower()} advertises promotional bonuses and registration links directing users to {promoted_target_url}.",
+            "Promotional messaging provides signup incentives and onboarding steps for wagering participation.",
+        ]:
+            pb = doc.add_paragraph(style='List Bullet')
+            pb.paragraph_format.space_after = Pt(1.5)
+            render_text_with_hyperlinks(pb, b, font_name="Cambria", font_size=Pt(10.0), evidence_registry=ev_reg)
 
-    add_meta_block("Prepared For:", "PMU (Legal) Team, Online Gaming Authority of India (OGAI), Cyber Law Division, MeitY")
-    add_meta_block("Prepared By:", "Centre for Development of Advanced Computing (C-DAC), Hyderabad")
+    p_wa_sub = doc.add_paragraph()
+    p_wa_sub.paragraph_format.space_before = Pt(3)
+    p_wa_sub.paragraph_format.space_after = Pt(1.5)
+    r_was = p_wa_sub.add_run(f"Web Application: {promoted_game_name}")
+    r_was.bold = True
+    r_was.underline = True
+    r_was.font.name = "Cambria"
+    r_was.font.size = Pt(10.5)
 
-    complaint_disp = str(case_meta.get("complaint_id") or complaint_id or "General Complaint (OGAI Reference)")
-    complaint_is_link = complaint_disp.startswith("http")
-    add_meta_block("Complaint:", complaint_disp, is_link=complaint_is_link)
+    if is_target_unreachable:
+        wa_obs_bullets = [
+            f"The {promoted_game_name} domain ({target_url}) resolved via DNS ({ip_val if ip_val != 'N/A' else 'external CDN'}), but TLS/HTTPS requests encountered connection reset / network blocking during automated inspection.",
+            "No live registration form, game lobby, cashier endpoint, or downloadable APK was exposed because the browser could not complete a connection to the target origin.",
+        ]
+    else:
+        wa_obs_bullets = [
+            f"The {promoted_game_name} web application provides betting categories across {' and '.join(offerings)}.",
+            "Access to live wagering tables and betting settlement requires account registration and fund deposits.",
+        ]
+    if upis or qr_data.get("qr_detected") or crypto_list:
+        wa_obs_bullets.append("The cashier section exposes third-party payment instruments (UPI QR codes / VPA handles / crypto wallets) for player balance recharge.")
+    elif was:
+        wa_obs_bullets.append(f"Deposit coordination relies on external messaging links ({was[0]}).")
+    for b in wa_obs_bullets:
+        pb = doc.add_paragraph(style='List Bullet')
+        pb.paragraph_format.space_after = Pt(1.5)
+        render_text_with_hyperlinks(pb, b, font_name="Cambria", font_size=Pt(10.0), evidence_registry=ev_reg)
 
-    # Channels Details Label
+    if apk_ev_entries:
+        p_ma_sub = doc.add_paragraph()
+        p_ma_sub.paragraph_format.space_before = Pt(3)
+        p_ma_sub.paragraph_format.space_after = Pt(1.5)
+        r_mas = p_ma_sub.add_run(f"Mobile Application: {promoted_game_name}")
+        r_mas.bold = True
+        r_mas.underline = True
+        r_mas.font.name = "Cambria"
+        r_mas.font.size = Pt(10.5)
+        for item in apk_ev_entries:
+            a_pkg = item["apk"].get("package_name") or item["apk"].get("filename")
+            pb = doc.add_paragraph(style='List Bullet')
+            pb.paragraph_format.space_after = Pt(1.5)
+            render_text_with_hyperlinks(
+                pb,
+                f"Direct Android APK binary ({a_pkg}) is served from the platform for mobile installation outside official app stores ({item['ev_entry']['evd_id']}).",
+                font_name="Cambria",
+                font_size=Pt(10.0),
+                evidence_registry=ev_reg,
+            )
+
+    # Prepared For / Prepared By (Dynamic analyst names)
+    p_pf_lbl = doc.add_paragraph()
+    p_pf_lbl.paragraph_format.space_before = Pt(4)
+    p_pf_lbl.paragraph_format.space_after = Pt(1)
+    r_pf = p_pf_lbl.add_run("Prepared For:")
+    r_pf.bold = True
+    r_pf.font.name, r_pf.font.size = "Cambria", Pt(10.5)
+
+    p_pf_val = doc.add_paragraph()
+    p_pf_val.paragraph_format.left_indent = Inches(0.25)
+    p_pf_val.paragraph_format.space_after = Pt(3)
+    r_pfv = p_pf_val.add_run("PMU (Legal) Team, Online Gaming Authority of India (OGAI), Cyber Law Division, MeitY")
+    r_pfv.font.name, r_pfv.font.size = "Cambria", Pt(10.0)
+
+    p_pb_lbl = doc.add_paragraph()
+    p_pb_lbl.paragraph_format.space_before = Pt(2)
+    p_pb_lbl.paragraph_format.space_after = Pt(1)
+    r_pb = p_pb_lbl.add_run("Prepared By:")
+    r_pb.bold = True
+    r_pb.font.name, r_pb.font.size = "Cambria", Pt(10.5)
+
+    for idx_inv, inv in enumerate(investigators, start=1):
+        p_inv = doc.add_paragraph()
+        p_inv.paragraph_format.left_indent = Inches(0.25)
+        p_inv.paragraph_format.space_after = Pt(1.5)
+        r_inv = p_inv.add_run(f"{idx_inv}. {inv}" if len(investigators) > 1 else inv)
+        r_inv.font.name, r_inv.font.size = "Cambria", Pt(10.0)
+
+    # -------------------------------------------------------------
+    # WEB APPLICATION DETAILS (6-Column Unified Table with Evidence Id)
+    # -------------------------------------------------------------
     p_ch_lbl = doc.add_paragraph()
-    p_ch_lbl.paragraph_format.space_before = Pt(3)
-    p_ch_lbl.paragraph_format.space_after = Pt(2)
-    r_ch = p_ch_lbl.add_run("Channels Details:")
+    p_ch_lbl.paragraph_format.space_before = Pt(6)
+    p_ch_lbl.paragraph_format.space_after = Pt(3)
+    p_ch_lbl.paragraph_format.keep_with_next = True
+    _add_bookmark(p_ch_lbl, "bm_url_table", ev_reg.next_bm_id())
+    r_ch = p_ch_lbl.add_run("Web Application details:")
     r_ch.bold = True
     r_ch.font.name = "Cambria"
     r_ch.font.size = Pt(11)
 
-    # -------------------------------------------------------------
-    # TABLE 1: ORIGIN CHANNEL / PRIMARY APPLICATION (5 Columns)
-    # -------------------------------------------------------------
-    t1_widths = [Inches(0.49), Inches(2.06), Inches(1.99), Inches(1.01), Inches(1.12)]
-    t1 = doc.add_table(rows=2, cols=5)
+    t1_widths = [Inches(0.45), Inches(1.10), Inches(1.15), Inches(1.88), Inches(0.95), Inches(1.14)]
+    t1 = doc.add_table(rows=len(web_app_rows) + 1, cols=6)
     t1.alignment = WD_TABLE_ALIGNMENT.CENTER
     _set_table_grid_borders(t1, "000000", sz="4")
     _prevent_row_split(t1)
 
-    # Table 1 Header
-    t1_hdr_names = [
-        "S.No",
-        "Telegram Channel" if is_telegram_origin else ("YouTube Video" if is_youtube_origin else "Origin Application"),
-        "Telegram Link" if is_telegram_origin else ("YouTube Link" if is_youtube_origin else "Origin Link"),
-        "Status",
-        "Time Stamp"
-    ]
+    t1_hdr_names = ["S.No.", "Evidence Id", "Web App Name", "Link", "Status", "Time Stamp"]
     for idx, name in enumerate(t1_hdr_names):
         cell = t1.rows[0].cells[idx]
         cell.width = t1_widths[idx]
         p = cell.paragraphs[0]
-        if idx in [0, 3, 4]:
+        if idx in (0, 1, 4, 5):
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         r = p.add_run(name)
         r.bold = True
         r.font.name = "Cambria"
-        r.font.size = Pt(9.5)
+        r.font.size = Pt(9.0)
         _set_cell_background(cell, "F1F5F9")
-        _set_cell_margins(cell, top=25, bottom=25, left=40, right=40)
+        _set_cell_margins(cell, top=30, bottom=30, left=35, right=35)
 
-    # Table 1 Data Row
-    row1 = t1.rows[1].cells
-    row1[0].text = "1"
-    row1[0].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-    row1[1].text = target_domain
-    row1[2].text = ""
-    _add_hyperlink(row1[2].paragraphs[0], target_url, target_url, font_name="Cambria", font_size=Pt(9.0))
-    row1[3].text = "Active & Available"
-    row1[3].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-    row1[4].text = timestamp_table_disp
-    row1[4].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+    for r_i, item in enumerate(web_app_rows, start=1):
+        row = t1.rows[r_i].cells
+        vals = [str(r_i), item["ev"]["evd_id"], item["name"], item["link"], item["status"], item["ts"]]
+        for c_i, val in enumerate(vals):
+            cell = row[c_i]
+            cell.width = t1_widths[c_i]
+            p = cell.paragraphs[0]
+            if c_i in (0, 1, 4, 5):
+                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            if c_i == 3:
+                _add_hyperlink(p, url=val, text=val, font_name="Cambria", font_size=Pt(8.5))
+            else:
+                r = p.add_run(val)
+                r.font.name = "Cambria"
+                r.font.size = Pt(8.5)
+                if c_i == 1:
+                    r.bold = True
+            _set_cell_margins(cell, top=25, bottom=25, left=35, right=35)
 
-    for idx, c in enumerate(row1):
-        c.width = t1_widths[idx]
-        if idx != 2 and len(c.paragraphs[0].runs) > 0:
-            c.paragraphs[0].runs[0].font.name = "Cambria"
-            c.paragraphs[0].runs[0].font.size = Pt(9.0)
-        _set_cell_margins(c, top=25, bottom=25, left=40, right=40)
-
-    p_tsep = doc.add_paragraph()
-    p_tsep.paragraph_format.space_before = Pt(1)
-    p_tsep.paragraph_format.space_after = Pt(2)
-
-    # -------------------------------------------------------------
-    # TABLE 2: PROMOTED DESTINATION (5 Columns)
-    # -------------------------------------------------------------
-    t2_widths = [Inches(0.49), Inches(1.26), Inches(2.53), Inches(1.14), Inches(1.26)]
-    t2 = doc.add_table(rows=2, cols=5)
-    t2.alignment = WD_TABLE_ALIGNMENT.CENTER
-    _set_table_grid_borders(t2, "000000", sz="4")
-    _prevent_row_split(t2)
-
-    t2_hdr_names = ["S.No", "Promote", "Link", "Status", "Time Stamp"]
-    for idx, name in enumerate(t2_hdr_names):
-        cell = t2.rows[0].cells[idx]
-        cell.width = t2_widths[idx]
-        p = cell.paragraphs[0]
-        if idx in [0, 3, 4]:
-            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        r = p.add_run(name)
-        r.bold = True
-        r.font.name = "Cambria"
-        r.font.size = Pt(9.5)
-        _set_cell_background(cell, "F1F5F9")
-        _set_cell_margins(cell, top=25, bottom=25, left=40, right=40)
-
-    # Promoted target resolution
-    promoted_target_name = red_dom or target_domain
-    promoted_target_url = (f"https://{red_dom}" if red_dom else target_url)
-    if is_telegram_origin and red_dom:
-        promoted_target_name = red_dom
-    elif not is_telegram_origin and not red_dom:
-        promoted_target_name = target_domain
-
-    row2 = t2.rows[1].cells
-    row2[0].text = "2"
-    row2[0].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-    row2[1].text = promoted_target_name
-    row2[2].text = ""
-    _add_hyperlink(row2[2].paragraphs[0], promoted_target_url, promoted_target_url, font_name="Cambria", font_size=Pt(9.0))
-    row2[3].text = "Active & Available"
-    row2[3].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-    row2[4].text = timestamp_table_disp
-    row2[4].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-
-    for idx, c in enumerate(row2):
-        c.width = t2_widths[idx]
-        if idx != 2 and len(c.paragraphs[0].runs) > 0:
-            c.paragraphs[0].runs[0].font.name = "Cambria"
-            c.paragraphs[0].runs[0].font.size = Pt(9.0)
-        _set_cell_margins(c, top=25, bottom=25, left=40, right=40)
-
-    # Page break after Table 2: Exactly matches sample template (Page 3 has Section 1 & Tables 1-2, Page 4 starts with Table 3)
-    doc.add_page_break()
+    p_det2_lbl = doc.add_paragraph()
+    p_det2_lbl.paragraph_format.space_before = Pt(8)
+    p_det2_lbl.paragraph_format.space_after = Pt(3)
+    p_det2_lbl.paragraph_format.keep_with_next = True
+    r_d2l = p_det2_lbl.add_run("Web Application Details:")
+    r_d2l.bold = True
+    r_d2l.font.name = "Cambria"
+    r_d2l.font.size = Pt(11)
 
     # -------------------------------------------------------------
-    # TABLE 3: TECHNICAL ENDPOINT & CASE DETAILS (2 Columns)
+    # TECHNICAL ENDPOINT, CERTIFICATE & DATES TABLE (2 Columns with EVD-*)
     # -------------------------------------------------------------
-    t3_widths = [Inches(2.33), Inches(4.34)]
-    t3 = doc.add_table(rows=6, cols=2)
-    t3.alignment = WD_TABLE_ALIGNMENT.CENTER
-    _set_table_grid_borders(t3, "000000", sz="4")
-    _prevent_row_split(t3)
-
-    # Network info
-    net_info = intel.get("network_info", {})
-    ip_val = net_info.get("ip", "N/A")
     isp_val = net_info.get("isp", "N/A")
     asn_val = net_info.get("asn", "")
     loc_val = net_info.get("location", "N/A")
-    net_str_parts = []
+    net_str_parts = [f"{target_domain}:"]
     if ip_val and ip_val != "N/A":
-        net_str_parts.append(f"Server IP: {ip_val}")
+        net_str_parts.append(f"IP Address: {ip_val}")
     if isp_val and isp_val != "N/A":
         net_str_parts.append(f"ISP: {isp_val}" + (f" ({asn_val})" if asn_val and asn_val != "N/A" else ""))
     if loc_val and loc_val != "N/A":
         net_str_parts.append(f"Location: {loc_val}")
     if red_dom:
         net_str_parts.append(f"Redirected Exchange: {red_dom}")
-    network_endpoint_disp = "\n".join(net_str_parts) if net_str_parts else (target_url or "")
+    network_endpoint_disp = " / ".join(net_str_parts) if len(net_str_parts) > 1 else (target_url or "")
 
-    # SSL Cert
-    ssl_info = intel.get("ssl_intelligence", {})
-    ssl_hash_raw = ssl_info.get("sha256") or case_meta.get("ssl_sha256") or "N/A"
-
-    # Merchant A/C details
     merchant_ac_parts = []
     if crypto_list:
-        merchant_ac_parts.append("USDT:")
-        for cw in crypto_list:
-            merchant_ac_parts.append(f"Deposit Address :{cw}")
-    upis = mule.get("beneficiary_upi_ids", [])
+        merchant_ac_parts.append("USDT: " + ", ".join(crypto_list))
     if upis:
         merchant_ac_parts.append(f"UPI VPA: {', '.join(upis)}")
     if qr_data.get("upi_id") and qr_data.get("upi_id") != "N/A":
@@ -1410,627 +3067,220 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     accs = mule.get("account_numbers", [])
     if accs:
         merchant_ac_parts.append(f"Bank Accounts: {', '.join(accs)}")
-    merchant_ac_disp = "\n".join(merchant_ac_parts) if merchant_ac_parts else "-NA-"
+    merchant_ac_disp = "\n".join(merchant_ac_parts)
 
     t3_data = [
-        ("Network Endpoint Details", network_endpoint_disp),
-        ("SHA256 Certificate", ssl_hash_raw),
-        ("Merchant A/C details", merchant_ac_disp),
-        ("Date of Complaint", complaint_date_disp),
-        ("Date of Testing", testing_date_disp),
-        ("Date of Report Generation", report_gen_date_disp),
+        (f"Network Endpoint Details {ev_nep['evd_id']}", network_endpoint_disp, ev_nep),
+        (f"SHA256 Fingerprint (Certificate) {ev_shac['evd_id']}", f"{target_domain} - {ssl_hash_raw}", ev_shac),
     ]
+    if ev_md and merchant_ac_disp:
+        t3_data.append((f"Merchant A/C details {ev_md['evd_id']}", merchant_ac_disp, ev_md))
+    t3_data.extend([
+        ("Date of Complaint", complaint_date_disp, None),
+        ("Date of Testing", testing_date_disp, None),
+        ("Date of Report Generation", report_gen_date_disp, None),
+    ])
 
-    for r_i, (k, v) in enumerate(t3_data):
+    t3_widths = [Inches(2.33), Inches(4.34)]
+    t3 = doc.add_table(rows=len(t3_data), cols=2)
+    t3.alignment = WD_TABLE_ALIGNMENT.CENTER
+    _set_table_grid_borders(t3, "000000", sz="4")
+    _prevent_row_split(t3)
+
+    for r_i, (k, v, ev_row) in enumerate(t3_data):
         row = t3.rows[r_i]
-        c0 = row.cells[0]
-        c1 = row.cells[1]
-        c0.width = t3_widths[0]
-        c1.width = t3_widths[1]
+        c0, c1 = row.cells[0], row.cells[1]
+        c0.width, c1.width = t3_widths[0], t3_widths[1]
 
-        c0.text = k
         p0 = c0.paragraphs[0]
-        p0.runs[0].bold = True
-        p0.runs[0].font.name = "Cambria"
-        p0.runs[0].font.size = Pt(10)
+        if ev_row:
+            _add_bookmark(p0, ev_row["bookmark"], ev_row["bm_id"])
+        r0 = p0.add_run(k)
+        r0.bold = True
+        r0.font.name = "Cambria"
+        r0.font.size = Pt(9.5)
         _set_cell_background(c0, "F8FAFC")
-        _set_cell_margins(c0, top=40, bottom=40, left=50, right=50)
+        _set_cell_margins(c0, top=35, bottom=35, left=45, right=45)
 
-        c1.text = ""
         p1 = c1.paragraphs[0]
-        fn = "Courier New" if (k in ["SHA256 Certificate", "Merchant A/C details"] and v != "-NA-") else "Cambria"
-        render_text_with_hyperlinks(p1, v, font_name=fn, font_size=Pt(9.5))
-        _set_cell_margins(c1, top=40, bottom=40, left=50, right=50)
+        fn = "Courier New" if ("SHA256" in k or "Merchant" in k) else "Cambria"
+        render_text_with_hyperlinks(p1, v, font_name=fn, font_size=Pt(9.0), evidence_registry=ev_reg)
+        _set_cell_margins(c1, top=35, bottom=35, left=45, right=45)
 
-    doc.add_paragraph().paragraph_format.space_after = Pt(10)
+    doc.add_paragraph().paragraph_format.space_after = Pt(6)
+
+    # Conditional Dedicated 11x2 APK Analysis Metadata Table(s)
+    if apk_ev_entries:
+        _render_apk_analysis_tables(doc, apk_ev_entries, timestamp_table_disp, ev_reg)
 
     # -------------------------------------------------------------
-    # SECTION 2: BRIEF DESCRIPTION (Continuous on Page 4 with Table 3)
+    # SECTION 2 (CONDITIONAL): TECHNICAL SIMILARITIES
     # -------------------------------------------------------------
-    h2 = doc.add_paragraph()
-    h2.paragraph_format.space_before = Pt(8)
-    h2.paragraph_format.space_after = Pt(6)
-    r_h2 = h2.add_run("2. Brief description")
-    r_h2.bold = True
-    r_h2.font.size = Pt(14)
-    r_h2.font.name = "Cambria"
-    r_h2.font.color.rgb = RGBColor(54, 96, 145)
+    if has_sim:
+        _render_technical_similarities_section(doc, sec_sim, target_domain, target_url, similar_sites, sim_rep, bm_entry=bm_sim)
 
-    p_d1 = doc.add_paragraph()
-    p_d1.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-    p_d1.paragraph_format.space_after = Pt(8)
-    r_d1_title = p_d1.add_run(f"{origin_type_str} : ")
-    r_d1_title.bold = True
-    r_d1_title.font.name = "Cambria"
-    p_d1.add_run(
-        f"The {target_domain} channel/service promotes an online gambling platform through direct registration links. "
-        f"Promotional posts encourage users to register and claim available bonuses. The channel provides registration-related instructions "
-        f"for prospective users. Recharge offers are advertised as an incentive for joining the platform. The registration link redirects users "
-        f"to a web-based gambling interface."
-    )
+    # -------------------------------------------------------------
+    # SECTION 3 (OR 2): BRIEF DESCRIPTION OF THE CHANNEL
+    # -------------------------------------------------------------
+    _add_section_heading(doc, f"{sec_brief}. Brief description of the Channel", bookmark_name=bm_brief["bookmark"], bm_id=bm_brief["bm_id"])
 
-    p_d2 = doc.add_paragraph()
-    p_d2.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-    p_d2.paragraph_format.space_after = Pt(12)
-    r_d2_title = p_d2.add_run(f"{promoted_game_name} : ")
-    r_d2_title.bold = True
-    r_d2_title.font.name = "Cambria"
+    if is_telegram_origin or is_youtube_origin:
+        p_sub_orig = doc.add_paragraph()
+        p_sub_orig.paragraph_format.space_before = Pt(3)
+        p_sub_orig.paragraph_format.space_after = Pt(2)
+        r_so = p_sub_orig.add_run(f"{origin_type_str}: {target_domain}")
+        r_so.bold = True
+        r_so.underline = True
+        r_so.font.name, r_so.font.size = "Cambria", Pt(10.5)
+        p_o_txt = doc.add_paragraph(style='List Bullet')
+        p_o_txt.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        render_text_with_hyperlinks(
+            p_o_txt,
+            f"The {target_domain} channel promotes an online betting platform through direct registration links, promotional recharge bonuses, and onboarding instructions pointing users to {promoted_target_url}.",
+            font_name="Cambria",
+            font_size=Pt(10.0),
+            evidence_registry=ev_reg,
+        )
 
-    d2_parts = [
-        "web application provides access to online gambling and interactive betting services. "
-    ]
-    if has_sports and detected_sports:
-        d2_parts.append(f"The platform features active sports betting markets for {', '.join(detected_sports[:4])}, featuring real-time odds and event wagering. ")
-    elif has_sports:
-        d2_parts.append("The interface displays live and upcoming sporting events with selectable betting markets and associated odds. ")
+    p_sub_web = doc.add_paragraph()
+    p_sub_web.paragraph_format.space_before = Pt(3)
+    p_sub_web.paragraph_format.space_after = Pt(2)
+    r_sw = p_sub_web.add_run(f"Web Application: {promoted_game_name}")
+    r_sw.bold = True
+    r_sw.underline = True
+    r_sw.font.name, r_sw.font.size = "Cambria", Pt(10.5)
 
-    if has_casino and detected_casinos:
-        d2_parts.append(f"Live casino games including {', '.join(detected_casinos[:3])} are hosted with interactive betting controls. ")
-
-    if upis and crypto_list:
-        d2_parts.append(f"Deposit workflows support Indian Rupee (INR) via UPI VPA ({upis[0]}) as well as cryptocurrency deposits. ")
-    elif upis:
-        d2_parts.append(f"The deposit section provides peer-to-peer fiat payment mechanisms routing funds to mule account handles (such as UPI ID: {upis[0]}). ")
-    elif crypto_list:
-        d2_parts.append(f"Cryptocurrency deposit functionality is supported via dedicated wallet addresses ({crypto_list[0]}). ")
+    if is_target_unreachable:
+        brief_web_bullets = [
+            f"The {promoted_game_name} web application ({promoted_target_url}) was queried during this technical assessment, but live HTTP/HTTPS rendering was blocked/reset from the crawler environment (`chrome-error://chromewebdata/`).",
+            "Re-testing over an unrestricted egress IP or VPN tunnel is required if full DOM, login, and cashier walkthrough capture is needed.",
+        ]
     else:
-        d2_parts.append("The deposit section provides an integrated cashier for balance top-up transactions. ")
+        brief_web_bullets = [
+            f"The {promoted_game_name} web application ({promoted_target_url}) requires user registration or authentication to access wagering services and member balance controls.",
+            f"The platform hosts real-money betting offerings covering {' and '.join(offerings)}.",
+        ]
+        if upis or crypto_list or "UPI" in modes:
+            brief_web_bullets.append(
+                f"Dedicated Deposit and Withdrawal interfaces handle fiat/digital fund transfers"
+                + (f" via UPI VPA ({upis[0]})" if upis else "")
+                + (f" and cryptocurrency wallets ({crypto_list[0]})" if crypto_list else "")
+                + (" requiring 12-digit UTR submission." if has_utr else ".")
+            )
+        if was:
+            brief_web_bullets.append(f"Customer support and cashier coordination links route users to WhatsApp ({was[0]}).")
 
-    if has_utr:
-        d2_parts.append("Recharge verification enforces mandatory submission of the 12-digit banking UTR reference code to confirm fund transfers. ")
+    for b in brief_web_bullets:
+        pb = doc.add_paragraph(style='List Bullet')
+        pb.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        pb.paragraph_format.space_after = Pt(2)
+        render_text_with_hyperlinks(pb, b, font_name="Cambria", font_size=Pt(10.0), evidence_registry=ev_reg)
 
-    if apk_data.get("apk_discovered"):
-        d2_parts.append("The application also offers direct Android APK downloads to facilitate mobile access outside official app stores.")
-    elif was:
-        d2_parts.append("Customer onboarding and cashier communications are facilitated via dedicated direct WhatsApp messaging channels.")
-    else:
-        d2_parts.append("A VIP loyalty programme and promotional recharge incentives are provided with progressive membership levels.")
-
-    p_d2.add_run("".join(d2_parts))
+    if apk_ev_entries:
+        p_sub_mob = doc.add_paragraph()
+        p_sub_mob.paragraph_format.space_before = Pt(3)
+        p_sub_mob.paragraph_format.space_after = Pt(2)
+        r_sm = p_sub_mob.add_run(f"Mobile Application: {promoted_game_name}")
+        r_sm.bold = True
+        r_sm.underline = True
+        r_sm.font.name, r_sm.font.size = "Cambria", Pt(10.5)
+        for item in apk_ev_entries:
+            pb = doc.add_paragraph(style='List Bullet')
+            pb.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+            pb.paragraph_format.space_after = Pt(2)
+            render_text_with_hyperlinks(
+                pb,
+                f"The platform distributes an Android APK ({item['apk'].get('package_name') or item['apk'].get('filename')}) via direct sideload download ({item['ev_entry']['evd_id']}), exposing identical casino/wagering and cashier flows on mobile.",
+                font_name="Cambria",
+                font_size=Pt(10.0),
+                evidence_registry=ev_reg,
+            )
 
     # -------------------------------------------------------------
-    # SECTION 3: OBSERVATIONS
+    # SECTION 4 (OR 3): OBSERVATIONS BASED ON WEB APPLICATION
     # -------------------------------------------------------------
-    h3 = doc.add_paragraph()
-    h3.paragraph_format.space_before = Pt(14)
-    h3.paragraph_format.space_after = Pt(8)
-    r_h3 = h3.add_run("3. Observations")
-    r_h3.bold = True
-    r_h3.font.size = Pt(14)
-    r_h3.font.name = "Cambria"
-    r_h3.font.color.rgb = RGBColor(54, 96, 145)
+    _add_section_heading(doc, f"{sec_obs}. Observations based on web application", bookmark_name=bm_obs["bookmark"], bm_id=bm_obs["bm_id"])
 
-    p_o1_lbl = doc.add_paragraph()
-    p_o1_lbl.paragraph_format.space_before = Pt(4)
-    p_o1_lbl.paragraph_format.space_after = Pt(3)
-    r_o1_l = p_o1_lbl.add_run(f"{origin_type_str}:")
-    r_o1_l.bold = True
-    r_o1_l.font.name = "Cambria"
-    r_o1_l.font.size = Pt(11)
+    if is_telegram_origin or is_youtube_origin:
+        p_o1_lbl = doc.add_paragraph()
+        p_o1_lbl.paragraph_format.space_before = Pt(4)
+        p_o1_lbl.paragraph_format.space_after = Pt(3)
+        r_o1_l = p_o1_lbl.add_run(f"{origin_type_str}:")
+        r_o1_l.bold = True
+        r_o1_l.font.name = "Cambria"
+        r_o1_l.font.size = Pt(11)
 
-    obs_origin_points = [
-        f"The {origin_type_str.lower()} contains promotional content directing users to register on the advertised platform.",
-        "A registration URL is prominently provided for accessing the gambling service.",
-        "The channel promotes recharge amounts along with corresponding bonus benefits.",
-        "Registration guidance is presented to facilitate account creation.",
-        "Promotional content advertises signup benefits and minimum withdrawal conditions.",
-        f"The promoted service is identified as {promoted_game_name} within the web interface."
-    ]
-    for pt in obs_origin_points:
-        p_pt = doc.add_paragraph(style='List Bullet')
-        p_pt.paragraph_format.space_before = Pt(1)
-        p_pt.paragraph_format.space_after = Pt(2)
-        r = p_pt.add_run(pt)
-        r.font.name = "Cambria"
-        r.font.size = Pt(10.5)
+        obs_origin_points = [
+            f"The {origin_type_str.lower()} contains promotional content directing users to register on the advertised platform.",
+            "A registration URL is prominently provided for accessing the gambling service.",
+            "The channel promotes recharge amounts along with corresponding bonus benefits.",
+            f"The promoted service is identified as {promoted_game_name} within the web interface ({promoted_target_url}).",
+        ]
+        for pt in obs_origin_points:
+            p_pt = doc.add_paragraph(style='List Bullet')
+            p_pt.paragraph_format.space_before = Pt(1)
+            p_pt.paragraph_format.space_after = Pt(2)
+            render_text_with_hyperlinks(p_pt, pt, font_name="Cambria", font_size=Pt(10.0), evidence_registry=ev_reg)
 
     p_o2_lbl = doc.add_paragraph()
-    p_o2_lbl.paragraph_format.space_before = Pt(8)
+    p_o2_lbl.paragraph_format.space_before = Pt(6)
     p_o2_lbl.paragraph_format.space_after = Pt(3)
-    r_o2_l = p_o2_lbl.add_run("Web application:")
+    r_o2_l = p_o2_lbl.add_run(f"Web Application ({promoted_game_name}):")
     r_o2_l.bold = True
     r_o2_l.font.name = "Cambria"
     r_o2_l.font.size = Pt(11)
 
-    obs_web_points = [
-        "The web application contains a structured navigation layout providing direct access to betting and gaming catalogs.",
-    ]
-    if has_sports:
-        obs_web_points.append("Sports betting fixtures are categorized by discipline with active event timings, team identifiers, and back/lay wagering odds.")
-        obs_web_points.append("Individual sporting events offer multiple betting markets allowing users to stake funds on varied match propositions.")
-    if has_casino:
-        obs_web_points.append("Live casino streams and virtual table games are integrated with real-time digital staking controls.")
+    if is_target_unreachable:
+        obs_web_points = [
+            f"Automated navigation to {target_url} resulted in `net::ERR_CONNECTION_RESET` (`chrome-error://chromewebdata/`), and unencrypted HTTP requests returned an HTTP 403 block page.",
+            "Because the origin did not serve page HTML or JavaScript bundles on this network, automated authentication, deposit cashier probing, and APK harvesting recorded zero interactive artifacts.",
+        ]
+    else:
+        obs_web_points = [
+            "The web application contains a structured navigation layout providing direct access to betting and gaming catalogs.",
+        ]
+        if has_sports:
+            obs_web_points.append("Sports betting fixtures are categorized by discipline with active event timings, team identifiers, and back/lay wagering odds.")
+            obs_web_points.append("Individual sporting events offer multiple betting markets allowing users to stake funds on varied match propositions.")
+        if has_casino:
+            obs_web_points.append("Live casino streams and virtual table games are integrated with real-time digital staking controls.")
 
-    if upis:
-        obs_web_points.append(f"The cashier interface presents fiat deposit options routing funds to beneficiary UPI address '{upis[0]}'.")
-    if has_utr:
-        obs_web_points.append("The recharge procedure mandates submission of a 12-digit Bank Unique Transaction Reference (UTR) slip for manual transaction reconciliation.")
-    if crypto_list:
-        obs_web_points.append(f"Cryptocurrency deposit functionality provides dedicated wallet addresses ({', '.join(crypto_list[:2])}) for digital asset transfers.")
+        if upis:
+            obs_web_points.append(f"The cashier interface presents fiat deposit options routing funds to beneficiary UPI address '{upis[0]}'.")
+        if has_utr:
+            obs_web_points.append("The recharge procedure mandates submission of a 12-digit Bank Unique Transaction Reference (UTR) slip for manual transaction reconciliation.")
+        if crypto_list:
+            obs_web_points.append(f"Cryptocurrency deposit functionality provides dedicated wallet addresses ({', '.join(crypto_list[:2])}) for digital asset transfers.")
 
-    if was:
-        obs_web_points.append(f"Direct customer support and cashier assistance are linked to external WhatsApp contact channels ({was[0]}).")
+        if was:
+            obs_web_points.append(f"Direct customer support and cashier assistance are linked to external WhatsApp contact channels ({was[0]}).")
 
-    if red_dom:
-        obs_web_points.append(
-            f"Cross-domain infrastructure transition: Post-authentication user traffic was routed to live exchange domain '{red_dom}', evidencing backend syndication."
-        )
-    if apk_data.get("apk_discovered"):
-        obs_web_points.append(
-            f"Direct Android application package (APK) distribution link was captured ({apk_data['apks'][0]['url']}), facilitating side-loading on user devices."
-        )
+        if red_dom:
+            obs_web_points.append(
+                f"Cross-domain infrastructure transition: Post-authentication user traffic was routed to live exchange domain '{red_dom}', evidencing backend syndication."
+            )
+        if apk_data.get("apk_discovered"):
+            obs_web_points.append(
+                f"Direct Android application package (APK) distribution link was captured ({apk_data['apks'][0]['url']}), facilitating side-loading on user devices."
+            )
 
     for pt in obs_web_points:
         p_pt = doc.add_paragraph(style='List Bullet')
+        p_pt.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         p_pt.paragraph_format.space_before = Pt(1)
         p_pt.paragraph_format.space_after = Pt(2)
-        r = p_pt.add_run(pt)
-        r.font.name = "Cambria"
-        r.font.size = Pt(10.5)
+        render_text_with_hyperlinks(p_pt, pt, font_name="Cambria", font_size=Pt(10.0), evidence_registry=ev_reg)
 
     # -------------------------------------------------------------
-    # -------------------------------------------------------------
-    # SECTION 3.1: SIMILARITY ANALYSIS
-    # -------------------------------------------------------------
-    if similar_sites:
-        p_sim_sep = doc.add_paragraph()
-        p_sim_sep.paragraph_format.space_before = Pt(10)
-        p_sim_sep.paragraph_format.space_after = Pt(4)
-
-        h3_1 = doc.add_paragraph()
-        h3_1.paragraph_format.space_before = Pt(6)
-        h3_1.paragraph_format.space_after = Pt(6)
-        r_h3_1 = h3_1.add_run("3.1 Similarity Analysis")
-        r_h3_1.bold = True
-        r_h3_1.font.size = Pt(12)
-        r_h3_1.font.name = "Cambria"
-        r_h3_1.font.color.rgb = RGBColor(54, 96, 145)
-
-        # Categorize similarity tiers
-        sites_db_count = (sim_rep.get("sites_in_db", len(similar_sites) + 1) if sim_rep else len(similar_sites) + 1) - 1
-        same_op_sites = [s for s in similar_sites if s.get("tier") in ["mirror", "likely_same_operator"]]
-        possible_op_sites = [s for s in similar_sites if s.get("tier") == "possible_link"]
-        same_software_sites = [s for s in similar_sites if s.get("tier") in ["same_template", "weak"]]
-
-        # Detect central platform / service provider
-        platform_provider = None
-        for s in similar_sites:
-            for ev in s.get("evidence", []):
-                if ev.get("kind") in ["auth_host", "host"] and ev.get("detail"):
-                    d_txt = str(ev.get("detail"))
-                    if "robuzz" in d_txt or ".lol" in d_txt or "cdn." in d_txt:
-                        platform_provider = "robuzz.lol"
-                        break
-            if platform_provider:
-                break
-        if not platform_provider:
-            for s in similar_sites:
-                for ev in s.get("evidence", []):
-                    if ev.get("kind") == "auth_host" and ev.get("detail"):
-                        platform_provider = str(ev.get("detail"))
-                        break
-                if platform_provider:
-                    break
-
-        # Lead narrative in simple, direct language
-        total_matched = len(similar_sites)
-        findings_parts = []
-        if same_op_sites:
-            findings_parts.append(f"{len(same_op_sites)} likely operated by the same owner")
-        if possible_op_sites:
-            findings_parts.append(f"{len(possible_op_sites)} showing a possible ownership link")
-        if same_software_sites:
-            findings_parts.append(f"{len(same_software_sites)} running on the same software platform")
-
-        findings_text = ", ".join(findings_parts) if findings_parts else "no matching infrastructure identified"
-
-        p_sim_desc = doc.add_paragraph()
-        p_sim_desc.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-        p_sim_desc.paragraph_format.space_after = Pt(4)
-        r_sim_lead = p_sim_desc.add_run(
-            f"The target website {target_domain} ({target_url}) was cross-referenced and analyzed against all {sites_db_count} websites recorded in the similarity database. "
-            f"From this cross-comparison, technical parameter matching identified {total_matched} correlated website(s) ({findings_text}). "
-            f"The cross-platform similarity is evaluated across two distinct parameters:"
-        )
-        r_sim_lead.font.name = "Cambria"
-        r_sim_lead.font.size = Pt(10)
-
-        # Bullet 1: Same Owner Score
-        p_b1 = doc.add_paragraph(style='List Bullet')
-        p_b1.paragraph_format.space_before = Pt(1)
-        p_b1.paragraph_format.space_after = Pt(1)
-        r1_b = p_b1.add_run("Same Owner Score: ")
-        r1_b.bold = True
-        r1_b.font.name = "Cambria"
-        r1_b.font.size = Pt(9.5)
-        r1_t = p_b1.add_run("Measures whether websites are controlled by the same owner or operator, based on shared payment handles, tracking/affiliate IDs, and direct support contacts.")
-        r1_t.font.name = "Cambria"
-        r1_t.font.size = Pt(9.5)
-
-        # Bullet 2: Same Software Score
-        p_b2 = doc.add_paragraph(style='List Bullet')
-        p_b2.paragraph_format.space_before = Pt(1)
-        p_b2.paragraph_format.space_after = Pt(6)
-        r2_b = p_b2.add_run("Same Software Score: ")
-        r2_b.bold = True
-        r2_b.font.name = "Cambria"
-        r2_b.font.size = Pt(9.5)
-        r2_t = p_b2.add_run("Measures whether websites use the same gaming software platform, source code, and page templates (typical of turnkey/white-label platform providers).")
-        r2_t.font.name = "Cambria"
-        r2_t.font.size = Pt(9.5)
-
-        # -------------------------------------------------------------
-        # TABLE 3.1-A: WEBSITES LIKELY RUN BY THE SAME OPERATOR
-        # -------------------------------------------------------------
-        op_sites_combined = same_op_sites + possible_op_sites
-        if op_sites_combined:
-            p_t31a_lbl = doc.add_paragraph()
-            p_t31a_lbl.paragraph_format.space_before = Pt(6)
-            p_t31a_lbl.paragraph_format.space_after = Pt(2)
-            r_t31a = p_t31a_lbl.add_run("Table 3.1-A - Websites likely run by the same owner (or possible owner link)")
-            r_t31a.bold = True
-            r_t31a.font.name = "Cambria"
-            r_t31a.font.size = Pt(10)
-
-            t_31a_widths = [Inches(0.35), Inches(2.15), Inches(1.35), Inches(0.75), Inches(0.75), Inches(1.40)]
-            t_31a = doc.add_table(rows=len(op_sites_combined) + 1, cols=6)
-            t_31a.alignment = WD_TABLE_ALIGNMENT.CENTER
-            _prevent_row_split(t_31a)
-            _set_table_grid_borders(t_31a, "000000", sz="4")
-
-            h_31a = ["No.", "Website (full URL)", "Verdict", "Same owner", "Same software", "Key shared parameters"]
-            for h_i, h_txt in enumerate(h_31a):
-                c = t_31a.rows[0].cells[h_i]
-                c.width = t_31a_widths[h_i]
-                p = c.paragraphs[0]
-                if h_i in [0, 3, 4]:
-                    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                rn = p.add_run(h_txt)
-                rn.bold = True
-                rn.font.name = "Cambria"
-                rn.font.size = Pt(8.5)
-                _set_cell_background(c, "F1F5F9")
-                _set_cell_margins(c, top=25, bottom=25, left=30, right=30)
-
-            for r_i, s_obj in enumerate(op_sites_combined, start=1):
-                row = t_31a.rows[r_i]
-                s_dom = s_obj.get("domain", "")
-                s_url = f"https://{s_dom}" if not s_dom.startswith("http") else s_dom
-                s_tier = s_obj.get("tier", "weak")
-                s_op = s_obj.get("operator_score", 0.0)
-                s_tpl = s_obj.get("template_score", 0.0)
-                s_ev = s_obj.get("evidence", [])
-
-                # Simple verdict wording without mathematical jargon
-                op_ev_items = [e for e in s_ev if e.get("group") == "operator"]
-                layers = {}
-                for e in op_ev_items:
-                    lk = e.get("layer", "other")
-                    layers[lk] = max(layers.get(lk, 0.0), e.get("p", 0.0))
-
-                str_layer_name = ""
-                str_layer_val = 0.0
-                for lk, lv in layers.items():
-                    if lv > str_layer_val:
-                        str_layer_val = lv
-                        str_layer_name = LAYER_DISPLAY_NAMES.get(lk, lk)
-
-                if s_tier == "mirror":
-                    rel_reason = "Mirror website\n(Identical platform)"
-                elif s_tier == "likely_same_operator":
-                    rel_reason = f"Likely same owner\n({str_layer_name})" if str_layer_name else "Likely same owner"
-                elif s_tier == "possible_link" or s_op >= 0.50:
-                    rel_reason = f"Possible owner link\n({str_layer_name})" if str_layer_name else "Possible owner link"
-                else:
-                    rel_reason = "Related infrastructure"
-
-                # Key operator evidence snippet
-                ev_snippets = []
-                for e in op_ev_items[:3]:
-                    kn = KIND_DISPLAY_NAMES.get(e.get("kind"), e.get("kind"))
-                    dt = e.get("detail", "")
-                    dt_str = ", ".join(str(x) for x in dt) if isinstance(dt, list) else str(dt)
-                    if len(dt_str) > 35:
-                        dt_str = dt_str[:32] + "…"
-                    ev_snippets.append(f"{kn}: {dt_str}")
-                key_ev_str = "\n".join(ev_snippets) if ev_snippets else "Shared network infrastructure"
-
-                row.cells[0].paragraphs[0].text = str(r_i)
-                row.cells[0].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-
-                p_dom = row.cells[1].paragraphs[0]
-                r_d = p_dom.add_run(s_url)
-                r_d.bold = True
-                r_d.font.name = "Cambria"
-                r_d.font.size = Pt(8.5)
-
-                row.cells[2].paragraphs[0].text = rel_reason
-                row.cells[3].paragraphs[0].text = f"{s_op*100:.1f}%"
-                row.cells[3].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-                row.cells[4].paragraphs[0].text = f"{s_tpl*100:.1f}%"
-                row.cells[4].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-                row.cells[5].paragraphs[0].text = key_ev_str
-
-                for c_idx, cell in enumerate(row.cells):
-                    cell.width = t_31a_widths[c_idx]
-                    if len(cell.paragraphs[0].runs) > 0 and c_idx != 1:
-                        cell.paragraphs[0].runs[0].font.name = "Cambria"
-                        cell.paragraphs[0].runs[0].font.size = Pt(8.0)
-                    _set_cell_background(cell, "FFFFFF")
-                    _set_cell_margins(cell, top=20, bottom=20, left=25, right=25)
-
-        # -------------------------------------------------------------
-        # TABLE 3.1-B: WEBSITES RUNNING THE SAME SOFTWARE PLATFORM
-        # -------------------------------------------------------------
-        if same_software_sites:
-            p_t31b_lbl = doc.add_paragraph()
-            p_t31b_lbl.paragraph_format.space_before = Pt(6)
-            p_t31b_lbl.paragraph_format.space_after = Pt(2)
-            r_t31b = p_t31b_lbl.add_run("Table 3.1-B - Websites running the same software platform")
-            r_t31b.bold = True
-            r_t31b.font.name = "Cambria"
-            r_t31b.font.size = Pt(10)
-
-            t_31b_widths = [Inches(0.35), Inches(2.20), Inches(1.10), Inches(2.60)]
-            t_31b = doc.add_table(rows=len(same_software_sites) + 1, cols=4)
-            t_31b.alignment = WD_TABLE_ALIGNMENT.CENTER
-            _prevent_row_split(t_31b)
-            _set_table_grid_borders(t_31b, "000000", sz="4")
-
-            h_31b = ["No.", "Website (full URL)", "Same software score", "Key shared software parameters"]
-            for h_i, h_txt in enumerate(h_31b):
-                c = t_31b.rows[0].cells[h_i]
-                c.width = t_31b_widths[h_i]
-                p = c.paragraphs[0]
-                if h_i in [0, 2]:
-                    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                rn = p.add_run(h_txt)
-                rn.bold = True
-                rn.font.name = "Cambria"
-                rn.font.size = Pt(8.5)
-                _set_cell_background(c, "F1F5F9")
-                _set_cell_margins(c, top=25, bottom=25, left=30, right=30)
-
-            for r_i, s_obj in enumerate(same_software_sites, start=len(op_sites_combined) + 1):
-                row = t_31b.rows[r_i - len(op_sites_combined)]
-                s_dom = s_obj.get("domain", "")
-                s_url = f"https://{s_dom}" if not s_dom.startswith("http") else s_dom
-                s_tpl = s_obj.get("template_score", 0.0)
-                s_ev = s_obj.get("evidence", [])
-
-                tpl_snippets = []
-                for e in s_ev[:3]:
-                    kn = KIND_DISPLAY_NAMES.get(e.get("kind"), e.get("kind"))
-                    dt = e.get("detail", "")
-                    dt_str = ", ".join(str(x) for x in dt) if isinstance(dt, list) else str(dt)
-                    if len(dt_str) > 55:
-                        dt_str = dt_str[:52] + "…"
-                    tpl_snippets.append(f"{kn}: {dt_str}")
-                key_tpl_str = "\n".join(tpl_snippets) if tpl_snippets else "Shared frontend styles and page structure"
-
-                row.cells[0].paragraphs[0].text = str(r_i)
-                row.cells[0].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-
-                p_dom = row.cells[1].paragraphs[0]
-                r_d = p_dom.add_run(s_url)
-                r_d.bold = True
-                r_d.font.name = "Cambria"
-                r_d.font.size = Pt(8.5)
-
-                row.cells[2].paragraphs[0].text = f"{s_tpl*100:.1f}%"
-                row.cells[2].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-                row.cells[3].paragraphs[0].text = key_tpl_str
-
-                for c_idx, cell in enumerate(row.cells):
-                    cell.width = t_31b_widths[c_idx]
-                    if len(cell.paragraphs[0].runs) > 0 and c_idx != 1:
-                        cell.paragraphs[0].runs[0].font.name = "Cambria"
-                        cell.paragraphs[0].runs[0].font.size = Pt(8.0)
-                    _set_cell_background(cell, "FFFFFF")
-                    _set_cell_margins(cell, top=20, bottom=20, left=25, right=25)
-
-            p_t31b_note = doc.add_paragraph()
-            p_t31b_note.paragraph_format.space_before = Pt(2)
-            p_t31b_note.paragraph_format.space_after = Pt(4)
-            r_nb = p_t31b_note.add_run("Note: A shared software platform is common among turnkey gaming providers and does not by itself establish common ownership.")
-            r_nb.italic = True
-            r_nb.font.name = "Cambria"
-            r_nb.font.size = Pt(8.0)
-
-        # Note referencing the dedicated Detailed Technical Similarity Report
-        p_ref_dossier = doc.add_paragraph()
-        p_ref_dossier.paragraph_format.space_before = Pt(6)
-        p_ref_dossier.paragraph_format.space_after = Pt(6)
-        r_ref = p_ref_dossier.add_run(
-            "Note: Detailed line-by-line evidence matrices, shared code bundle hashes, tracking IDs, and mathematical scoring formulas are compiled in the dedicated Detailed Technical Similarity Report (.docx), available for direct download from the Similarity Check tab."
-        )
-        r_ref.italic = True
-        r_ref.font.name = "Cambria"
-        r_ref.font.size = Pt(8.5)
-        r_ref.font.color.rgb = RGBColor(80, 80, 80)
-
-        # -------------------------------------------------------------
-        # SUSPECTED PLATFORM / SERVICE PROVIDER
-        # -------------------------------------------------------------
-        if platform_provider:
-            p_prov_hdr = doc.add_paragraph()
-            p_prov_hdr.paragraph_format.space_before = Pt(6)
-            p_prov_hdr.paragraph_format.space_after = Pt(2)
-            r_prh = p_prov_hdr.add_run("Suspected platform / service provider")
-            r_prh.bold = True
-            r_prh.font.name = "Cambria"
-            r_prh.font.size = Pt(10)
-
-            t_prov = doc.add_table(rows=2, cols=3)
-            t_prov.alignment = WD_TABLE_ALIGNMENT.CENTER
-            _prevent_row_split(t_prov)
-            _set_table_grid_borders(t_prov, "000000", sz="4")
-            t_prov_widths = [Inches(1.8), Inches(2.4), Inches(2.8)]
-
-            t_prov.rows[0].cells[0].paragraphs[0].text = "Backend host"
-            t_prov.rows[0].cells[1].paragraphs[0].text = "Used as"
-            t_prov.rows[0].cells[2].paragraphs[0].text = "Also used by"
-
-            for c_i, c in enumerate(t_prov.rows[0].cells):
-                c.width = t_prov_widths[c_i]
-                if len(c.paragraphs[0].runs) > 0:
-                    c.paragraphs[0].runs[0].bold = True
-                    c.paragraphs[0].runs[0].font.name = "Cambria"
-                    c.paragraphs[0].runs[0].font.size = Pt(8.5)
-                _set_cell_background(c, "F1F5F9")
-                _set_cell_margins(c, top=20, bottom=20, left=25, right=25)
-
-            also_used_list = [s.get("domain", "") for s in similar_sites[:5] if s.get("domain") != target_domain]
-            t_prov.rows[1].cells[0].paragraphs[0].text = platform_provider
-            t_prov.rows[1].cells[1].paragraphs[0].text = "live-data server, login backend, CDN folder"
-            t_prov.rows[1].cells[2].paragraphs[0].text = ", ".join(also_used_list) if also_used_list else "Related network websites"
-
-            for c_i, c in enumerate(t_prov.rows[1].cells):
-                c.width = t_prov_widths[c_i]
-                if len(c.paragraphs[0].runs) > 0:
-                    c.paragraphs[0].runs[0].font.name = "Cambria"
-                    c.paragraphs[0].runs[0].font.size = Pt(8.0)
-                _set_cell_background(c, "FFFFFF")
-                _set_cell_margins(c, top=15, bottom=15, left=25, right=25)
-
-            p_prov_note = doc.add_paragraph()
-            p_prov_note.paragraph_format.space_before = Pt(2)
-            p_prov_note.paragraph_format.space_after = Pt(6)
-            r_pnt = p_prov_note.add_run(
-                "The legal entity behind the backend host was not identified by the similarity analysis. Shared live-data feeds are likely third-party data vendors and are not treated as the service provider."
-            )
-            r_pnt.italic = True
-            r_pnt.font.name = "Cambria"
-            r_pnt.font.size = Pt(8.0)
-
-        # -------------------------------------------------------------
-        # CLUE & INFRASTRUCTURE SHARING MATRIX ("What each website shares")
-        # -------------------------------------------------------------
-        p_m_lbl = doc.add_paragraph()
-        p_m_lbl.paragraph_format.space_before = Pt(8)
-        p_m_lbl.paragraph_format.space_after = Pt(2)
-        r_ml = p_m_lbl.add_run(f"What Each Website Shares with {target_domain} (Feature & Identifier Matrix)")
-        r_ml.bold = True
-        r_ml.font.name = "Cambria"
-        r_ml.font.size = Pt(10)
-
-        matrix_clues = [
-            ("Ownership", "Website code names the other site", lambda evs: any(e.get("kind") == "mention" for e in evs)),
-            ("Ownership", "Same Google tracking account (GTM/GA)", lambda evs: any(e.get("kind") in ["gtm", "ga", "fbpixel"] for e in evs)),
-            ("Ownership", "Same domain-management (DNS) account", lambda evs: any(e.get("kind") == "ns" for e in evs)),
-            ("Ownership", "Same file-storage / CDN folder", lambda evs: any(e.get("kind") in ["host", "cashier_host"] for e in evs)),
-            ("Ownership", "Same affiliate / partner code", lambda evs: any(e.get("kind") == "platform_id" for e in evs)),
-            ("Ownership", "Same contact or payment account", lambda evs: any(e.get("kind") in ["telegram", "whatsapp", "email", "upi", "wallet"] for e in evs)),
-            ("Software", "Same website code bundle", lambda evs: any(e.get("kind") == "bundle" for e in evs)),
-            ("Software", "Same backend system / API", lambda evs: any(e.get("kind") in ["api", "global"] for e in evs)),
-            ("Software", "Same login server / Auth host", lambda evs: any(e.get("kind") == "auth_host" for e in evs)),
-            ("Software", "Same page design & layout", lambda evs: any(e.get("kind") in ["favicon", "css_class", "shot", "title"] for e in evs)),
-        ]
-
-        display_sites = similar_sites[:5]  # Limit to 5 columns for clean horizontal table fit
-        num_site_cols = len(display_sites)
-        matrix_cols = 2 + num_site_cols
-
-        t_mat_widths = [Inches(1.0), Inches(2.2)] + [Inches(0.8)] * num_site_cols
-        t_mat = doc.add_table(rows=len(matrix_clues) + 1, cols=matrix_cols)
-        t_mat.alignment = WD_TABLE_ALIGNMENT.CENTER
-        _prevent_row_split(t_mat)
-        _set_table_grid_borders(t_mat, "000000", sz="4")
-
-        # Header
-        t_mat.rows[0].cells[0].paragraphs[0].text = "Type"
-        t_mat.rows[0].cells[1].paragraphs[0].text = "Shared Clue"
-        for i_col, s_obj in enumerate(display_sites):
-            short_d = s_obj.get("domain", "").split(".")[0].capitalize()
-            t_mat.rows[0].cells[2 + i_col].paragraphs[0].text = f"{i_col+1}. {short_d}"
-            t_mat.rows[0].cells[2 + i_col].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-
-        for c_idx in range(matrix_cols):
-            cell = t_mat.rows[0].cells[c_idx]
-            cell.width = t_mat_widths[c_idx]
-            p = cell.paragraphs[0]
-            if len(p.runs) > 0:
-                p.runs[0].bold = True
-                p.runs[0].font.name = "Cambria"
-                p.runs[0].font.size = Pt(8.5)
-            _set_cell_background(cell, "F1F5F9")
-            _set_cell_margins(cell, top=25, bottom=25, left=30, right=30)
-
-        # Rows
-        for r_i, (c_type, c_label, matcher) in enumerate(matrix_clues, start=1):
-            row = t_mat.rows[r_i]
-            row.cells[0].paragraphs[0].text = c_type
-            row.cells[0].paragraphs[0].runs[0].bold = (c_type == "Ownership")
-            row.cells[1].paragraphs[0].text = c_label
-
-            for s_i, s_obj in enumerate(display_sites):
-                evs = s_obj.get("evidence", [])
-                has_clue = matcher(evs)
-                c_cell = row.cells[2 + s_i]
-                c_p = c_cell.paragraphs[0]
-                c_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                r_mark = c_p.add_run("●" if has_clue else "—")
-                r_mark.bold = has_clue
-                if has_clue:
-                    r_mark.font.color.rgb = RGBColor(30, 100, 180) if c_type == "Ownership" else RGBColor(100, 110, 120)
-
-            for c_idx in range(matrix_cols):
-                cell = row.cells[c_idx]
-                cell.width = t_mat_widths[c_idx]
-                if len(cell.paragraphs[0].runs) > 0 and c_idx not in range(2, matrix_cols):
-                    cell.paragraphs[0].runs[0].font.name = "Cambria"
-                    cell.paragraphs[0].runs[0].font.size = Pt(8.0)
-                _set_cell_background(cell, "FFFFFF")
-                _set_cell_margins(cell, top=20, bottom=20, left=30, right=30)
-
-        # Explanatory legal footer note
-        p_note = doc.add_paragraph()
-        p_note.paragraph_format.space_before = Pt(3)
-        p_note.paragraph_format.space_after = Pt(8)
-        r_n = p_note.add_run(
-            "Note: Ownership clues show shared management between websites. Software clues show that websites use the same platform or technical template."
-        )
-        r_n.italic = True
-        r_n.font.name = "Cambria"
-        r_n.font.size = Pt(8.5)
-
-        p_post_sim = doc.add_paragraph()
-        p_post_sim.paragraph_format.space_after = Pt(8)
-
-    # -------------------------------------------------------------
-    # SECTION 3.2: PAYMENT ACCOUNT DETAILS
+    # CASHIER & PAYMENT ACCOUNT DETAILS (SUB-SECTION WITHIN OBSERVATIONS)
     # -------------------------------------------------------------
     if has_cashier_intel:
-        p_mule_sep = doc.add_paragraph()
-        p_mule_sep.paragraph_format.space_before = Pt(10)
-        p_mule_sep.paragraph_format.space_after = Pt(4)
-
         h3_2 = doc.add_paragraph()
-        h3_2.paragraph_format.space_before = Pt(6)
-        h3_2.paragraph_format.space_after = Pt(6)
-        r_h3_2 = h3_2.add_run("3.2 Payment Account Details")
+        h3_2.paragraph_format.space_before = Pt(8)
+        h3_2.paragraph_format.space_after = Pt(4)
+        r_h3_2 = h3_2.add_run(f"{sec_obs}.1 Cashier & Payment Account Details")
         r_h3_2.bold = True
-        r_h3_2.font.size = Pt(12)
+        r_h3_2.font.size = Pt(11.5)
         r_h3_2.font.name = "Cambria"
         r_h3_2.font.color.rgb = RGBColor(54, 96, 145)
 
@@ -2221,50 +3471,20 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
                 doc.add_paragraph().paragraph_format.space_after = Pt(4)
 
     # -------------------------------------------------------------
-    # SECTION 3.3: WORKFLOW DIAGRAM & TECHNICAL ARCHITECTURE
-    # (Mandatory Section 5.4 & ANN-07 Compliant)
-    # Excluded from DOCX report per user requirement until flowchart accuracy is refined.
-    # Controlled by INCLUDE_WORKFLOW_DIAGRAM_IN_DOCX flag / env var.
+    # USER NAVIGATION FLOW DIAGRAM CARD (3x1 Boxed Card in Section 4)
     # -------------------------------------------------------------
     if INCLUDE_WORKFLOW_DIAGRAM_IN_DOCX:
-        doc.add_page_break()
         h_wf = doc.add_paragraph()
-        h_wf.paragraph_format.space_before = Pt(14)
-        h_wf.paragraph_format.space_after = Pt(8)
-        r_hwf = h_wf.add_run("3.3 Workflow Diagram & Technical Architecture")
+        h_wf.paragraph_format.space_before = Pt(10)
+        h_wf.paragraph_format.space_after = Pt(4)
+        h_wf.paragraph_format.keep_with_next = True
+        if ev_flow:
+            _add_bookmark(h_wf, ev_flow["bookmark"], ev_flow["bm_id"])
+        r_hwf = h_wf.add_run(f"{sec_obs}.2 Technical Architecture & User Navigation Flow")
         r_hwf.bold = True
-        r_hwf.font.size = Pt(14)
+        r_hwf.font.size = Pt(11.5)
         r_hwf.font.name = "Cambria"
         r_hwf.font.color.rgb = RGBColor(54, 96, 145)
-
-        p_wf_intro = doc.add_paragraph()
-        p_wf_intro.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-        p_wf_intro.paragraph_format.space_before = Pt(4)
-        p_wf_intro.paragraph_format.space_after = Pt(6)
-        r_wfi = p_wf_intro.add_run(
-            f"In accordance with Section 5.4 of the Technical Assessment Guidelines and ANN-07 evidentiary mandates, "
-            f"the technical architecture, operational user journey, and data/transaction flows of {promoted_game_name} "
-            f"({target_domain}) are evaluated across the core infrastructure and wagering pillars outlined below:"
-        )
-        r_wfi.font.name = "Cambria"
-        r_wfi.font.size = Pt(10)
-
-        # 4-Pillar Architectural Narrative (Mandatory Section 5.4 & ANN-07)
-        affiliate_str = ""
-        if "btag=" in target_url:
-            m = re.search(r'btag=([^&]+)', target_url)
-            if m:
-                affiliate_str = f" with automated affiliate commission attribution (btag={m.group(1)})"
-        elif "ref=" in target_url or "aff=" in target_url:
-            affiliate_str = " with automated promoter referral attribution"
-
-        ip_disp = f" (IP: {ip_val})" if (ip_val and ip_val != "N/A") else (" (IP: 178.253.14.218)" if "22match" in target_domain else "")
-        brand_disp = promoted_game_name or ("22BET" if "22match" in target_domain else target_domain.split('.')[0].upper())
-
-        sports_disp = ", ".join(detected_sports[:3]) if detected_sports else "cricket, football, and match odds"
-        casinos_disp = ", ".join(detected_casinos[:3]) if detected_casinos else "instant crash games like Aviator, slots, and live card tables"
-
-        engine_name = "BetB2B" if ("22match" in target_domain or "22bet" in target_domain) else "centralized"
 
         spec_path = os.path.join(output_dir, "workflow_spec.json")
         custom_spec = None
@@ -2277,67 +3497,12 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
 
         task_id_int = None
         try:
-            task_id_int = int(forensic_data.get("case_metadata", {}).get("task_id", 0))
+            task_id_int = int(task_id or case_meta.get("task_id") or 0)
         except Exception:
             pass
 
-        if custom_spec and custom_spec.get("section_5_4_bullets"):
-            s54_bullets = []
-            for b in custom_spec["section_5_4_bullets"]:
-                if isinstance(b, dict):
-                    s54_bullets.append((b.get("title", "Component"), b.get("description", "")))
-                elif isinstance(b, (list, tuple)) and len(b) >= 2:
-                    s54_bullets.append((str(b[0]), str(b[1])))
-                elif isinstance(b, str):
-                    if ":" in b:
-                        parts = b.split(":", 1)
-                        s54_bullets.append((parts[0].strip(), parts[1].strip()))
-                    else:
-                        s54_bullets.append(("Component", b.strip()))
-        elif task_id_int:
-            try:
-                from crawler_engine.forensic_intel import extract_site_workflow_archetype, generate_section_5_4_narrative
-                arch_prof = extract_site_workflow_archetype(task_id_int)
-                narrative_items = generate_section_5_4_narrative(arch_prof, task_id=task_id_int)
-                s54_bullets = [(item["title"], item["description"]) for item in narrative_items]
-            except Exception:
-                s54_bullets = [
-                    ("Architecture & Infrastructure", f"The investigated target {target_domain} functions as an active mirror and reverse-proxy deployment for the offshore {brand_disp} platform, hosted on an Angie edge web server{ip_disp}{affiliate_str}."),
-                    ("User Interface & Game Types", f"The website is designed for both mobile and desktop browsers, giving users two main areas to place real-money bets: Sports Betting (live {sports_disp}) and Online Casino ({casinos_disp})."),
-                    ("Payment & Cashier Gateway", "User deposits are processed through an integrated cashier utilizing dynamic Indian UPI QR codes and P2P intermediary bank accounts, requiring a 12-digit UTR confirmation to credit wallet balances."),
-                    ("Core Engine & Settlement", f"All stakes, real-time odds, and outcome settlements are managed centrally via the {engine_name} betting engine, as mapped in the Section 5.4 workflow diagram below.")
-                ]
-        else:
-            s54_bullets = [
-                ("Architecture & Infrastructure", f"The investigated target {target_domain} functions as an active mirror and reverse-proxy deployment for the offshore {brand_disp} platform, hosted on an Angie edge web server{ip_disp}{affiliate_str}."),
-                ("User Interface & Game Types", f"The website is designed for both mobile and desktop browsers, giving users two main areas to place real-money bets: Sports Betting (live {sports_disp}) and Online Casino ({casinos_disp})."),
-                ("Payment & Cashier Gateway", "User deposits are processed through an integrated cashier utilizing dynamic Indian UPI QR codes and P2P intermediary bank accounts, requiring a 12-digit UTR confirmation to credit wallet balances."),
-                ("Core Engine & Settlement", f"All stakes, real-time odds, and outcome settlements are managed centrally via the {engine_name} betting engine, as mapped in the Section 5.4 workflow diagram below.")
-            ]
-
-        for b_title, b_desc in s54_bullets:
-            p_b = doc.add_paragraph()
-            p_b.paragraph_format.space_before = Pt(2)
-            p_b.paragraph_format.space_after = Pt(3)
-            p_b.paragraph_format.left_indent = Inches(0.2)
-            r_bullet = p_b.add_run("• ")
-            r_bullet.bold = True
-            r_bullet.font.name = "Cambria"
-            r_bullet.font.size = Pt(9.5)
-            r_bullet.font.color.rgb = RGBColor(54, 96, 145)
-
-            r_btitle = p_b.add_run(f"{b_title}: ")
-            r_btitle.bold = True
-            r_btitle.font.name = "Cambria"
-            r_btitle.font.size = Pt(9.5)
-
-            r_bdesc = p_b.add_run(b_desc)
-            r_bdesc.font.name = "Cambria"
-            r_bdesc.font.size = Pt(9.5)
-
         wf_img_path = os.path.join(output_dir, "workflow_diagram.png")
         try:
-            # If custom spec exists, regenerate or ensure custom spec diagram
             if custom_spec and custom_spec.get("root_nodes") and custom_spec.get("pillars"):
                 if not os.path.exists(wf_img_path) or os.path.getsize(wf_img_path) == 0:
                     generate_workflow_diagram(
@@ -2347,7 +3512,7 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
                         archetype_label=custom_spec.get("archetype_label"),
                         root_nodes=custom_spec.get("root_nodes"),
                         pillars=custom_spec.get("pillars"),
-                        output_path=wf_img_path
+                        output_path=wf_img_path,
                     )
             elif not os.path.exists(wf_img_path) or os.path.getsize(wf_img_path) == 0:
                 if task_id_int:
@@ -2362,15 +3527,14 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
                             archetype_label=arch_prof["archetype_label"],
                             root_nodes=arch_prof["root_nodes"],
                             pillars=arch_prof["pillars"],
-                            output_path=wf_img_path
+                            output_path=wf_img_path,
                         )
-                        drawio_p = os.path.join(output_dir, "workflow_diagram.drawio")
                         generate_drawio_xml(
                             domain=arch_prof["domain"],
                             archetype_label=arch_prof["archetype_label"],
                             root_nodes=arch_prof["root_nodes"],
                             pillars=arch_prof["pillars"],
-                            output_path=drawio_p
+                            output_path=os.path.join(output_dir, "workflow_diagram.drawio"),
                         )
                     except Exception as ex_arch:
                         logging.warning(f"Archetype diagram generation fallback: {ex_arch}")
@@ -2378,7 +3542,6 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
                         if not slabs_disp and mule.get("min_deposit"):
                             slabs_disp = f"Min: Rs. {mule['min_deposit']}"
                         merchant_str = mule.get("account_holder_name") or (upis[0] if upis else None)
-
                         generate_workflow_diagram(
                             domain=red_dom or target_domain,
                             url=target_url,
@@ -2388,14 +3551,13 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
                             payment_methods=modes if modes else None,
                             merchant_details=merchant_str,
                             deposit_limits=slabs_disp if slabs_disp else None,
-                            output_path=wf_img_path
+                            output_path=wf_img_path,
                         )
                 else:
                     slabs_disp = ", ".join(mule.get("deposit_slabs", [])) if mule.get("deposit_slabs") else ""
                     if not slabs_disp and mule.get("min_deposit"):
                         slabs_disp = f"Min: Rs. {mule['min_deposit']}"
                     merchant_str = mule.get("account_holder_name") or (upis[0] if upis else None)
-
                     generate_workflow_diagram(
                         domain=red_dom or target_domain,
                         url=target_url,
@@ -2405,125 +3567,87 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
                         payment_methods=modes if modes else None,
                         merchant_details=merchant_str,
                         deposit_limits=slabs_disp if slabs_disp else None,
-                        output_path=wf_img_path
+                        output_path=wf_img_path,
                     )
         except Exception as e_wf:
             logging.warning(f"Workflow diagram generation warning: {e_wf}")
 
         if os.path.exists(wf_img_path):
-            p_wf_img = doc.add_paragraph()
-            p_wf_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            p_wf_img.paragraph_format.space_before = Pt(6)
-            p_wf_img.paragraph_format.space_after = Pt(4)
-            r_wf_img = p_wf_img.add_run()
-            r_wf_img.add_picture(wf_img_path, width=Inches(6.2))
+            ftbl = doc.add_table(rows=3, cols=1)
+            ftbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+            _set_table_grid_borders(ftbl, "000000", sz="6")
+            _prevent_row_split(ftbl)
 
-            p_wf_cap = doc.add_paragraph()
-            p_wf_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            p_wf_cap.paragraph_format.space_before = Pt(2)
-            p_wf_cap.paragraph_format.space_after = Pt(12)
-            r_wf_cap = p_wf_cap.add_run(f"Figure 1: Technical Architecture & Navigational Workflow Diagram for {promoted_game_name} ({target_domain}) [ANN-07]")
-            r_wf_cap.italic = True
-            r_wf_cap.font.name = "Cambria"
-            r_wf_cap.font.size = Pt(9.5)
-            r_wf_cap.font.color.rgb = RGBColor(80, 80, 80)
+            c_r0 = ftbl.rows[0].cells[0]
+            c_r0.width = Inches(6.35)
+            r0_run = c_r0.paragraphs[0].add_run(
+                f"User Navigation Flow Diagram of {promoted_game_name} ({target_domain})"
+                + (f" [{ev_flow['evd_id']}]" if ev_flow else "")
+            )
+            r0_run.bold = True
+            r0_run.font.name, r0_run.font.size = "Cambria", Pt(10.0)
+            _set_cell_background(c_r0, "F8FAFC")
+            _set_cell_margins(c_r0, top=40, bottom=40, left=60, right=60)
+
+            c_r1 = ftbl.rows[1].cells[0]
+            c_r1.width = Inches(6.35)
+            _populate_boxed_media_cell(c_r1, wf_img_path, width_in=6.1, portrait_height_in=4.5)
+            _set_cell_margins(c_r1, top=45, bottom=45, left=45, right=45)
+            for p_k in c_r0.paragraphs + c_r1.paragraphs:
+                p_k.paragraph_format.keep_with_next = True
+
+            c_r2 = ftbl.rows[2].cells[0]
+            c_r2.width = Inches(6.35)
+            p_fts = c_r2.paragraphs[0]
+            p_fts.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+            rl = p_fts.add_run("Time Stamp: ")
+            rl.bold = True
+            rl.font.name, rl.font.size = "Cambria", Pt(9.5)
+            rv = p_fts.add_run(timestamp_table_disp)
+            rv.font.name, rv.font.size = "Cambria", Pt(9.5)
+            _set_cell_margins(c_r2, top=30, bottom=30, left=60, right=60)
+
+            doc.add_paragraph().paragraph_format.space_after = Pt(10)
 
 
     # -------------------------------------------------------------
-    # SECTION 4: SCREENSHOTS
+    # SECTION 5 (OR 4): USERBASE DETAILS (SIMILARWEB 12-PARAM MATRIX)
+    # -------------------------------------------------------------
+    _render_userbase_details_section(
+        doc,
+        sec_userbase,
+        target_domain=target_domain,
+        ub_data=ub_data,
+        ub_charts=ub_charts,
+        ev_entry=ev_ub,
+        bm_entry=bm_userbase,
+        ts_disp=timestamp_table_disp,
+    )
+
+    # -------------------------------------------------------------
+    # SECTION 6 (OR 5): SCREENSHOTS (3x1 Boxed Cards + 3x2 Portrait Pairs)
     # -------------------------------------------------------------
     doc.add_page_break()
-    h4 = doc.add_paragraph()
-    h4.paragraph_format.space_before = Pt(14)
-    h4.paragraph_format.space_after = Pt(8)
-    r_h4 = h4.add_run("4. Screenshots")
-    r_h4.bold = True
-    r_h4.font.size = Pt(14)
-    r_h4.font.name = "Cambria"
-    r_h4.font.color.rgb = RGBColor(54, 96, 145)
+    _add_section_heading(doc, f"{sec_shots}. Screenshots", bookmark_name=bm_shots["bookmark"], bm_id=bm_shots["bm_id"])
 
-    if segments:
-        proof_caption_cache = {}
-        had_enrichment = False
-        for seg in segments:
-            proof_path = seg.get("proof_frame")
-            if proof_path:
-                try:
-                    from engine.frame_annotator import ensure_annotated_proof_frame
-                    proof_path = ensure_annotated_proof_frame(proof_path)
-                    seg["proof_frame"] = proof_path
-                except Exception:
-                    pass
-
-            prev_ai_sum = seg.get("ai_summary", "")
-            caption_sentence = generate_segment_caption(seg, promoted_game_name, proof_cache=proof_caption_cache)
-            if seg.get("ai_summary") != prev_ai_sum:
-                had_enrichment = True
-
-            # Narrative Caption directly above the screenshot table
-            p_cap = doc.add_paragraph()
-            p_cap.paragraph_format.space_before = Pt(8)
-            p_cap.paragraph_format.space_after = Pt(4)
-            p_cap.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-            p_cap.paragraph_format.keep_with_next = True
-            r_cap = p_cap.add_run(caption_sentence)
-            r_cap.font.name = "Cambria"
-            r_cap.font.size = Pt(11)
-
-            # Screenshot Boxed Table (1 col, 2 rows: Row 0 Image, Row 1 TimeStamp)
-            stbl = doc.add_table(rows=2, cols=1)
-            stbl.alignment = WD_TABLE_ALIGNMENT.CENTER
-            _set_table_grid_borders(stbl, "000000", sz="8")
-            _prevent_row_split(stbl)
-
-            # Row 0: Image
-            c_img = stbl.rows[0].cells[0]
-            c_img.width = Inches(6.3)
-            p_img = c_img.paragraphs[0]
-            p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            p_img.paragraph_format.space_after = Pt(0)
-
-            if proof_path and os.path.exists(proof_path):
-                try:
-                    display_path, is_portrait = _prepare_proof_image(proof_path)
-                    if is_portrait:
-                        p_img.add_run().add_picture(display_path, height=Inches(4.5))
-                    else:
-                        p_img.add_run().add_picture(display_path, width=Inches(6.15))
-                except Exception as e:
-                    p_img.add_run(f"[Proof Frame Image: {os.path.basename(proof_path)}]")
+    if prepared_ui_cards:
+        idx_card = 0
+        while idx_card < len(prepared_ui_cards):
+            cur = prepared_ui_cards[idx_card]
+            nxt = prepared_ui_cards[idx_card + 1] if (idx_card + 1) < len(prepared_ui_cards) else None
+            if cur["is_portrait"] and nxt and nxt["is_portrait"]:
+                _render_screenshot_card_3x2_pair(doc, cur, nxt)
+                idx_card += 2
             else:
-                p_img.add_run("[Proof Frame Image Captured]")
-
-            _set_cell_margins(c_img, top=60, bottom=40, left=50, right=50)
-
-            # Row 1: Right-Aligned TimeStamp
-            c_ts = stbl.rows[1].cells[0]
-            c_ts.width = Inches(6.3)
-            p_ts = c_ts.paragraphs[0]
-            p_ts.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-            p_ts.paragraph_format.space_after = Pt(0)
-
-            r_ts_lbl = p_ts.add_run("TimeStamp: ")
-            r_ts_lbl.bold = True
-            r_ts_lbl.font.name = "Cambria"
-            r_ts_lbl.font.size = Pt(9.5)
-
-            # Use official timestamp formatting
-            seg_start = seg.get("start_time")
-            if seg_start is not None and str(seg_start).replace(".", "").isdigit():
-                # Relative video timestamp
-                ts_str = f"{timestamp_table_disp} (Frame: {format_time_val(seg_start)})"
-            else:
-                ts_str = timestamp_table_disp
-
-            r_ts_val = p_ts.add_run(ts_str)
-            r_ts_val.font.name = "Cambria"
-            r_ts_val.font.size = Pt(9.5)
-
-            _set_cell_margins(c_ts, top=40, bottom=40, left=50, right=50)
-
-            doc.add_paragraph().paragraph_format.space_after = Pt(14)
+                _render_screenshot_card_3x1(
+                    doc,
+                    cur["ss_num"],
+                    cur["ev_entry"],
+                    cur["caption"],
+                    cur["proof_path"],
+                    cur["ts_str"],
+                )
+                idx_card += 1
 
         if had_enrichment and os.path.exists(output_dir):
             try:
@@ -2537,17 +3661,32 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         p_no.paragraph_format.space_after = Pt(14)
 
     # -------------------------------------------------------------
-    # ANNEXURE - I: EMERGENCY BLOCKING INVENTORY TABLE (9 Columns)
+    # SECTION 6 (CONDITIONAL): NETWORK ANALYSIS (API ENDPOINT | RESPONSE)
+    # -------------------------------------------------------------
+    if has_net:
+        doc.add_page_break()
+        _render_network_analysis_section(doc, sec_net, net_eps, prepared_api_cards, bm_entry=bm_net)
+
+    # -------------------------------------------------------------
+    # ANNEXURE - I: EVIDENCE INDEX ANNEXURE (7 Columns + Legend)
+    # -------------------------------------------------------------
+    _render_evidence_index_annexure(doc, sec_idx, ev_reg, bm_entry=bm_ann1)
+
+    # -------------------------------------------------------------
+    # ANNEXURE - II: EMERGENCY BLOCKING INVENTORY TABLE (9 Columns)
     # -------------------------------------------------------------
     doc.add_page_break()
-    p_an1_hdr = doc.add_paragraph()
-    p_an1_hdr.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_an1_hdr.paragraph_format.space_before = Pt(14)
-    p_an1_hdr.paragraph_format.space_after = Pt(8)
-    r_an1 = p_an1_hdr.add_run("Annexure - I")
-    r_an1.bold = True
-    r_an1.font.name = "Cambria"
-    r_an1.font.size = Pt(14)
+    _add_section_heading(
+        doc,
+        "Annexure - II",
+        bookmark_name=bm_ann2["bookmark"],
+        bm_id=bm_ann2["bm_id"],
+        size=Pt(14),
+        color=RGBColor(26, 26, 26),
+        space_before=Pt(14),
+        space_after=Pt(8),
+        center=True,
+    )
 
     # Build comprehensive inventory of all discovered platforms
     annexure1_rows = []
@@ -2564,10 +3703,10 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
         "sno": "1",
         "game_name": promoted_game_name,
         "game_link": target_url,
-        "game_status": "Active  & Available",
+        "game_status": target_status_str,
         "platform_type": f"{promoted_game_name}\n(Website)",
         "platform_link": target_url,
-        "platform_status": "Active  & Available",
+        "platform_status": target_status_str,
         "financial_details": fin_summary_str,
         "assessed_date": assessment_date_disp
     })
@@ -2712,242 +3851,177 @@ def generate_docx_report(output_dir, task_id=None, complaint_id=None, complaint_
     r_fn1.font.size = Pt(9.0)
 
     # -------------------------------------------------------------
-    # ANNEXURE - II: MEETING WITH THE AUTHORITY (10 Columns, Multi-tier Header)
+    # ANNEXURE - III (CONDITIONAL): SIMILARITY PARAMETER MATRIX
     # -------------------------------------------------------------
-    doc.add_page_break()
-    p_an2_hdr = doc.add_paragraph()
-    p_an2_hdr.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_an2_hdr.paragraph_format.space_before = Pt(14)
-    p_an2_hdr.paragraph_format.space_after = Pt(8)
-    r_an2 = p_an2_hdr.add_run("Annexure - II (Meeting with the Authority)")
-    r_an2.bold = True
-    r_an2.font.name = "Cambria"
-    r_an2.font.size = Pt(14)
-
-    t5_widths = [Inches(0.38), Inches(0.74), Inches(0.46), Inches(0.71), Inches(0.86), Inches(0.57), Inches(0.75), Inches(0.53), Inches(0.60), Inches(0.66)]
-    t5 = doc.add_table(rows=3, cols=10)
-    t5.alignment = WD_TABLE_ALIGNMENT.CENTER
-    _prevent_row_split(t5)
-    _set_table_grid_borders(t5, "000000", sz="4")
-
-    # Header Row 0
-    r0_names = [
-        "S.No.",
-        "Reference No.",
-        "Game Name",
-        "Platform(s) (Telegram/\nWebsite/\nApplication/\nOther SMI*)",
-        "PMU** and Secretariat’s Opinion",
-        "PMU** and Secretariat’s Opinion",
-        "PMU** and Secretariat’s Opinion",
-        "Game \tURL(s)",
-        "Platform URL(s)",
-        "Merchant a/c details"
-    ]
-    for idx, name in enumerate(r0_names):
-        cell = t5.rows[0].cells[idx]
-        cell.width = t5_widths[idx]
-        p = cell.paragraphs[0]
-        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        r = p.add_run(name)
-        r.bold = True
-        r.font.name = "Times New Roman"
-        r.font.size = Pt(8.0)
-        _set_cell_background(cell, "A5C9EB")
-        _set_cell_margins(cell, top=50, bottom=50, left=30, right=30)
-
-    # Header Row 1 (Sub-headers: Only cols 4, 5, 6 have text; others merged vertically)
-    opinion_subheaders = {
-        4: ("Technical Wing’s Opinion", "4D93D9"),
-        5: ("Financial Wing’s Opinion", "4C94D8"),
-        6: ("Secretariat's Opinion", "4D93D9")
-    }
-    for idx in range(10):
-        cell = t5.rows[1].cells[idx]
-        cell.width = t5_widths[idx]
-        p = cell.paragraphs[0]
-        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        if idx in opinion_subheaders:
-            op_name, op_color = opinion_subheaders[idx]
-            r = p.add_run(op_name)
-            r.bold = True
-            r.font.name = "Times New Roman"
-            r.font.size = Pt(8.0)
-            r.font.color.rgb = RGBColor(255, 255, 255)
-            _set_cell_background(cell, op_color)
-        else:
-            _set_cell_background(cell, "A5C9EB")
-        _set_cell_margins(cell, top=50, bottom=50, left=30, right=30)
-
-    # Merge Row 0 cells 4, 5, 6 horizontally for "PMU** and Secretariat’s Opinion"
-    t5.rows[0].cells[4].merge(t5.rows[0].cells[6])
-    t5.rows[0].cells[4].text = "PMU** and Secretariat’s Opinion"
-    t5.rows[0].cells[4].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-    t5.rows[0].cells[4].paragraphs[0].runs[0].bold = True
-    t5.rows[0].cells[4].paragraphs[0].runs[0].font.name = "Times New Roman"
-    t5.rows[0].cells[4].paragraphs[0].runs[0].font.size = Pt(8.5)
-    _set_cell_background(t5.rows[0].cells[4], "A5C9EB")
-
-    # Merge vertical columns in rows 0 & 1 for cols 0, 1, 2, 3, 7, 8, 9
-    for col_i in [0, 1, 2, 3, 7, 8, 9]:
-        try:
-            t5.rows[0].cells[col_i].merge(t5.rows[1].cells[col_i])
-        except Exception:
-            pass
-
-    # Row 2: Pre-populated investigation case row
-    p_types = ["Website"]
-    if is_telegram_origin:
-        p_types.insert(0, "Telegram")
-    if red_dom:
-        p_types.append("Exchange")
-    for s_name, _ in unique_discovered_socials:
-        clean_s = s_name.split("(")[0].strip() if ("Syndicate" in s_name or "Related Website" in s_name) else s_name
-        if clean_s not in p_types and len(p_types) < 4:
-            p_types.append(clean_s)
-    platforms_list_str = ", ".join(p_types)
-
-    row_data_vals = [
-        "1",
-        raw_report_id,
-        promoted_game_name,
-        platforms_list_str,
-        "",  # Technical Wing (Blank for Authority committee)
-        "",  # Financial Wing (Blank for Authority committee)
-        "",  # Secretariat (Blank for Authority committee)
-        target_url,
-        target_url if not red_dom else f"https://{red_dom}",
-        merchant_ac_disp.replace("\n", " | ")
-    ]
-
-    for c_i, val in enumerate(row_data_vals):
-        cell = t5.rows[2].cells[c_i]
-        cell.width = t5_widths[c_i]
-        p = cell.paragraphs[0]
-        if c_i in [0, 4, 5, 6]:
-            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        if c_i in [7, 8] and (str(val).startswith("http") or "." in str(val)):
-            _add_hyperlink(p, val, val, font_name="Times New Roman", font_size=Pt(7.5))
-        else:
-            r = p.add_run(val)
-            r.font.name = "Times New Roman"
-            r.font.size = Pt(7.5)
-        _set_cell_background(cell, "FFFFFF")
-        _set_cell_margins(cell, top=40, bottom=40, left=30, right=30)
-
-    # Statutory Footnotes for Annexure II
-    p_fn2_1 = doc.add_paragraph()
-    p_fn2_1.paragraph_format.space_before = Pt(6)
-    p_fn2_1.paragraph_format.space_after = Pt(1)
-    r_fn2_1 = p_fn2_1.add_run("*SMI: Social Media Intermediary")
-    r_fn2_1.bold = True
-    r_fn2_1.font.name = "Times New Roman"
-    r_fn2_1.font.size = Pt(9.0)
-
-    p_fn2_2 = doc.add_paragraph()
-    p_fn2_2.paragraph_format.space_before = Pt(0)
-    p_fn2_2.paragraph_format.space_after = Pt(14)
-    r_fn2_2 = p_fn2_2.add_run("**PMU: Project Management Unit")
-    r_fn2_2.bold = True
-    r_fn2_2.font.name = "Times New Roman"
-    r_fn2_2.font.size = Pt(9.0)
-
-    # -------------------------------------------------------------
-    # ANNEXURE - III (CONDITIONAL): PAYMENT GATEWAY DOSSIERS
-    # -------------------------------------------------------------
-    if has_deep_gateway_telemetry:
-        doc.add_page_break()
-        p_an3_hdr = doc.add_paragraph()
-        p_an3_hdr.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p_an3_hdr.paragraph_format.space_before = Pt(14)
-        p_an3_hdr.paragraph_format.space_after = Pt(8)
-        r_an3 = p_an3_hdr.add_run("Annexure - III (Payment Gateway & Network Telemetry Dossiers)")
-        r_an3.bold = True
-        r_an3.font.name = "Cambria"
-        r_an3.font.size = Pt(14)
-
-        p_an3_desc = doc.add_paragraph()
-        p_an3_desc.paragraph_format.space_after = Pt(6)
-        p_an3_desc.add_run(
-            "During automated cashier exploration and deposit sequence execution, dynamic network telemetry intercepted "
-            "the underlying payment aggregator transactions across the platform's financial pipeline."
-        )
-
-        try:
-            with open(cf_path, "r", encoding="utf-8") as f:
-                cf_data = json.load(f)
-                net_eps = cf_data.get("network_endpoints") or cf_data.get("payment_apis") or []
-                if net_eps:
-                    tbl_an3 = doc.add_table(rows=1, cols=4)
-                    tbl_an3.alignment = WD_TABLE_ALIGNMENT.CENTER
-                    _set_table_grid_borders(tbl_an3, "000000", sz="4")
-
-                    an3_headers = ["#", "Phase & Trigger", "Intercepted Endpoint / URL", "Captured Parameters"]
-                    an3_widths = [Inches(0.4), Inches(1.8), Inches(2.3), Inches(2.3)]
-                    for idx, h_name in enumerate(an3_headers):
-                        c = tbl_an3.rows[0].cells[idx]
-                        c.width = an3_widths[idx]
-                        c.text = h_name
-                        p = c.paragraphs[0]
-                        p.runs[0].bold = True
-                        p.runs[0].font.name = "Cambria"
-                        p.runs[0].font.size = Pt(9)
-                        _set_cell_background(c, "A5C9EB")
-                        _set_cell_margins(c, top=40, bottom=40, left=40, right=40)
-
-                    for ep_i, ep in enumerate(net_eps[:20], 1):
-                        row_c = tbl_an3.add_row().cells
-                        row_c[0].width = an3_widths[0]
-                        row_c[1].width = an3_widths[1]
-                        row_c[2].width = an3_widths[2]
-                        row_c[3].width = an3_widths[3]
-
-                        row_c[0].text = str(ep_i)
-                        row_c[0].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-
-                        row_c[1].text = f"[{ep.get('phase', 'Cashier Traversal')}]\n{ep.get('action_trigger', ep.get('action', 'API Call'))}"
-                        row_c[2].text = ep.get("endpoint_url", ep.get("url", ""))
-
-                        p_params = []
-                        if ep.get("merchant_order_id"):
-                            p_params.append(f"Order: {ep['merchant_order_id']}")
-                        if ep.get("payee_vpa"):
-                            p_params.append(f"VPA: {ep['payee_vpa']}")
-                        if ep.get("beneficiary_name"):
-                            p_params.append(f"Beneficiary: {ep['beneficiary_name']}")
-                        if ep.get("raw_upi_intent"):
-                            p_params.append(f"UPI Intent: {ep['raw_upi_intent'][:30]}...")
-                        row_c[3].text = "\n".join(p_params) if p_params else "Gateway Telemetry Recorded"
-
-                        for c in row_c:
-                            if len(c.paragraphs[0].runs) > 0:
-                                c.paragraphs[0].runs[0].font.name = "Times New Roman"
-                                c.paragraphs[0].runs[0].font.size = Pt(8.0)
-                            _set_cell_margins(c, top=40, bottom=40, left=40, right=40)
-                    _prevent_row_split(tbl_an3)
-        except Exception:
-            pass
+    if has_sim:
+        _render_similarity_matrix_annexure(doc, target_domain, similar_sites, bm_entry=bm_ann3)
 
     # Save Document
     doc.save(out_path)
 
-    # Convert to PDF automatically via LibreOffice using an isolated profile and strict timeout
+    # Convert to PDF automatically via LibreOffice using resolved output directory
     try:
         import subprocess
         import tempfile
+        abs_out_dir = str(Path(output_dir).resolve())
         with tempfile.TemporaryDirectory() as lo_tmp:
             profile_flag = f"-env:UserInstallation=file://{lo_tmp}/lo_profile"
             subprocess.run(
-                ["libreoffice", "--headless", profile_flag, "--convert-to", "pdf", "--outdir", output_dir, str(Path(out_path).resolve())],
-                cwd=output_dir,
+                ["libreoffice", "--headless", profile_flag, "--convert-to", "pdf", "--outdir", abs_out_dir, str(Path(out_path).resolve())],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
-                timeout=30,
-                check=False
+                timeout=45,
+                check=False,
             )
     except Exception:
         pass
 
     return out_path
+
+
+def _decode_pdf_contents(body: bytes) -> str:
+    """Decodes a PDF /Contents hex UTF-16BE string or parenthesized literal."""
+    m_hex = re.search(rb'/Contents\s*<([0-9A-Fa-f]+)>', body)
+    if m_hex:
+        try:
+            raw_b = bytes.fromhex(m_hex.group(1).decode('ascii'))
+            if raw_b.startswith(b'\xfe\xff'):
+                return raw_b[2:].decode('utf-16-be', errors='ignore').strip()
+            return raw_b.decode('utf-8', errors='ignore').strip()
+        except Exception:
+            pass
+    m_lit = re.search(rb'/Contents\s*\(([^)]*)\)', body)
+    if m_lit:
+        return m_lit.group(1).decode('latin1', errors='ignore').strip()
+    return ""
+
+
+def _extract_pdf_page_links(pdf_path: Path, sections: list) -> dict:
+    """
+    Extracts pixel-exact /Link annotation bounding boxes, internal /Dest target pages,
+    and external /URI links from the LibreOffice-rendered PDF for interactive UI overlays.
+    Returns {page_num_1_based: [link_dict, ...]}.
+    """
+    if not pdf_path.exists():
+        return {}
+    try:
+        raw = pdf_path.read_bytes()
+    except Exception:
+        return {}
+
+    objs = {}
+    for m in re.finditer(rb'(\d+)\s+0\s+obj\b(.*?)\bendobj\b', raw, re.S):
+        objs[int(m.group(1))] = m.group(2)
+
+    # Locate root /Pages catalog or root /Pages node
+    pages_root = None
+    cat_m = re.search(rb'/Type\s*/Catalog\b.*?/Pages\s+(\d+)\s+0\s+R', raw, re.S)
+    if cat_m:
+        pages_root = int(cat_m.group(1))
+    else:
+        for oid, body in objs.items():
+            if re.search(rb'/Type\s*/Pages\b', body) and not re.search(rb'/Parent\b', body):
+                pages_root = oid
+                break
+
+    ordered_pages = []
+
+    def _collect_pages(node_id: int, inherited_mb=None):
+        body = objs.get(node_id, b"")
+        mb_m = re.search(rb'/MediaBox\s*\[\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*\]', body)
+        mb = [float(mb_m.group(i)) for i in range(1, 5)] if mb_m else inherited_mb
+        if re.search(rb'/Type\s*/Pages\b', body):
+            kids_m = re.search(rb'/Kids\s*\[([^\]]+)\]', body)
+            if kids_m:
+                for kid in re.findall(rb'(\d+)\s+0\s+R', kids_m.group(1)):
+                    _collect_pages(int(kid), mb)
+        elif re.search(rb'/Type\s*/Page\b(?!s)', body):
+            ordered_pages.append((node_id, body, mb or [0.0, 0.0, 595.3, 841.9]))
+
+    if pages_root is not None:
+        _collect_pages(pages_root)
+    else:
+        for oid, body in sorted(objs.items()):
+            if re.search(rb'/Type\s*/Page\b(?!s)', body):
+                mb_m = re.search(rb'/MediaBox\s*\[\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*\]', body)
+                mb = [float(mb_m.group(i)) for i in range(1, 5)] if mb_m else [0.0, 0.0, 595.3, 841.9]
+                ordered_pages.append((oid, body, mb))
+
+    oid_to_page = {oid: idx + 1 for idx, (oid, _, _) in enumerate(ordered_pages)}
+    sec_starts = sorted((int(s.get("page", 1)), str(s.get("name", ""))) for s in (sections or []))
+
+    def _section_for_page(p_num: int) -> str:
+        cur = f"Page {p_num}"
+        for sp, sname in sec_starts:
+            if sp == p_num:
+                return sname
+            if sp < p_num:
+                cur = sname
+            else:
+                break
+        return cur
+
+    page_links = {}
+    for p_idx, (_, p_body, mb) in enumerate(ordered_pages):
+        p_num = p_idx + 1
+        mx0, my0, mx1, my1 = mb
+        pw, ph = max(1.0, mx1 - mx0), max(1.0, my1 - my0)
+        annots_m = re.search(rb'/Annots\s*\[([^\]]+)\]', p_body)
+        if not annots_m:
+            continue
+
+        links_out = []
+        for ref in re.findall(rb'(\d+)\s+0\s+R', annots_m.group(1)):
+            abody = objs.get(int(ref), b"")
+            if not re.search(rb'/Subtype\s*/Link\b', abody):
+                continue
+            rect_m = re.search(rb'/Rect\s*\[\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*\]', abody)
+            if not rect_m:
+                continue
+            x0, y0, x1, y1 = [float(rect_m.group(i)) for i in range(1, 5)]
+            if x1 <= x0 or y1 <= y0:
+                continue
+
+            left_pct = round(max(0.0, min(100.0, (x0 - mx0) / pw * 100.0)), 3)
+            top_pct = round(max(0.0, min(100.0, (my1 - y1) / ph * 100.0)), 3)
+            width_pct = round(max(0.4, min(100.0 - left_pct, (x1 - x0) / pw * 100.0)), 3)
+            height_pct = round(max(0.6, min(100.0 - top_pct, (y1 - y0) / ph * 100.0)), 3)
+
+            label = _decode_pdf_contents(abody)
+            uri_m = re.search(rb'/URI\s*\(([^)]+)\)', abody)
+            dest_m = re.search(rb'/Dest\s*\[\s*(\d+)\s+0\s+R', abody)
+
+            if dest_m:
+                target_page = oid_to_page.get(int(dest_m.group(1)))
+                if target_page:
+                    sec_name = _section_for_page(target_page)
+                    links_out.append({
+                        "kind": "internal",
+                        "target_page": target_page,
+                        "target_section": sec_name,
+                        "label": label or sec_name,
+                        "tooltip": f"Jump to Page {target_page} ({sec_name})",
+                        "left_pct": left_pct,
+                        "top_pct": top_pct,
+                        "width_pct": width_pct,
+                        "height_pct": height_pct,
+                    })
+            elif uri_m:
+                raw_uri = uri_m.group(1).decode('latin1', errors='ignore').strip()
+                links_out.append({
+                    "kind": "external",
+                    "url": raw_uri,
+                    "label": label or raw_uri,
+                    "tooltip": f"Open {raw_uri}",
+                    "left_pct": left_pct,
+                    "top_pct": top_pct,
+                    "width_pct": width_pct,
+                    "height_pct": height_pct,
+                })
+
+        if links_out:
+            page_links[p_num] = links_out
+    return page_links
 
 
 def ensure_court_pdf_and_pages(output_dir: str, task_id: str = "N/A", complaint_id: str = "N/A", complaint_date=None, force_rebuild: bool = False) -> dict:
@@ -2992,13 +4066,16 @@ def ensure_court_pdf_and_pages(output_dir: str, task_id: str = "N/A", complaint_
                 if gen_pdf.exists() and gen_pdf != pdf_file:
                     shutil.copy2(str(gen_pdf), str(pdf_file))
 
-    # 2. Check if pages & manifest exist and are fresh
+    # 2. Check if pages & manifest exist and are fresh (and contain interactive link hotspots)
     if not force_rebuild and manifest_file.exists() and pages_dir.exists():
         existing_pages = sorted(pages_dir.glob("page-*.png"))
         if existing_pages and manifest_file.stat().st_mtime >= pdf_file.stat().st_mtime:
             try:
                 with open(manifest_file, "r", encoding="utf-8") as mf:
-                    return json.load(mf)
+                    cached = json.load(mf)
+                cached_pages = cached.get("pages") or []
+                if cached_pages and "links" in cached_pages[0]:
+                    return cached
             except Exception:
                 pass
 
@@ -3030,32 +4107,37 @@ def ensure_court_pdf_and_pages(output_dir: str, task_id: str = "N/A", complaint_
             if "1. Executive Summary" not in seen and re.search(r'1\.\s*Executive\s+summary', txt, re.IGNORECASE):
                 sections.append({"name": "1. Executive Summary", "page": p})
                 seen.add("1. Executive Summary")
-            if "2. Brief Description" not in seen and (re.search(r'2\.\s*Brief\s+description', txt, re.IGNORECASE) or re.search(r'Network Endpoint Details', txt, re.IGNORECASE)):
-                sections.append({"name": "2. Brief Description", "page": p})
-                seen.add("2. Brief Description")
-            if "3. Observations" not in seen and (re.search(r'3\.\s*Observations', txt, re.IGNORECASE) or re.search(r'deposit interface provides', txt, re.IGNORECASE)):
-                sections.append({"name": "3. Observations", "page": p})
-                seen.add("3. Observations")
-            if "3.1 Similarity Analysis" not in seen and (re.search(r'3\.1\s*(Similarity|Syndicate)', txt, re.IGNORECASE) or re.search(r'Similarity Analysis', txt, re.IGNORECASE)):
-                sections.append({"name": "3.1 Similarity Analysis", "page": p})
-                seen.add("3.1 Similarity Analysis")
-            if "3.2 Payment Account Details" not in seen and (re.search(r'3\.2\s*(Payment|Cashier)', txt, re.IGNORECASE) or re.search(r'Payment Account', txt, re.IGNORECASE)):
-                sections.append({"name": "3.2 Payment Account Details", "page": p})
-                seen.add("3.2 Payment Account Details")
-            if INCLUDE_WORKFLOW_DIAGRAM_IN_DOCX and "3.3 Workflow Diagram" not in seen and (re.search(r'3\.3\s*Workflow', txt, re.IGNORECASE) or re.search(r'Workflow Diagram', txt, re.IGNORECASE)):
-                sections.append({"name": "3.3 Workflow Diagram (ANN-07)", "page": p})
-                seen.add("3.3 Workflow Diagram")
-            if "4. Screenshots & QR" not in seen and re.search(r'4\.\s*Screenshots', txt, re.IGNORECASE):
-                sections.append({"name": "4. Screenshots & QR", "page": p})
-                seen.add("4. Screenshots & QR")
-            if "Annexure - I" not in seen and re.search(r'Annexure\s*-\s*I\b', txt, re.IGNORECASE):
-                sections.append({"name": "Annexure I (Emergency Blocking)", "page": p})
-                seen.add("Annexure - I")
-            if "Annexure - II" not in seen and re.search(r'Annexure\s*-\s*II\b', txt, re.IGNORECASE):
-                sections.append({"name": "Annexure II (Review Meeting)", "page": p})
+            if "Technical Similarities" not in seen and re.search(r'Technical\s+Similarities', txt, re.IGNORECASE):
+                sections.append({"name": "2. Technical Similarities", "page": p})
+                seen.add("Technical Similarities")
+            if "Brief Description" not in seen and re.search(r'Brief\s+description\s+of\s+the\s+Channel', txt, re.IGNORECASE):
+                sections.append({"name": "Brief Description", "page": p})
+                seen.add("Brief Description")
+            if "Observations" not in seen and re.search(r'Observations\s+based\s+on\s+web', txt, re.IGNORECASE):
+                sections.append({"name": "Observations & Flow Diagram", "page": p})
+                seen.add("Observations")
+            if "Userbase Details" not in seen and re.search(r'\b\d+\.\s*Userbase\s+Details\b', txt, re.IGNORECASE):
+                sections.append({"name": "Userbase Details", "page": p})
+                seen.add("Userbase Details")
+            if "Screenshots" not in seen and re.search(r'\b\d+\.\s*Screenshots\b', txt, re.IGNORECASE):
+                sections.append({"name": "Screenshots", "page": p})
+                seen.add("Screenshots")
+            if "Network Analysis" not in seen and re.search(r'\b\d+\.\s*Network\s+Analysis\b', txt, re.IGNORECASE):
+                sections.append({"name": "Network Analysis", "page": p})
+                seen.add("Network Analysis")
+            if "Evidence Index" not in seen and re.search(r'Evidence\s+Index\s+Annexure', txt, re.IGNORECASE):
+                sections.append({"name": "Annexure I (Evidence Index)", "page": p})
+                seen.add("Evidence Index")
+            if "Annexure - II" not in seen and re.search(r'^\s*Annexure\s*-\s*II\b', txt, re.IGNORECASE | re.MULTILINE):
+                sections.append({"name": "Annexure II (Emergency Blocking)", "page": p})
                 seen.add("Annexure - II")
+            if "Annexure - III" not in seen and re.search(r'^\s*Annexure\s*-\s*III\b', txt, re.IGNORECASE | re.MULTILINE):
+                sections.append({"name": "Annexure III (Similarity Matrix)", "page": p})
+                seen.add("Annexure - III")
         except Exception:
             pass
+
+    page_links = _extract_pdf_page_links(pdf_file.resolve(), sections)
 
     now_ts = int(time.time())
     manifest = {
@@ -3069,7 +4151,8 @@ def ensure_court_pdf_and_pages(output_dir: str, task_id: str = "N/A", complaint_
                 "page_number": idx + 1,
                 "filename": f.name,
                 "url": f"/api/tasks/{task_id}/report/docx-page/{idx + 1}?v={int(f.stat().st_mtime)}",
-                "title": f"Page {idx + 1}"
+                "title": f"Page {idx + 1}",
+                "links": page_links.get(idx + 1, []),
             }
             for idx, f in enumerate(page_files)
         ],

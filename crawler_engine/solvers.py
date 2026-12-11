@@ -12,6 +12,7 @@ import pytesseract
 from PIL import Image as PILImage
 from urllib.parse import urlparse
 from playwright.async_api import Page
+from crawler_engine.omniparser_fallback import omniparser_click_by_intent
 
 async def solve_slider_puzzle(page: Page, search_scope=None, max_wait_sec: float = 4.0) -> bool:
     """
@@ -632,6 +633,15 @@ async def close_popups(page: Page):
             if has_overlay:
                 await page.keyboard.press("Escape")
                 await page.wait_for_timeout(500)
+                still_blocked = await page.evaluate("""() => {
+                    const els = Array.from(document.querySelectorAll('.modal, .ksr_popup54, [class*="popup" i], [class*="dialog" i], [class*="overlay" i]'));
+                    return els.some(el => {
+                        const st = window.getComputedStyle(el);
+                        return st.display !== 'none' && st.visibility !== 'hidden' && parseFloat(st.opacity) > 0 && !el.querySelector('input[type="password"]');
+                    });
+                }""")
+                if still_blocked:
+                    await omniparser_click_by_intent(page, "close_popup", allow_vlm=False, click_delay_ms=800)
         except Exception:
             pass
     except Exception as e:

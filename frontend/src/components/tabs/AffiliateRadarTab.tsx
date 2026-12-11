@@ -36,6 +36,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { Similarweb12ParamTable, Similarweb12ParamsPayload } from "./Similarweb12ParamTable";
 
 interface PromoterChannel {
   type: string;
@@ -109,6 +110,7 @@ interface AudienceTrafficAnalysis {
     share: number;
   };
   india_share?: number;
+  similarweb_12_params?: Similarweb12ParamsPayload | null;
 }
 
 interface AffiliateRadarData {
@@ -178,114 +180,58 @@ export function AffiliateRadarTab({ taskId }: { taskId: string | null }) {
     setTimeout(() => setCopiedKey(null), 2000);
   };
 
-  const getWordHtml = (t: AudienceTrafficAnalysis, visits: string, inShare: number, inVisitsDisp: string) => {
-    const hasIndia = inShare > 0;
-    const topGeo = t.geography[0] || { country: "Global", code: "WW", flag: "🌐", share: 100 };
-    const channel1 = t.traffic_sources[0] || { channel: "Direct Navigation", share: 50, description: "Direct access" };
-    const channel2 = t.traffic_sources[1] || { channel: "Referrals & Affiliates", share: 30, description: "Affiliate links" };
-    const channel3 = t.traffic_sources[2] || { channel: "Social Channels", share: 15, description: "Messaging & tipsters" };
+  const _escHtml = (s: string) =>
+    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  const getWordHtml = (t: AudienceTrafficAnalysis, _visits: string, _inShare: number, _inVisitsDisp: string) => {
+    const sw12 = t.similarweb_12_params;
+    const rows = sw12?.rows || [];
+    const rowsHtml = rows
+      .map(
+        (r, i) => `
+      <tr style="background-color: ${i % 2 === 1 ? "#f8fafc" : "#ffffff"};">
+        <td style="border: 1px solid #cbd5e1; padding: 7px 10px; font-weight: bold; color: #0f172a; vertical-align: top; width: 28%;">${_escHtml(r.dimension)}</td>
+        <td style="border: 1px solid #cbd5e1; padding: 7px 10px; color: #334155; vertical-align: top; width: 72%;">${r.bullets.map((b) => _escHtml(b)).join("<br/>")}</td>
+      </tr>`
+      )
+      .join("");
 
     return `<!DOCTYPE html>
 <html>
-<head>
-<meta charset="utf-8">
-<title>Website Userbase &amp; Traffic Summary</title>
-</head>
-<body style="font-family: Calibri, Arial, sans-serif; font-size: 11pt; color: #1f2937; line-height: 1.45;">
+<head><meta charset="utf-8"><title>Userbase Details (SimilarWeb 12-Parameter Matrix)</title></head>
+<body style="font-family: Cambria, Calibri, Arial, sans-serif; font-size: 10.5pt; color: #1f2937;">
 <!--StartFragment-->
-<div style="font-family: Calibri, Arial, sans-serif; font-size: 11pt; color: #1f2937;">
-  <p style="font-family: Cambria, Georgia, serif; font-size: 13pt; font-weight: bold; color: #1e3a8a; margin-top: 0; margin-bottom: 4px;">
-    Website Userbase &amp; Traffic Summary
+<div>
+  <p style="font-size: 13pt; font-weight: bold; color: #1e3a8a; margin: 0 0 4px 0;">
+    Userbase Details — ${_escHtml(sw12?.resolved_domain || data?.domain || "")}
   </p>
-  <p style="font-size: 10pt; color: #475569; margin-top: 0; margin-bottom: 10px;">
-    <strong>Target Domain:</strong> ${data?.domain} &nbsp;|&nbsp; <strong>Task ID:</strong> #${data?.task_id} &nbsp;|&nbsp; <strong>Telemetry Standard:</strong> Multi-Source Traffic Estimation (SimilarWeb / Cloudflare Baseline)
+  <p style="font-size: 9.5pt; color: #475569; margin: 0 0 8px 0;">
+    <strong>Task ID:</strong> #${data?.task_id} &nbsp;|&nbsp; <strong>Window:</strong> ${_escHtml(sw12?.window || "6 Months")} &nbsp;|&nbsp; <strong>Notice:</strong> ${_escHtml(sw12?.resolution_note || t.telemetry_provider || "SimilarWeb REST API")}
   </p>
-
-  <table border="1" cellpadding="8" cellspacing="0" style="width: 100%; border-collapse: collapse; font-family: Calibri, Arial, sans-serif; font-size: 10.5pt; margin-bottom: 12px; border: 1px solid #cbd5e1;">
+  <table border="1" cellpadding="6" cellspacing="0" style="width: 100%; border-collapse: collapse; border: 1px solid #cbd5e1;">
     <thead>
-      <tr style="background-color: #f1f5f9;">
-        <th style="border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left; font-weight: bold; color: #0f172a; width: 30%;">Parameter</th>
-        <th style="border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left; font-weight: bold; color: #0f172a; width: 25%;">Estimated Value</th>
-        <th style="border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left; font-weight: bold; color: #0f172a; width: 45%;">Observation &amp; Notes</th>
+      <tr style="background-color: #a5c9eb;">
+        <th style="border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left;">Dimension</th>
+        <th style="border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left;">Observed SimilarWeb Intelligence (${_escHtml(sw12?.window || "6M")})</th>
       </tr>
     </thead>
-    <tbody>
-      <tr>
-        <td style="border: 1px solid #cbd5e1; padding: 7px 10px; font-weight: bold; color: #334155;">Monthly Visit Volume</td>
-        <td style="border: 1px solid #cbd5e1; padding: 7px 10px; font-weight: bold; color: #0f172a;">${visits}</td>
-        <td style="border: 1px solid #cbd5e1; padding: 7px 10px; color: #475569;">Global Traffic Rank: ${t.traffic_summary.global_rank}</td>
-      </tr>
-      <tr style="background-color: #f8fafc;">
-        <td style="border: 1px solid #cbd5e1; padding: 7px 10px; font-weight: bold; color: #334155;">
-          ${hasIndia ? "India Audience Share" : "Primary Ingress Origin"}
-        </td>
-        <td style="border: 1px solid #cbd5e1; padding: 7px 10px; font-weight: bold; color: #047857;">
-          ${hasIndia ? `${inShare}%` : `${topGeo.country} (${topGeo.share}%)`}
-        </td>
-        <td style="border: 1px solid #cbd5e1; padding: 7px 10px; color: #475569;">
-          ${hasIndia ? `~${inVisitsDisp} monthly Indian visits • ${t.traffic_summary.india_rank}` : `Top query origin via Cloudflare DNS • India share: < 1.0% (Unranked in top locations)`}
-        </td>
-      </tr>
-      <tr>
-        <td style="border: 1px solid #cbd5e1; padding: 7px 10px; font-weight: bold; color: #334155;">Primary Access Device</td>
-        <td style="border: 1px solid #cbd5e1; padding: 7px 10px; color: #0f172a;">${t.traffic_summary.mobile_traffic_share} Mobile</td>
-        <td style="border: 1px solid #cbd5e1; padding: 7px 10px; color: #475569;">${t.traffic_summary.desktop_traffic_share} Desktop (predominantly mobile web &amp; Android APKs)</td>
-      </tr>
-      <tr style="background-color: #f8fafc;">
-        <td style="border: 1px solid #cbd5e1; padding: 7px 10px; font-weight: bold; color: #334155;">Visitor Engagement</td>
-        <td style="border: 1px solid #cbd5e1; padding: 7px 10px; color: #0f172a;">${t.traffic_summary.avg_duration} avg</td>
-        <td style="border: 1px solid #cbd5e1; padding: 7px 10px; color: #475569;">${t.traffic_summary.pages_per_visit} pages/visit &bull; ${t.traffic_summary.bounce_rate} bounce rate</td>
-      </tr>
-      <tr>
-        <td style="border: 1px solid #cbd5e1; padding: 7px 10px; font-weight: bold; color: #334155;">${channel1.channel}</td>
-        <td style="border: 1px solid #cbd5e1; padding: 7px 10px; font-weight: bold; color: #1d4ed8;">${channel1.share}%</td>
-        <td style="border: 1px solid #cbd5e1; padding: 7px 10px; color: #475569;">${channel1.description}</td>
-      </tr>
-      <tr style="background-color: #f8fafc;">
-        <td style="border: 1px solid #cbd5e1; padding: 7px 10px; font-weight: bold; color: #334155;">${channel2.channel}</td>
-        <td style="border: 1px solid #cbd5e1; padding: 7px 10px; color: #0f172a;">${channel2.share}%</td>
-        <td style="border: 1px solid #cbd5e1; padding: 7px 10px; color: #475569;">${channel2.description}</td>
-      </tr>
-      <tr>
-        <td style="border: 1px solid #cbd5e1; padding: 7px 10px; font-weight: bold; color: #334155;">${channel3.channel}</td>
-        <td style="border: 1px solid #cbd5e1; padding: 7px 10px; color: #0f172a;">${channel3.share}%</td>
-        <td style="border: 1px solid #cbd5e1; padding: 7px 10px; color: #475569;">${channel3.description}</td>
-      </tr>
-    </tbody>
+    <tbody>${rowsHtml}</tbody>
   </table>
-
-  <p style="font-size: 10pt; color: #334155; margin-top: 10px; margin-bottom: 4px; line-height: 1.4;">
-    <strong>Estimation Methodology:</strong> Traffic estimates are calculated using live Cloudflare Radar global DNS query volumes, domain ranking buckets, and calibrated digital traffic benchmarks.
-  </p>
-  <p style="font-size: 10pt; color: #334155; margin-top: 0; margin-bottom: 0; line-height: 1.4;">
-    <strong>Verification Reference:</strong> Verified live on public web intelligence platforms (Cloudflare Radar, SimilarWeb, SEMrush).
-  </p>
 </div>
 <!--EndFragment-->
 </body>
 </html>`;
   };
 
-  const getPlainText = (t: AudienceTrafficAnalysis, visits: string, inShare: number, inVisitsDisp: string) => {
-    const hasIndia = inShare > 0;
-    const topGeo = t.geography[0] || { country: "Global", code: "WW", flag: "🌐", share: 100 };
-    const channel1 = t.traffic_sources[0] || { channel: "Direct Navigation", share: 50 };
-    const channel2 = t.traffic_sources[1] || { channel: "Referrals & Affiliates", share: 30 };
-    const channel3 = t.traffic_sources[2] || { channel: "Social Channels", share: 15 };
-
-    return `Website Userbase & Traffic Summary\r\n` +
-      `Target Domain: ${data?.domain} | Case ID: #${data?.task_id}\r\n\r\n` +
-      `1. Traffic Parameters:\r\n` +
-      `• Monthly Visits: ${visits} (Global Rank: ${t.traffic_summary.global_rank})\r\n` +
-      `• ${hasIndia ? `India Audience Share: ${inShare}% (~${inVisitsDisp} monthly Indian visits • ${t.traffic_summary.india_rank})` : `Primary Origin: ${topGeo.country} (${topGeo.share}%) • India Share: < 1.0%`}\r\n` +
-      `• Primary Device: ${t.traffic_summary.mobile_traffic_share} Mobile vs ${t.traffic_summary.desktop_traffic_share} Desktop\r\n` +
-      `• Visitor Engagement: ${t.traffic_summary.avg_duration} avg, ${t.traffic_summary.pages_per_visit} pages/visit, ${t.traffic_summary.bounce_rate} bounce rate\r\n` +
-      `• ${channel1.channel}: ${channel1.share}%\r\n` +
-      `• ${channel2.channel}: ${channel2.share}%\r\n` +
-      `• ${channel3.channel}: ${channel3.share}%\r\n\r\n` +
-      `2. Verification Reference:\r\n` +
-      `• Method: Multi-source web analytics models combining Cloudflare Radar DNS query distribution and global domain rank benchmarks.\r\n` +
-      `• Verification: Verified live on public platforms (Cloudflare Radar, SimilarWeb, SEMrush).`;
+  const getPlainText = (t: AudienceTrafficAnalysis, _visits: string, _inShare: number, _inVisitsDisp: string) => {
+    const sw12 = t.similarweb_12_params;
+    const lines = [
+      `Userbase Details — ${sw12?.resolved_domain || data?.domain} | Case ID: #${data?.task_id} (${sw12?.window || "6M"})`,
+      `Notice: ${sw12?.resolution_note || t.telemetry_provider || "SimilarWeb REST API"}`,
+      "",
+      ...(sw12?.rows || []).map((r) => `${r.id}. ${r.dimension}:\n   - ${r.bullets.join("\n   - ")}`),
+    ];
+    return lines.join("\r\n");
   };
 
   const handleCopyWordTable = async () => {
@@ -582,32 +528,22 @@ export function AffiliateRadarTab({ taskId }: { taskId: string | null }) {
           {/* Quick Summary Stats */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-1">
             <div className="p-3.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 rounded-xl">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold block">Total Monthly Visits</span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold block">Monthly Visits</span>
               <div className="text-xl font-bold text-slate-900 dark:text-white font-mono mt-0.5">
                 {data.audience_traffic_analysis.traffic_summary.monthly_visits}
               </div>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">Global Rank {data.audience_traffic_analysis.traffic_summary.global_rank}</span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">Global Rank: {data.audience_traffic_analysis.traffic_summary.global_rank}</span>
             </div>
 
             <div className="p-3.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 rounded-xl">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold block">
-                {(data.audience_traffic_analysis.india_share ?? 0) > 0 ? "India Traffic Share" : "Primary Ingress Origin"}
-              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold block">India Traffic Share</span>
               <div className="text-xl font-bold text-emerald-600 dark:text-emerald-400 font-mono mt-0.5">
-                {(data.audience_traffic_analysis.india_share ?? 0) > 0 ? (
-                  `${data.audience_traffic_analysis.india_share}%`
-                ) : (
-                  <span className="flex items-center gap-1.5 text-base truncate">
-                    <span>{data.audience_traffic_analysis.geography[0]?.flag || "🌐"}</span>
-                    <span>{data.audience_traffic_analysis.geography[0]?.country || "Global"}</span>
-                    <span className="text-xs font-semibold text-slate-500">({data.audience_traffic_analysis.geography[0]?.share}%)</span>
-                  </span>
-                )}
+                {typeof data.audience_traffic_analysis.india_share === "number"
+                  ? `${data.audience_traffic_analysis.india_share}%`
+                  : "NA"}
               </div>
               <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate block">
-                {(data.audience_traffic_analysis.india_share ?? 0) > 0
-                  ? `Rank ${data.audience_traffic_analysis.traffic_summary.india_rank}`
-                  : `India Share: < 1.0% (Unranked in DNS)`}
+                {data.audience_traffic_analysis.traffic_summary.india_rank || "Unindexed in SimilarWeb"}
               </span>
             </div>
 
@@ -622,144 +558,18 @@ export function AffiliateRadarTab({ taskId }: { taskId: string | null }) {
             <div className="p-3.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 rounded-xl">
               <span className="text-[11px] text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold block">Primary Traffic Channel</span>
               <div className="text-xl font-bold text-blue-600 dark:text-blue-400 font-mono mt-0.5">
-                {data.audience_traffic_analysis.traffic_sources[0]?.share}%
+                {data.audience_traffic_analysis.traffic_sources[0]
+                  ? `${data.audience_traffic_analysis.traffic_sources[0].share}%`
+                  : "NA"}
               </div>
               <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate block">
-                {data.audience_traffic_analysis.traffic_sources[0]?.channel}
+                {data.audience_traffic_analysis.traffic_sources[0]?.channel || "Unindexed in SimilarWeb"}
               </span>
             </div>
           </div>
 
-          {/* Live Document Preview Card */}
           {showReportPreview && (
-            <div className="mt-3 p-4 bg-slate-50/70 dark:bg-slate-800/30 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3 font-sans">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                  <Table className="w-3.5 h-3.5 text-blue-600" />
-                  Word (.docx) Report Section Preview
-                </span>
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-slate-400 hidden sm:inline">
-                    Pastes as native Word table with borders &bull; Ctrl+V
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={handleCopyWordTable}
-                    className="h-7 text-[11px] font-medium gap-1 px-2.5 rounded-lg border-blue-200 text-blue-600 hover:bg-blue-50 dark:border-blue-800 dark:text-blue-300 cursor-pointer"
-                  >
-                    {copiedWord ? (
-                      <>
-                        <Check className="w-3 h-3 text-emerald-600" />
-                        <span>Copied!</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3 h-3 text-blue-500" />
-                        <span>Copy Table</span>
-                      </>
-                    )}
-                  </Button>
-                </div>
-              </div>
-
-              <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700 p-4 space-y-3 text-xs shadow-2xs">
-                <div>
-                  <h4 className="font-serif font-bold text-sm text-slate-900 dark:text-white">
-                    Website Userbase &amp; Traffic Summary
-                  </h4>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    <strong>Target Domain:</strong> {data.domain} &nbsp;|&nbsp; <strong>Task ID:</strong> #{data.task_id} &nbsp;|&nbsp; <strong>Telemetry:</strong> {data.audience_traffic_analysis.telemetry_provider || 'Cloudflare Radar API'}
-                  </p>
-                </div>
-
-                <div className="overflow-x-auto rounded border border-slate-200 dark:border-slate-700">
-                  <table className="w-full text-xs text-left border-collapse">
-                    <thead className="bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-semibold border-b border-slate-200 dark:border-slate-700">
-                      <tr>
-                        <th className="p-2.5 w-[30%]">Parameter</th>
-                        <th className="p-2.5 w-[25%]">Estimated Value</th>
-                        <th className="p-2.5 w-[45%]">Observation &amp; Notes</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      <tr>
-                        <td className="p-2.5 font-medium text-slate-800 dark:text-slate-200">Monthly Visit Volume</td>
-                        <td className="p-2.5 font-bold font-mono text-slate-900 dark:text-white">{data.audience_traffic_analysis.traffic_summary.monthly_visits}</td>
-                        <td className="p-2.5 text-slate-500">Global Rank {data.audience_traffic_analysis.traffic_summary.global_rank}</td>
-                      </tr>
-                      <tr className="bg-slate-50/50 dark:bg-slate-800/20">
-                        <td className="p-2.5 font-medium text-slate-800 dark:text-slate-200">
-                          {(data.audience_traffic_analysis.india_share ?? 0) > 0 ? "India Audience Share" : "Primary Ingress Origin"}
-                        </td>
-                        <td className="p-2.5 font-bold font-mono text-emerald-600 dark:text-emerald-400">
-                          {(data.audience_traffic_analysis.india_share ?? 0) > 0
-                            ? `${data.audience_traffic_analysis.india_share}%`
-                            : `${data.audience_traffic_analysis.geography[0]?.flag} ${data.audience_traffic_analysis.geography[0]?.country} (${data.audience_traffic_analysis.geography[0]?.share}%)`}
-                        </td>
-                        <td className="p-2.5 text-slate-500">
-                          {(data.audience_traffic_analysis.india_share ?? 0) > 0
-                            ? `${data.audience_traffic_analysis.traffic_summary.india_rank}`
-                            : "Primary query origin via Cloudflare DNS • India share: < 1.0% (Unranked in top DNS locations)"}
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="p-2.5 font-medium text-slate-800 dark:text-slate-200">Primary Access Device</td>
-                        <td className="p-2.5 font-mono text-slate-900 dark:text-white">{data.audience_traffic_analysis.traffic_summary.mobile_traffic_share} Mobile</td>
-                        <td className="p-2.5 text-slate-500">{data.audience_traffic_analysis.traffic_summary.desktop_traffic_share} Desktop (predominantly Mobile Web &amp; APKs)</td>
-                      </tr>
-                      <tr className="bg-slate-50/50 dark:bg-slate-800/20">
-                        <td className="p-2.5 font-medium text-slate-800 dark:text-slate-200">Visitor Engagement</td>
-                        <td className="p-2.5 font-mono text-slate-900 dark:text-white">{data.audience_traffic_analysis.traffic_summary.avg_duration}</td>
-                        <td className="p-2.5 text-slate-500">{data.audience_traffic_analysis.traffic_summary.pages_per_visit} pages/visit &bull; {data.audience_traffic_analysis.traffic_summary.bounce_rate} bounce rate</td>
-                      </tr>
-                      <tr>
-                        <td className="p-2.5 font-medium text-slate-800 dark:text-slate-200">
-                          {data.audience_traffic_analysis.traffic_sources[0]?.channel || "Primary Channel"}
-                        </td>
-                        <td className="p-2.5 font-bold font-mono text-blue-600 dark:text-blue-400">
-                          {data.audience_traffic_analysis.traffic_sources[0]?.share}%
-                        </td>
-                        <td className="p-2.5 text-slate-500">
-                          {data.audience_traffic_analysis.traffic_sources[0]?.description}
-                        </td>
-                      </tr>
-                      <tr className="bg-slate-50/50 dark:bg-slate-800/20">
-                        <td className="p-2.5 font-medium text-slate-800 dark:text-slate-200">
-                          {data.audience_traffic_analysis.traffic_sources[1]?.channel || "Secondary Channel"}
-                        </td>
-                        <td className="p-2.5 font-mono text-slate-900 dark:text-white">
-                          {data.audience_traffic_analysis.traffic_sources[1]?.share}%
-                        </td>
-                        <td className="p-2.5 text-slate-500">
-                          {data.audience_traffic_analysis.traffic_sources[1]?.description}
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="p-2.5 font-medium text-slate-800 dark:text-slate-200">
-                          {data.audience_traffic_analysis.traffic_sources[2]?.channel || "Social & Community"}
-                        </td>
-                        <td className="p-2.5 font-mono text-slate-900 dark:text-white">
-                          {data.audience_traffic_analysis.traffic_sources[2]?.share}%
-                        </td>
-                        <td className="p-2.5 text-slate-500">
-                          {data.audience_traffic_analysis.traffic_sources[2]?.description}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 space-y-1 pt-1">
-                  <p>
-                    <strong className="text-slate-700 dark:text-slate-300">Estimation Method:</strong> Traffic volume is derived via algorithmic multi-source telemetry analogous to SimilarWeb and Cloudflare Radar standards.
-                  </p>
-                  <p>
-                    <strong className="text-slate-700 dark:text-slate-300">Verification:</strong> Can be independently verified on public platforms (SimilarWeb, SEMrush, or Cloudflare Radar).
-                  </p>
-                </div>
-              </div>
-            </div>
+            <Similarweb12ParamTable data={data.audience_traffic_analysis.similarweb_12_params} />
           )}
 
           {/* Methodology & Verification Accordion */}

@@ -29,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
+import { PaginationControls } from "@/components/ui/pagination";
 
 interface TaskItem {
   id: string;
@@ -92,6 +93,12 @@ export function PastReportsArchiveView() {
   const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null);
 
   const [siteCategoryFilter, setSiteCategoryFilter] = useState("all");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, categoryFilter, siteCategoryFilter, investigatorFilter, pageSize]);
 
   const completedTasks = tasks.filter(
     (t) => t.status === "complete" || t.status === "completed"
@@ -237,6 +244,13 @@ export function PastReportsArchiveView() {
     return matchesSearch && matchesCategory && matchesSiteCategory && matchesInvestigator;
   });
 
+  const totalPages = Math.max(1, Math.ceil(filteredTasks.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedTasks = filteredTasks.slice(
+    (safePage - 1) * pageSize,
+    safePage * pageSize
+  );
+
   const qrCasesCount = completedTasks.filter(
     (t) =>
       (t.video_name || "").includes("kixo9") ||
@@ -251,8 +265,19 @@ export function PastReportsArchiveView() {
   return (
     <div className="font-sans w-full">
       {isLoading ? (
-        <div className="flex items-center justify-center h-64 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800">
-          <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 space-y-4 animate-pulse">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+            <div className="space-y-2">
+              <div className="h-4 w-48 bg-slate-200 dark:bg-slate-800 rounded" />
+              <div className="h-3 w-72 bg-slate-100 dark:bg-slate-800/60 rounded" />
+            </div>
+            <div className="h-8 w-56 bg-slate-100 dark:bg-slate-800/60 rounded-xl" />
+          </div>
+          <div className="space-y-2.5">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <div key={idx} className="h-11 w-full bg-slate-100/80 dark:bg-slate-800/50 rounded-xl" />
+            ))}
+          </div>
         </div>
       ) : (
         <Card className="border-slate-200/80 dark:border-slate-800 shadow-sm rounded-2xl bg-white dark:bg-slate-900 overflow-hidden">
@@ -397,8 +422,8 @@ export function PastReportsArchiveView() {
                 No matching case reports found matching your filters.
               </div>
             ) : (
-              <div className="border border-slate-200/90 dark:border-slate-800 rounded-xl overflow-x-hidden overflow-y-auto max-h-[calc(100vh-320px)] min-h-[350px]">
-                <table className="w-full text-left text-xs border-collapse table-fixed">
+              <div className="border border-slate-200/90 dark:border-slate-800 rounded-xl overflow-x-auto overflow-y-auto max-h-[calc(100vh-360px)] min-h-[350px]">
+                <table className="w-full min-w-[820px] text-left text-xs border-collapse table-fixed">
                   <thead className="bg-slate-50 dark:bg-slate-800/95 text-slate-600 dark:text-slate-300 font-semibold border-b border-slate-200/90 dark:border-slate-700/80 sticky top-0 z-10 text-[11px] font-mono shadow-2xs">
                     <tr>
                       <th className="p-3 w-[11%] whitespace-nowrap">Task #</th>
@@ -411,7 +436,7 @@ export function PastReportsArchiveView() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredTasks.map((task) => {
+                {paginatedTasks.map((task) => {
                   const vname = task.video_name || "";
                   const domainPart = vname.includes("_")
                     ? vname.split("_").slice(1).join("_").replace(".webm", "")
@@ -645,6 +670,14 @@ export function PastReportsArchiveView() {
             </table>
           </div>
         )}
+        <PaginationControls
+          currentPage={safePage}
+          totalItems={filteredTasks.length}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+          itemLabel="cases"
+        />
       </CardContent>
     </Card>
   )}

@@ -28,6 +28,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { toast } from "sonner";
+import { PaginationControls } from "@/components/ui/pagination";
 
 export function BenchmarkView() {
   const [mode, setMode] = useState<"fast_auth" | "cashier_qr" | "full">("fast_auth");
@@ -42,6 +43,8 @@ export function BenchmarkView() {
   const [isStopping, setIsStopping] = useState(false);
   const [tableFilter, setTableFilter] = useState<"all" | "success" | "failed" | "no_payment">("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [benchPage, setBenchPage] = useState(1);
+  const [benchPageSize, setBenchPageSize] = useState(25);
 
   // Load available seed accounts on mount
   useEffect(() => {
@@ -162,9 +165,9 @@ export function BenchmarkView() {
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 border border-slate-800 p-6 rounded-2xl text-white shadow-xl">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 border border-slate-800 p-6 rounded-2xl text-white shadow-xl">
+        <div className="space-y-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <span className="flex h-3 w-3 relative">
               <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${isRunning ? "bg-emerald-400" : "bg-slate-400"}`}></span>
               <span className={`relative inline-flex rounded-full h-3 w-3 ${isRunning ? "bg-emerald-500" : "bg-slate-500"}`}></span>
@@ -182,7 +185,7 @@ export function BenchmarkView() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {isRunning ? (
             <Button 
               onClick={handleStop}
@@ -654,8 +657,14 @@ export function BenchmarkView() {
                       {results.length === 0 ? "No benchmark results yet. Select a scope above and click 'Run Benchmark'." : "No sites match the current filter."}
                     </td>
                   </tr>
-                ) : (
-                  filteredResults.map((r: any) => {
+                ) : (() => {
+                  const bTotalPages = Math.max(1, Math.ceil(filteredResults.length / benchPageSize));
+                  const bSafePage = Math.min(benchPage, bTotalPages);
+                  const pagedResults = filteredResults.slice(
+                    (bSafePage - 1) * benchPageSize,
+                    bSafePage * benchPageSize
+                  );
+                  return pagedResults.map((r: any) => {
                     const isSuccess = r.login_status === "SUCCESS";
                     const isOtp = r.login_status === "OTP_REQUIRED";
 
@@ -754,11 +763,24 @@ export function BenchmarkView() {
                         </td>
                       </tr>
                     );
-                  })
-                )}
+                  });
+                })()}
               </tbody>
             </table>
           </div>
+          {filteredResults.length > 0 && (
+            <div className="px-4 pb-3">
+              <PaginationControls
+                currentPage={Math.min(benchPage, Math.max(1, Math.ceil(filteredResults.length / benchPageSize)))}
+                totalItems={filteredResults.length}
+                pageSize={benchPageSize}
+                onPageChange={setBenchPage}
+                onPageSizeChange={(s) => { setBenchPageSize(s); setBenchPage(1); }}
+                pageSizeOptions={[10, 25, 50]}
+                itemLabel="sites"
+              />
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

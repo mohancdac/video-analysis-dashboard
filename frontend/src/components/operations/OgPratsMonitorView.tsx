@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
+import { PaginationControls } from "@/components/ui/pagination";
 
 export function OgPratsMonitorView() {
   const router = useRouter();
@@ -17,6 +18,8 @@ export function OgPratsMonitorView() {
   const [isLoading, setIsLoading] = useState(true);
   const [searchFilter, setSearchFilter] = useState("");
   const [dispatchingId, setDispatchingId] = useState<string | null>(null);
+  const [complaintPage, setComplaintPage] = useState(1);
+  const [complaintPageSize, setComplaintPageSize] = useState(10);
 
   // Ingestion Simulator state
   const [simCid, setSimCid] = useState("194");
@@ -202,101 +205,130 @@ export function OgPratsMonitorView() {
             <div className="p-8 text-center text-slate-400 text-xs italic">
               No external complaints ingested from OG-PRATS yet. Use the test simulator below or send a request to POST /api/v1/investigate.
             </div>
-          ) : (
-            Object.entries(groupedComplaints).map(([cid, tasks]) => {
-              const filteredTasks = tasks.filter((t) => {
-                if (!searchFilter) return true;
-                const sf = searchFilter.toLowerCase();
-                return (
+          ) : (() => {
+            const filteredEntries = Object.entries(groupedComplaints).filter(([cid, tasks]) => {
+              if (!searchFilter) return true;
+              const sf = searchFilter.toLowerCase();
+              return tasks.some(
+                (t) =>
                   cid.toLowerCase().includes(sf) ||
                   t.id.toString().includes(sf) ||
                   (t.video_name || "").toLowerCase().includes(sf)
-                );
-              });
-
-              if (filteredTasks.length === 0) return null;
-              const completedCount = filteredTasks.filter((t) => t.status === "complete" || t.status === "completed").length;
-
-              return (
-                <div key={cid} className="border border-slate-200/80 dark:border-slate-800 rounded-xl p-4 bg-slate-50/50 dark:bg-slate-950/40 space-y-3">
-                  <div className="flex items-center justify-between font-mono text-xs">
-                    <div className="flex items-center gap-2">
-                      <span className="font-extrabold text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-2.5 py-1 rounded-lg">
-                        📂 Complaint #{cid}
-                      </span>
-                      <span className="text-slate-500 dark:text-slate-400 font-sans">
-                        — {filteredTasks.length} Target URL(s)
-                      </span>
-                    </div>
-                    <span className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 font-bold px-2.5 py-0.5 rounded-full text-[10px] border border-emerald-200/60 dark:border-emerald-800/60">
-                      🟢 {completedCount}/{filteredTasks.length} Completed
-                    </span>
-                  </div>
-
-                  <div className="space-y-2">
-                    {filteredTasks.map((t) => {
-                      const isComplete = t.status === "complete" || t.status === "completed";
-                      const isProc = t.status === "processing";
-                      const isDisp = dispatchingId === t.id.toString();
-
-                      return (
-                        <div key={t.id} className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 text-xs">
-                          <div className="space-y-0.5 font-mono">
-                            <div className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                              <span>🌐 {t.video_name}</span>
-                              {isComplete && (
-                                <span className="bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded">
-                                  ✔ Analyzed
-                                </span>
-                              )}
-                              {isProc && (
-                                <span className="bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-[10px] font-bold px-2 py-0.5 rounded animate-pulse">
-                                  ⚡ Processing {Math.round((t.progress || 0) * 100)}%
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[10px] text-slate-400">
-                              Job ID: {t.job_id || "web-investigate-auto"} | Task #{t.id}
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2 w-full md:w-auto">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => router.push(`/?task=${t.id}`)}
-                              className="h-8 text-xs font-semibold flex-1 md:flex-none"
-                            >
-                              <Search className="w-3.5 h-3.5 mr-1" /> View
-                            </Button>
-
-                            <a
-                              href={`/api/analyses/${t.id}/export/docx`}
-                              download={t.report_id ? `${t.report_id.replace(/\//g, '_')}.docx` : true}
-                              className={`h-8 px-3 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center gap-1 transition-colors flex-1 md:flex-none ${
-                                !isComplete ? "opacity-50 pointer-events-none" : ""
-                              }`}
-                            >
-                              <FileText className="w-3.5 h-3.5 text-blue-600" /> 📝 DOCX
-                            </a>
-
-                            <Button
-                              size="sm"
-                              disabled={!isComplete || isDisp}
-                              onClick={() => handleDispatchRetry(t.id.toString())}
-                              className="h-8 text-xs font-bold bg-orange-600 hover:bg-orange-700 text-white flex-1 md:flex-none"
-                            >
-                              <RefreshCw className={`w-3.5 h-3.5 mr-1 ${isDisp ? "animate-spin" : ""}`} /> 🔄 Dispatch
-                            </Button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
               );
-            })
-          )}
+            });
+            const cTotalPages = Math.max(1, Math.ceil(filteredEntries.length / complaintPageSize));
+            const cSafePage = Math.min(complaintPage, cTotalPages);
+            const pagedEntries = filteredEntries.slice(
+              (cSafePage - 1) * complaintPageSize,
+              cSafePage * complaintPageSize
+            );
+            return (
+              <div className="space-y-4">
+                {pagedEntries.map(([cid, tasks]) => {
+                  const filteredTasks = tasks.filter((t) => {
+                    if (!searchFilter) return true;
+                    const sf = searchFilter.toLowerCase();
+                    return (
+                      cid.toLowerCase().includes(sf) ||
+                      t.id.toString().includes(sf) ||
+                      (t.video_name || "").toLowerCase().includes(sf)
+                    );
+                  });
+
+                  if (filteredTasks.length === 0) return null;
+                  const completedCount = filteredTasks.filter((t) => t.status === "complete" || t.status === "completed").length;
+
+                  return (
+                    <div key={cid} className="border border-slate-200/80 dark:border-slate-800 rounded-xl p-4 bg-slate-50/50 dark:bg-slate-950/40 space-y-3">
+                      <div className="flex items-center justify-between font-mono text-xs">
+                        <div className="flex items-center gap-2">
+                          <span className="font-extrabold text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-2.5 py-1 rounded-lg">
+                            📂 Complaint #{cid}
+                          </span>
+                          <span className="text-slate-500 dark:text-slate-400 font-sans">
+                            — {filteredTasks.length} Target URL(s)
+                          </span>
+                        </div>
+                        <span className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 font-bold px-2.5 py-0.5 rounded-full text-[10px] border border-emerald-200/60 dark:border-emerald-800/60">
+                          🟢 {completedCount}/{filteredTasks.length} Completed
+                        </span>
+                      </div>
+
+                      <div className="space-y-2">
+                        {filteredTasks.map((t) => {
+                          const isComplete = t.status === "complete" || t.status === "completed";
+                          const isProc = t.status === "processing";
+                          const isDisp = dispatchingId === t.id.toString();
+
+                          return (
+                            <div key={t.id} className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 text-xs">
+                              <div className="space-y-0.5 font-mono">
+                                <div className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                                  <span>🌐 {t.video_name}</span>
+                                  {isComplete && (
+                                    <span className="bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded">
+                                      ✔ Analyzed
+                                    </span>
+                                  )}
+                                  {isProc && (
+                                    <span className="bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-[10px] font-bold px-2 py-0.5 rounded animate-pulse">
+                                      ⚡ Processing {Math.round((t.progress || 0) * 100)}%
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[10px] text-slate-400">
+                                  Job ID: {t.job_id || "web-investigate-auto"} | Task #{t.id}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-2 w-full md:w-auto">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => router.push(`/?task=${t.id}`)}
+                                  className="h-8 text-xs font-semibold flex-1 md:flex-none"
+                                >
+                                  <Search className="w-3.5 h-3.5 mr-1" /> View
+                                </Button>
+
+                                <a
+                                  href={`/api/analyses/${t.id}/export/docx`}
+                                  download={t.report_id ? `${t.report_id.replace(/\//g, '_')}.docx` : true}
+                                  className={`h-8 px-3 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center gap-1 transition-colors flex-1 md:flex-none ${
+                                    !isComplete ? "opacity-50 pointer-events-none" : ""
+                                  }`}
+                                >
+                                  <FileText className="w-3.5 h-3.5 text-blue-600" /> 📝 DOCX
+                                </a>
+
+                                <Button
+                                  size="sm"
+                                  disabled={!isComplete || isDisp}
+                                  onClick={() => handleDispatchRetry(t.id.toString())}
+                                  className="h-8 text-xs font-bold bg-orange-600 hover:bg-orange-700 text-white flex-1 md:flex-none"
+                                >
+                                  <RefreshCw className={`w-3.5 h-3.5 mr-1 ${isDisp ? "animate-spin" : ""}`} /> 🔄 Dispatch
+                                </Button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+                <PaginationControls
+                  currentPage={cSafePage}
+                  totalItems={filteredEntries.length}
+                  pageSize={complaintPageSize}
+                  onPageChange={setComplaintPage}
+                  onPageSizeChange={(s) => { setComplaintPageSize(s); setComplaintPage(1); }}
+                  pageSizeOptions={[10, 25, 50]}
+                  itemLabel="complaints"
+                />
+              </div>
+            );
+          })()}
         </CardContent>
       </Card>
 

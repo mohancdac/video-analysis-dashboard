@@ -29,11 +29,25 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
+interface DocxPageLink {
+  kind: "internal" | "external";
+  target_page?: number;
+  target_section?: string;
+  url?: string;
+  label?: string;
+  tooltip?: string;
+  left_pct: number;
+  top_pct: number;
+  width_pct: number;
+  height_pct: number;
+}
+
 interface DocxPage {
   page_number: number;
   filename: string;
   url: string;
   title: string;
+  links?: DocxPageLink[];
 }
 
 interface DocxSection {
@@ -69,6 +83,8 @@ export function DocxReportTab({
   const [zoomLevel, setZoomLevel] = useState(100);
   const [showThumbnails, setShowThumbnails] = useState(true);
   const [activePage, setActivePage] = useState(1);
+  const [highlightedPage, setHighlightedPage] = useState<number | null>(null);
+  const [hoveredLink, setHoveredLink] = useState<{ pageNum: number; idx: number; link: DocxPageLink } | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -122,6 +138,11 @@ export function DocxReportTab({
   // Jump to specific page
   const jumpToPage = (pageNum: number) => {
     setActivePage(pageNum);
+    setHoveredLink(null);
+    setHighlightedPage(pageNum);
+    setTimeout(() => {
+      setHighlightedPage((cur) => (cur === pageNum ? null : cur));
+    }, 1600);
     const targetEl = document.getElementById(`docx-page-${pageNum}`);
     if (targetEl) {
       targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -509,14 +530,132 @@ export function DocxReportTab({
                       </span>
                     </div>
 
-                    {/* Authentic White Paper Sheet */}
-                    <div className="w-full bg-white rounded-xs shadow-[0_20px_50px_rgba(0,0,0,0.7)] border border-slate-700/50 overflow-hidden transition-transform duration-200 hover:shadow-[0_25px_60px_rgba(0,0,0,0.85)]">
+                    {/* Authentic White Paper Sheet with Interactive Bookmark/URL Overlay */}
+                    <div
+                      className={`relative w-full bg-white rounded-xs shadow-[0_20px_50px_rgba(0,0,0,0.7)] border transition-all duration-200 hover:shadow-[0_25px_60px_rgba(0,0,0,0.85)] ${
+                        highlightedPage === p.page_number
+                          ? "border-blue-500 ring-4 ring-blue-500/40"
+                          : "border-slate-700/50"
+                      }`}
+                    >
                       <img
                         src={getPageUrl(p.url)}
                         alt={`Official Assessment Report Page ${p.page_number}`}
                         className="w-full h-auto block select-none pointer-events-none"
                         loading={p.page_number <= 3 ? "eager" : "lazy"}
                       />
+
+                      {p.links && p.links.length > 0 && (
+                        <div className="absolute inset-0 z-10 pointer-events-none">
+                          {p.links.map((lnk, lIdx) => {
+                            const isHovered =
+                              hoveredLink?.pageNum === p.page_number && hoveredLink?.idx === lIdx;
+                            const targetPageObj =
+                              lnk.kind === "internal" && lnk.target_page
+                                ? manifest?.pages?.find((pg) => pg.page_number === lnk.target_page)
+                                : undefined;
+
+                            const boxStyle: React.CSSProperties = {
+                              left: `${lnk.left_pct}%`,
+                              top: `${lnk.top_pct}%`,
+                              width: `${lnk.width_pct}%`,
+                              height: `${lnk.height_pct}%`,
+                            };
+
+                            const commonClass =
+                              "pointer-events-auto absolute rounded-xs transition-colors cursor-pointer " +
+                              (lnk.kind === "internal"
+                                ? "hover:bg-blue-500/18 hover:ring-1 hover:ring-blue-600/70"
+                                : "hover:bg-sky-500/15 hover:ring-1 hover:ring-sky-600/70");
+
+                            const showBelow = lnk.top_pct < 38;
+                            const alignRight = lnk.left_pct > 55;
+
+                            return (
+                              <div key={lIdx}>
+                                {lnk.kind === "internal" && lnk.target_page ? (
+                                  <button
+                                    type="button"
+                                    aria-label={lnk.tooltip || `Jump to Page ${lnk.target_page}`}
+                                    style={boxStyle}
+                                    className={commonClass}
+                                    onMouseEnter={() => setHoveredLink({ pageNum: p.page_number, idx: lIdx, link: lnk })}
+                                    onMouseLeave={() => setHoveredLink(null)}
+                                    onClick={() => jumpToPage(lnk.target_page!)}
+                                  />
+                                ) : (
+                                  <a
+                                    href={lnk.url || "#"}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    aria-label={lnk.tooltip || lnk.url || "Open link"}
+                                    style={boxStyle}
+                                    className={commonClass}
+                                    onMouseEnter={() => setHoveredLink({ pageNum: p.page_number, idx: lIdx, link: lnk })}
+                                    onMouseLeave={() => setHoveredLink(null)}
+                                  />
+                                )}
+
+                                {isHovered && (
+                                  <div
+                                    style={{
+                                      left: alignRight ? undefined : `${Math.min(72, lnk.left_pct)}%`,
+                                      right: alignRight ? `${Math.max(2, 100 - lnk.left_pct - lnk.width_pct)}%` : undefined,
+                                      top: showBelow ? `${Math.min(92, lnk.top_pct + lnk.height_pct + 0.8)}%` : undefined,
+                                      bottom: showBelow ? undefined : `${Math.min(92, 100 - lnk.top_pct + 0.8)}%`,
+                                    }}
+                                    className="pointer-events-none absolute z-30 w-64 rounded-lg border border-slate-700 bg-slate-950/95 text-white shadow-2xl p-2.5 backdrop-blur-sm"
+                                  >
+                                    {lnk.kind === "internal" && lnk.target_page ? (
+                                      <div className="space-y-1.5">
+                                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                                          <span className="font-bold text-blue-400 truncate">
+                                            {lnk.label || `Page ${lnk.target_page}`}
+                                          </span>
+                                          <span className="shrink-0 px-1.5 py-0.5 rounded bg-blue-600/30 border border-blue-500/40 font-mono text-[10px] text-blue-200">
+                                            Page {lnk.target_page}
+                                          </span>
+                                        </div>
+                                        {lnk.target_section && (
+                                          <div className="text-[10px] text-slate-300 truncate">
+                                            {lnk.target_section}
+                                          </div>
+                                        )}
+                                        {targetPageObj && (
+                                          <div className="rounded border border-slate-700 bg-white overflow-hidden aspect-[210/140]">
+                                            <img
+                                              src={getPageUrl(targetPageObj.url)}
+                                              alt={`Preview Page ${lnk.target_page}`}
+                                              className="w-full h-full object-cover object-top"
+                                            />
+                                          </div>
+                                        )}
+                                        <div className="flex items-center gap-1 text-[10px] text-emerald-400 font-medium">
+                                          <ChevronRight className="w-3 h-3" />
+                                          <span>Click to jump directly to Page {lnk.target_page}</span>
+                                        </div>
+                                      </div>
+                                    ) : (
+                                      <div className="space-y-1">
+                                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sky-400">
+                                          <ExternalLink className="w-3 h-3 shrink-0" />
+                                          <span>External Link</span>
+                                        </div>
+                                        <div className="text-[11px] font-mono text-slate-200 break-all leading-snug">
+                                          {lnk.url}
+                                        </div>
+                                        <div className="text-[10px] text-slate-400">
+                                          Click to open in new tab
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
 
                     {/* Bottom Page Indicator Badge */}

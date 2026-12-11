@@ -27,6 +27,8 @@ export function ManualUploadView() {
   const { currentUser } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [targetDomain, setTargetDomain] = useState("");
+  const [complaintNumber, setComplaintNumber] = useState("");
   const [isUploading, setIsUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
@@ -70,6 +72,8 @@ export function ManualUploadView() {
     formData.append("file", selectedFile);
     formData.append("investigator_name", currentUser?.name || "Satyam");
     formData.append("investigator_username", currentUser?.username || "satyam");
+    if (targetDomain.trim()) formData.append("target_url", targetDomain.trim());
+    if (complaintNumber.trim()) formData.append("complaint_id", complaintNumber.trim());
 
     try {
       const res = await axios.post("/api/analyze", formData, {
@@ -119,8 +123,9 @@ export function ManualUploadView() {
       </div>
 
       {/* Main Upload Card */}
-      <Card className="border-slate-200/80 dark:border-slate-800 shadow-[0_1px_3px_rgba(0,0,0,0.04),0_6px_24px_rgba(0,0,0,0.02)] rounded-2xl bg-white dark:bg-slate-900 overflow-hidden">
-        <CardContent className="pt-6 space-y-5">
+      <Card className="border-slate-200/90 dark:border-slate-800 shadow-[0_8px_30px_rgba(15,23,42,0.05)] dark:shadow-none rounded-2xl bg-white dark:bg-slate-900 overflow-hidden">
+        <div className="h-1 w-full bg-gradient-to-r from-blue-600 via-indigo-500 to-violet-500" />
+        <CardContent className="p-6 space-y-5">
           <input
             type="file"
             accept="video/*"
@@ -208,6 +213,34 @@ export function ManualUploadView() {
             </div>
           )}
 
+          {/* Optional Case Metadata */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                Target Website / Domain <span className="text-slate-400 font-normal">(optional)</span>
+              </label>
+              <input
+                type="text"
+                value={targetDomain}
+                onChange={(e) => setTargetDomain(e.target.value)}
+                placeholder="e.g. https://example-bet.com"
+                className="w-full bg-slate-50/70 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                Complaint ID <span className="text-slate-400 font-normal">(optional)</span>
+              </label>
+              <input
+                type="text"
+                value={complaintNumber}
+                onChange={(e) => setComplaintNumber(e.target.value)}
+                placeholder="e.g. 194"
+                className="w-full bg-slate-50/70 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+              />
+            </div>
+          </div>
+
           {/* Action button */}
           <button
             type="button"
@@ -215,8 +248,8 @@ export function ManualUploadView() {
             disabled={!selectedFile || isUploading}
             className={`group relative w-full h-11 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 flex items-center justify-center gap-2 select-none ${
               !selectedFile || isUploading
-                ? "bg-slate-100 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500 border border-slate-200/80 dark:border-slate-800 cursor-not-allowed"
-                : "bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100 shadow-sm hover:shadow-md cursor-pointer"
+                ? "bg-slate-100/90 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 border border-slate-200/90 dark:border-slate-800 cursor-not-allowed"
+                : "bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 active:scale-[0.99] text-white shadow-sm shadow-blue-600/20 hover:shadow-md cursor-pointer"
             }`}
           >
             {isUploading ? (

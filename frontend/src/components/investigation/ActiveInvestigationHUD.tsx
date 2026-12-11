@@ -408,35 +408,20 @@ export function ActiveInvestigationHUD({
 
   return (
     <div className="space-y-5 animate-in fade-in-50 duration-300">
-      {/* 1. TOP MANAGER & ASSURANCE COMMAND HEADER */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xs">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="p-2.5 bg-blue-50 dark:bg-blue-950/60 rounded-xl text-blue-600 dark:text-blue-400">
-              <Radio className="w-5 h-5 animate-pulse" />
+      {/* 1. LIVE TELEMETRY & ASSURANCE BAR */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl px-4 py-3 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="p-2 bg-blue-50 dark:bg-blue-950/60 rounded-xl text-blue-600 dark:text-blue-400">
+              <Radio className="w-4 h-4 animate-pulse" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-slate-100 font-mono tracking-tight">
-                  Task #{taskId}
-                </span>
-                <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-blue-50 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-blue-500 animate-ping" />
-                  Investigation Active
-                </span>
-                <span className="hidden sm:inline-flex text-[11px] px-2.5 py-0.5 rounded-md font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                  Playwright Stealth V2
-                </span>
-                <span className="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-md font-semibold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/60">
-                  <User className="w-3 h-3 text-blue-500" />
-                  <span>Investigator: <strong>{taskData?.investigator_name || "Satyam"}</strong></span>
-                  <span className="text-[10px] text-blue-500/80 font-mono">(@{taskData?.investigator_username || "satyam"})</span>
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5 truncate max-w-md sm:max-w-xl">
-                Target: <span className="font-bold text-slate-800 dark:text-slate-200">{discovered.target_domain || taskData?.target_url || "Target Platform"}</span>
-              </p>
-            </div>
+            <span className="text-xs px-2.5 py-1 rounded-full font-bold bg-blue-50 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-blue-500 animate-ping" />
+              Investigation Active
+            </span>
+            <span className="hidden sm:inline-flex text-[11px] px-2.5 py-1 rounded-lg font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+              Playwright Stealth V2
+            </span>
           </div>
 
           {/* Action buttons & Background assurance */}
@@ -465,16 +450,6 @@ export function ActiveInvestigationHUD({
               title={soundNotification ? "Sound chime enabled on completion" : "Sound chime disabled"}
             >
               {soundNotification ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
-            </button>
-
-            <button
-              disabled={isStopping}
-              onClick={onStop}
-              className="px-3.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
-              title="Halt active crawler and analysis"
-            >
-              {isStopping ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Square className="w-3.5 h-3.5 fill-current" />}
-              <span>Stop Task</span>
             </button>
           </div>
         </div>
@@ -546,7 +521,7 @@ export function ActiveInvestigationHUD({
                 {MILESTONE_STAGES[currentStageIndex]?.title || "Processing Pipeline"}
               </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug line-clamp-1">
-                {taskData?.stage_name || MILESTONE_STAGES[currentStageIndex]?.desc}
+                {MILESTONE_STAGES[currentStageIndex]?.desc || taskData?.stage_name}
               </p>
             </div>
           </div>

@@ -77,9 +77,9 @@ type Report = {
 const TIERS: Record<string, { label: string; cls: string; color: string }> = {
   target: { label: "Target Domain", cls: "bg-indigo-100 text-indigo-800 border-indigo-300", color: "#6366f1" },
   mirror: { label: "Mirror (same website)", cls: "bg-violet-100 text-violet-800 border-violet-200", color: "#8b5cf6" },
-  likely_same_operator: { label: "Likely same owner", cls: "bg-red-100 text-red-800 border-red-200", color: "#ef4444" },
+  likely_same_operator: { label: "Likely same technical", cls: "bg-red-100 text-red-800 border-red-200", color: "#ef4444" },
   possible_link: { label: "Possible link", cls: "bg-amber-100 text-amber-800 border-amber-200", color: "#f59e0b" },
-  same_template: { label: "Same software", cls: "bg-sky-100 text-sky-800 border-sky-200", color: "#0ea5e9" },
+  same_template: { label: "Same UI similarity", cls: "bg-sky-100 text-sky-800 border-sky-200", color: "#0ea5e9" },
   weak: { label: "Weak clue", cls: "bg-slate-100 text-slate-600 border-slate-200", color: "#94a3b8" },
   none: { label: "None", cls: "bg-slate-50 text-slate-400 border-slate-200", color: "#cbd5e1" },
 };
@@ -101,7 +101,8 @@ export function SimilarityTab({ taskId }: { taskId: string | null }) {
   const [open, setOpen] = useState<string | null>(null);
   const [showOwnerLinks, setShowOwnerLinks] = useState(true);
   const [showSoftwareLinks, setShowSoftwareLinks] = useState(true);
-  const [minTier, setMinTier] = useState<string>("weak");
+  // weak links are ~75% of edges (near-clique) and freeze the force layout; opt-in via the dropdown
+  const [minTier, setMinTier] = useState<string>("same_template");
   const [viewMode, setViewMode] = useState<"all" | "graph" | "table">("all");
   const [graphKey, setGraphKey] = useState(1);
   const chartRef = useRef<any>(null);
@@ -224,8 +225,6 @@ export function SimilarityTab({ taskId }: { taskId: string | null }) {
           color: isTarget ? "#4338ca" : tierColor,
           borderColor: isTarget ? "#ffffff" : "#ffffff",
           borderWidth: isTarget ? 3 : 2,
-          shadowBlur: isTarget ? 16 : 6,
-          shadowColor: isTarget ? "rgba(99, 102, 241, 0.6)" : "rgba(0,0,0,0.15)",
         },
         label: {
           show: true,
@@ -265,6 +264,7 @@ export function SimilarityTab({ taskId }: { taskId: string | null }) {
 
     return {
       backgroundColor: "transparent",
+      animation: false, // no transitions on load, filter changes or hover — draw once
       tooltip: {
         trigger: "item",
         backgroundColor: "rgba(15, 23, 42, 0.96)",
@@ -292,8 +292,8 @@ export function SimilarityTab({ taskId }: { taskId: string | null }) {
               </div>
               ${d.title ? `<div style="color: #94a3b8; font-size: 11px; margin-bottom: 6px;">${d.title}</div>` : ""}
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 11px; padding: 6px 0; border-top: 1px solid rgba(255,255,255,0.1);">
-                <div><span style="color: #f87171;">Same Owner:</span> <b>${pct(d.operator_score)}</b></div>
-                <div><span style="color: #38bdf8;">Same Software:</span> <b>${pct(d.template_score)}</b></div>
+                <div><span style="color: #f87171;">Same Technical:</span> <b>${pct(d.operator_score)}</b></div>
+                <div><span style="color: #38bdf8;">Same UI Similarity:</span> <b>${pct(d.template_score)}</b></div>
               </div>
               <div style="margin-top: 6px; font-size: 10px; color: #94a3b8; font-style: italic;">👉 Click node to expand evidence details below</div>
             `;
@@ -314,8 +314,8 @@ export function SimilarityTab({ taskId }: { taskId: string | null }) {
               </div>
               <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 6px;">
                 <span style="font-size: 10px; padding: 2px 6px; border-radius: 4px; background: rgba(255,255,255,0.15); font-weight: 600;">${tierInfo.label}</span>
-                <span style="font-size: 11px; color: #f87171;">Owner: ${pct(e.operator_score)}</span>
-                <span style="font-size: 11px; color: #38bdf8;">Software: ${pct(e.template_score)}</span>
+                <span style="font-size: 11px; color: #f87171;">Technical: ${pct(e.operator_score)}</span>
+                <span style="font-size: 11px; color: #38bdf8;">UI Similarity: ${pct(e.template_score)}</span>
               </div>
               ${topClues ? `<div style="border-top: 1px solid rgba(255,255,255,0.1); padding-top: 4px;"><div style="font-size: 10px; color: #94a3b8; font-weight: 600;">KEY EVIDENCE:</div>${topClues}</div>` : ""}
             `;
@@ -327,7 +327,10 @@ export function SimilarityTab({ taskId }: { taskId: string | null }) {
           type: "graph",
           layout: "force",
           roam: true,
-          draggable: true,
+          // dragging re-runs the force simulation for every node on each mouse move; pan/zoom via roam instead
+          draggable: false,
+          // settle the layout in one synchronous pass instead of ~500 animated repaints
+          layoutAnimation: false,
           force: {
             repulsion: filteredNodes.length > 5 ? 300 : 450,
             edgeLength: filteredNodes.length > 5 ? [90, 160] : [130, 220],
@@ -417,15 +420,15 @@ export function SimilarityTab({ taskId }: { taskId: string | null }) {
         />
         <StatCard
           Icon={Fingerprint}
-          title="Best owner match"
+          title="Best technical match"
           value={bestOwner ? pct(bestOwner.operator_score) : "0%"}
-          sub={bestOwner && bestOwner.operator_score > 0 ? bestOwner.domain : "no shared owner clues"}
+          sub={bestOwner && bestOwner.operator_score > 0 ? bestOwner.domain : "no shared technical clues"}
         />
         <StatCard
           Icon={Layers}
-          title="Best software match"
+          title="Best UI similarity match"
           value={bestSoftware ? pct(bestSoftware.template_score) : "0%"}
-          sub={bestSoftware && bestSoftware.template_score > 0 ? bestSoftware.domain : "no shared software clues"}
+          sub={bestSoftware && bestSoftware.template_score > 0 ? bestSoftware.domain : "no shared UI similarity clues"}
         />
         <StatCard
           Icon={Network}
@@ -484,7 +487,7 @@ export function SimilarityTab({ taskId }: { taskId: string | null }) {
               </button>
             </div>
 
-            {/* Owner Links Toggle */}
+            {/* Technical Links Toggle */}
             <label className="flex items-center gap-1.5 cursor-pointer text-slate-700 font-medium">
               <input
                 type="checkbox"
@@ -493,10 +496,10 @@ export function SimilarityTab({ taskId }: { taskId: string | null }) {
                 className="rounded border-slate-300 text-red-600 focus:ring-red-500"
               />
               <span className="w-2.5 h-0.5 bg-red-500 inline-block"></span>
-              Owner links
+              Technical links
             </label>
 
-            {/* Software Links Toggle */}
+            {/* UI Similarity Links Toggle */}
             <label className="flex items-center gap-1.5 cursor-pointer text-slate-700 font-medium">
               <input
                 type="checkbox"
@@ -505,7 +508,7 @@ export function SimilarityTab({ taskId }: { taskId: string | null }) {
                 className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
               />
               <span className="w-2.5 h-0.5 border-t border-dashed border-sky-500 inline-block"></span>
-              Software links
+              UI Similarity links
             </label>
 
             {/* Tier Filter */}
@@ -569,13 +572,13 @@ export function SimilarityTab({ taskId }: { taskId: string | null }) {
                   <span className="w-2.5 h-2.5 rounded-full bg-violet-500"></span> Mirror
                 </span>
                 <span className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-full bg-red-500"></span> Likely Owner
+                  <span className="w-2.5 h-2.5 rounded-full bg-red-500"></span> Likely Technical
                 </span>
                 <span className="flex items-center gap-1">
                   <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Possible Link
                 </span>
                 <span className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-full bg-sky-500"></span> Same Software
+                  <span className="w-2.5 h-2.5 rounded-full bg-sky-500"></span> Same UI Similarity
                 </span>
               </div>
               <div className="text-slate-400 italic">
@@ -622,8 +625,8 @@ export function SimilarityTab({ taskId }: { taskId: string | null }) {
                     <th className="text-left p-3 w-6"></th>
                     <th className="text-left p-3">Website</th>
                     <th className="text-left p-3">Verdict</th>
-                    <th className="text-right p-3">Same owner</th>
-                    <th className="text-right p-3">Same software</th>
+                    <th className="text-right p-3">Same technical</th>
+                    <th className="text-right p-3">Same UI similarity</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -683,12 +686,12 @@ export function SimilarityTab({ taskId }: { taskId: string | null }) {
                                     {e.group === "operator" ? (
                                       <>
                                         <User className="w-3 h-3" />
-                                        <span>Owner</span>
+                                        <span>Technical</span>
                                       </>
                                     ) : (
                                       <>
                                         <Cpu className="w-3 h-3" />
-                                        <span>Software</span>
+                                        <span>UI Similarity</span>
                                       </>
                                     )}
                                   </span>
@@ -723,8 +726,8 @@ export function SimilarityTab({ taskId }: { taskId: string | null }) {
 
       {/* Parameter Clues */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <ParamList title="Owner clues (wallets, GTM, payment hosts, contacts)" Icon={Fingerprint} params={params.filter((p) => p.group === "operator")} />
-        <ParamList title="Software clues (APIs, code bundles, frameworks, UI)" Icon={Layers} params={params.filter((p) => p.group !== "operator")} />
+        <ParamList title="Technical clues (wallets, GTM, payment hosts, contacts)" Icon={Fingerprint} params={params.filter((p) => p.group === "operator")} />
+        <ParamList title="UI Similarity clues (APIs, code bundles, frameworks, UI)" Icon={Layers} params={params.filter((p) => p.group !== "operator")} />
       </div>
     </div>
   );

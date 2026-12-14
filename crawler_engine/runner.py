@@ -433,6 +433,15 @@ async def crawl_and_record(
         try:
             post_context_nav = await harvest_dom_navigation(page)
             forensic_store["site_navigation"] = merge_navigation_intel(forensic_store.get("site_navigation", {}), post_context_nav)
+            nav_now = forensic_store.get("site_navigation", {})
+            if not nav_now.get("lobby_categories") and not nav_now.get("sample_game_titles"):
+                try:
+                    from crawler_engine.omniparser_fallback import omniparser_extract_lobby_labels
+                    omni_nav = await omniparser_extract_lobby_labels(page, forensic_store=forensic_store)
+                    if omni_nav.get("lobby_categories") or omni_nav.get("sample_game_titles"):
+                        forensic_store["site_navigation"] = merge_navigation_intel(nav_now, omni_nav)
+                except Exception as omni_nav_err:
+                    logging.debug(f"OmniParser lobby extraction notice: {omni_nav_err}")
             log_journey_step(forensic_store, "LOBBY_EXPLORATION", "Explored gaming categories and lobby felt", {
                 "lobby_categories": forensic_store.get("site_navigation", {}).get("lobby_categories", [])[:10],
                 "bottom_nav": forensic_store.get("site_navigation", {}).get("bottom_nav", [])[:5]

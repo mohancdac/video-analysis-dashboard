@@ -1797,6 +1797,55 @@ def get_task_timing_endpoint(task_id: int):
         return JSONResponse(status_code=503, content={"status": "unavailable", "detail": str(e)})
 
 
+class OmniParserInspectRequest(BaseModel):
+    frame_url: Optional[str] = None
+
+
+@app.post("/tasks/{task_id}/omniparser-inspect")
+@app.post("/api/tasks/{task_id}/omniparser-inspect")
+async def omniparser_inspect_frame_endpoint(task_id: int, req: OmniParserInspectRequest):
+    """Run OmniParser visual AI on a task's proof frame and return grounding boxes + crawl-time fallbacks."""
+    from crawler_engine.forensic_intel import get_task_forensics_raw
+    from crawler_engine.omniparser_fallback import inspect_image_bytes
+
+    cf = get_task_forensics_raw(task_id) or {}
+    fallback_events = cf.get("omniparser_fallbacks") or []
+    site_nav = cf.get("site_navigation") or {}
+
+    outputs_root = os.path.abspath("outputs")
+    task_dir = os.path.abspath(os.path.join(outputs_root, str(task_id)))
+    rel = (req.frame_url or "").lstrip("/")
+    if not rel:
+        return {
+            "status": "no_frame",
+            "detail": "No frame_url provided.",
+            "elements": [],
+            "fallback_events": fallback_events,
+            "site_navigation": site_nav,
+        }
+
+    candidate = os.path.abspath(rel)
+    if not (candidate.startswith(task_dir + os.sep) or candidate.startswith(outputs_root + os.sep)):
+        return JSONResponse(status_code=400, content={"status": "error", "detail": "Invalid frame path."})
+    if not os.path.exists(candidate):
+        return {
+            "status": "missing_file",
+            "detail": f"Frame file not found: {rel}",
+            "elements": [],
+            "fallback_events": fallback_events,
+            "site_navigation": site_nav,
+        }
+
+    with open(candidate, "rb") as f:
+        img_bytes = f.read()
+
+    result = await inspect_image_bytes(img_bytes)
+    result["fallback_events"] = fallback_events
+    result["site_navigation"] = site_nav
+    result["frame_url"] = f"/{rel}"
+    return result
+
+
 @app.get("/tasks/{task_id}/affiliate-radar")
 @app.get("/api/tasks/{task_id}/affiliate-radar")
 def get_task_affiliate_radar_endpoint(task_id: int):

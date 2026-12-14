@@ -993,6 +993,55 @@ def get_task_timing_breakdown(task_id: int) -> Dict[str, Any]:
     }
 
 
+def _build_root_nodes_from_journey(
+    clean_domain: str,
+    recorded_journey: List[Dict[str, Any]],
+    redirected_domain: str,
+    fallback_nodes: List[Dict[str, Any]],
+    archetype: str,
+) -> List[Dict[str, Any]]:
+    """
+    Build root workflow nodes dynamically from observed `recorded_journey` stages
+    when available (preserving template nodes for YouTube or manual uploads).
+    """
+    if archetype == "SOCIAL_INFLUENCER_AFFILIATE" or not recorded_journey or len(recorded_journey) < 2:
+        return fallback_nodes
+
+    stage_map = {str(s.get("stage", "")).upper(): s for s in recorded_journey if isinstance(s, dict)}
+    nodes: List[Dict[str, Any]] = [
+        {"text": f"Run Target URL -\n{clean_domain} to open Web App", "bold": True, "terminal": True, "h": 5.0, "w": 48}
+    ]
+    if redirected_domain and redirected_domain.lower() != clean_domain.lower():
+        nodes.append({"text": f"Cross-Domain Redirection Detected -\nRouted to {redirected_domain}", "bold": True, "h": 4.5, "w": 36})
+
+    auth = stage_map.get("AUTH_ONBOARDING")
+    if auth:
+        ok = (auth.get("details") or {}).get("auth_success")
+        nodes.append({
+            "text": "Authentication Succeeded\n(Seed Credentials / OTP Verified)" if ok else "Login / Registration Interface\n(Pre-Auth Landing Observed)",
+            "bold": bool(ok),
+            "h": 4.5,
+            "w": 36,
+        })
+
+    lobby = stage_map.get("LOBBY_EXPLORATION")
+    cashier = stage_map.get("FINANCIAL_CASHIER")
+    if lobby:
+        nodes.append({"text": "Platform Lobby & Gaming Categories\n(Post-Auth Navigation)", "bold": not cashier, "terminal": not cashier, "h": 4.5, "w": 36})
+    if cashier:
+        det = cashier.get("details") or {}
+        ch_count = det.get("channels_found", 0)
+        nodes.append({
+            "text": f"Cashier & Payment Discovery\n({ch_count} Deposit Channels Captured)" if ch_count else "Cashier & Financial Hub\n(Payment Interface Accessed)",
+            "bold": True,
+            "terminal": True,
+            "h": 4.5,
+            "w": 38,
+        })
+
+    return nodes if len(nodes) >= 2 else fallback_nodes
+
+
 def extract_site_workflow_archetype(task_id: int, override_archetype: Optional[str] = None) -> Dict[str, Any]:
     """
     Analyzes crawler forensics, recorded browser journey, DOM navigation categories,
@@ -1058,20 +1107,33 @@ def extract_site_workflow_archetype(task_id: int, override_archetype: Optional[s
         if sp in ocr_text:
             detected_sports.append(sp.title())
 
-    # 5. Banking & Payment intel
+    # 5. Banking & Payment intel (Truth-in-Evidence: never fabricate observed rails)
     banking = get_task_banking_intel(task_id)
-    payment_methods = banking.get("payment_modes") or ["UPI", "Bank Transfer", "QR Payment", "Cryptocurrency"]
-    slabs = banking.get("deposit_limits") or "₹300 - ₹50,000"
-    deposit_limits_str = slabs if isinstance(slabs, str) else ", ".join(slabs)
+    raw_modes = [m for m in (banking.get("payment_modes") or []) if m]
+    if not raw_modes and cf_data.get("deposit_channels"):
+        raw_modes = list(dict.fromkeys(
+            str(ch.get("channel_type") or ch.get("name") or "Observed Deposit Channel").strip()
+            for ch in (cf_data.get("deposit_channels") or [])
+            if isinstance(ch, dict) and (ch.get("channel_type") or ch.get("name"))
+        ))[:6]
+    payment_methods = raw_modes or ["Payment Rails Not Observed (Unverified)"]
+    raw_slabs = banking.get("deposit_limits")
+    if isinstance(raw_slabs, list) and raw_slabs:
+        deposit_limits_str = ", ".join(str(x) for x in raw_slabs)
+    elif isinstance(raw_slabs, str) and raw_slabs.strip():
+        deposit_limits_str = raw_slabs.strip()
+    else:
+        deposit_limits_str = "Deposit Limits Not Observed"
 
     # 6. Site Navigation & Real Recorded Journey Telemetry
     site_nav = cf_data.get("site_navigation") or {}
     lobby_cats = [str(c).strip() for c in (site_nav.get("lobby_categories") or []) if c and len(str(c).strip()) > 1]
-    header_nav_items = [str(h.get("text", "")).strip() for h in (site_nav.get("header_nav") or []) if h.get("text") and len(str(h.get("text", "")).strip()) > 1]
+    header_nav_items = [str(h.get("text", "")).strip() for h in (site_nav.get("header_nav") or []) if isinstance(h, dict) and h.get("text") and len(str(h.get("text", "")).strip()) > 1]
+    bottom_nav_items = [str(b).strip() for b in (site_nav.get("bottom_nav") or []) if b and len(str(b).strip()) > 1]
     sample_game_titles = [str(g).strip() for g in (site_nav.get("sample_game_titles") or []) if g and len(str(g).strip()) > 1]
     recorded_journey = cf_data.get("recorded_journey") or []
     redirected_domain = cf_data.get("redirected_exchange_domain") or cf_data.get("redirect_domain") or ""
-    all_nav_text = " ".join([c.lower() for c in lobby_cats] + [h.lower() for h in header_nav_items] + [g.lower() for g in sample_game_titles])
+    all_nav_text = " ".join([c.lower() for c in lobby_cats] + [h.lower() for h in header_nav_items] + [b.lower() for b in bottom_nav_items] + [g.lower() for g in sample_game_titles])
 
     # Enrich detected casinos with scraped sample game titles
     for g in sample_game_titles:
@@ -1119,7 +1181,7 @@ def extract_site_workflow_archetype(task_id: int, override_archetype: Optional[s
 
     has_apk = len(apks) > 0 or any(w in combined_text for w in ["download apk", "download the apk", "install app", ".apk"])
     has_sports = len(detected_sports) > 0 or any(w in combined_text for w in ["cricket", "football", "tennis", "sportsbook", "inplay"])
-    has_crash_casino = any(w in combined_text for w in ["aviator", "jetx", "spaceman", "crash game", "roulette", "blackjack", "baccarat", "slots", "777"])
+    has_crash_casino = any(w in combined_text for w in ["aviator", "jetx", "spaceman", "crash game", "roulette", "blackjack", "baccarat", "slots", "slot machine", "live casino", "777"])
     has_satta = any(w in clean_domain.lower() or w in combined_text for w in ["satta", "matka", "darbar", "desawar", "gali", "khaiwal", "jodi"])
     
     # Rummy & Indian card games detection
@@ -1134,8 +1196,8 @@ def extract_site_workflow_archetype(task_id: int, override_archetype: Optional[s
     apk_portal_keywords = ["download is7", "is7 game", "how to install is7", "installation problems", "clear page", "install unknown apps", "apk download blog", "download apk for android"]
     has_apk_portal = any(k in combined_text for k in apk_portal_keywords) or ("is7" in clean_domain.lower())
 
-    # Color prediction & lottery detection
-    color_keywords = ["win go", "wingo", "trx hash", "5d lottery", "k3 lottery", "colour prediction", "color prediction", "red green violet"]
+    # Color prediction & lottery detection (including SPA lottery/blockchain portals)
+    color_keywords = ["win go", "wingo", "trx hash", "5d lottery", "k3 lottery", "colour prediction", "color prediction", "red green violet", "fair lottery", "blockchain games"]
     has_color = any(k in combined_text for k in color_keywords)
 
     # Affiliate review / bonus aggregator detection
@@ -1163,6 +1225,8 @@ def extract_site_workflow_archetype(task_id: int, override_archetype: Optional[s
         archetype = "RUMMY_CARD_GAMING"
     elif has_apk_portal and not has_fantasy:
         archetype = "APK_DOWNLOAD_PORTAL"
+    elif has_color and (has_crash_casino or len(detected_casinos) > 0):
+        archetype = "COLOR_PREDICTION_LOTTERY"
     elif has_color and not has_sports:
         archetype = "COLOR_PREDICTION_LOTTERY"
     elif has_fantasy:
@@ -1998,7 +2062,7 @@ def extract_site_workflow_archetype(task_id: int, override_archetype: Optional[s
         "url": target_url,
         "archetype": archetype,
         "archetype_label": archetype_label,
-        "root_nodes": root_nodes,
+        "root_nodes": _build_root_nodes_from_journey(clean_domain, recorded_journey, redirected_domain, root_nodes, archetype),
         "pillars": pillars,
         "detected_casinos": detected_casinos,
         "detected_sports": detected_sports,

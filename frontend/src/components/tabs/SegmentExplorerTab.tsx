@@ -17,6 +17,7 @@ import {
   Clock,
   ShieldAlert
 } from "lucide-react";
+import { OmniParserInspectorPanel } from "./OmniParserInspectorPanel";
 
 // Categorization Logic Ported from Python
 const CATEGORIZED_KEYWORDS: Record<string, string[]> = {
@@ -293,7 +294,19 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
 
       {/* Segment Details */}
       {seg && (
-        <div className="grid grid-cols-1 gap-6">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          {/* Left Column: OmniParser Visual AI Grounding & Extraction Inspector */}
+          <div className="xl:col-span-5">
+            <OmniParserInspectorPanel
+              taskId={activeTaskId}
+              frameUrl={seg.proof_frame}
+              segmentIndex={seg.segment_index || safeSegIdx + 1}
+              ocrFallbackText={seg.ocr_text}
+            />
+          </div>
+
+          {/* Right Column: Classification, Video Sync, Proof Frame & Signals */}
+          <div className="xl:col-span-7 grid grid-cols-1 gap-6">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Classification Engine Card with Vibrant Colored Bars */}
             <Card className="shadow-xs border-slate-200 dark:border-slate-800 overflow-hidden">
@@ -518,6 +531,7 @@ export function SegmentExplorerTab({ metrics, summaryData, taskId }: { metrics: 
               )}
             </CardContent>
           </Card>
+          </div>
         </div>
       )}
     </div>

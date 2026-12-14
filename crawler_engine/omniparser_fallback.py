@@ -126,7 +126,7 @@ async def is_omniparser_available(raw_url: str | None = None, timeout: float = 2
     if time.monotonic() < _UNAVAILABLE_UNTIL:
         return False
     try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
+        async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
             resp = await client.get(probe_url)
             if resp.status_code == 200:
                 return True
@@ -160,7 +160,7 @@ async def parse_screen(
     payload = {"base64_image": base64.b64encode(screenshot_bytes).decode("utf-8")}
 
     try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
+        async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
             resp = await client.post(parse_url, json=payload)
             resp.raise_for_status()
             data = resp.json()
@@ -375,3 +375,132 @@ async def omniparser_click_by_intent(
     if forensic_store is not None:
         forensic_store.setdefault("omniparser_fallbacks", []).append(event)
     return event
+
+
+_LOBBY_CATEGORY_KEYWORDS = (
+    "lottery", "slots", "slot", "casino", "live casino", "sports", "sport",
+    "rummy", "poker", "fishing", "fish", "crash", "mini game", "mini games",
+    "original", "popular", "hot", "blockchain", "arcade", "table", "card",
+    "esports", "cockfight", "pvc", "chess", "bingo",
+)
+
+_GAME_TITLE_KEYWORDS = (
+    "aviator", "jetx", "spaceman", "win go", "wingo", "trx", "5d", "k3",
+    "andar bahar", "teen patti", "dragon tiger", "roulette", "blackjack",
+    "baccarat", "mines", "plinko", "limbo", "dice", "hilo", "keno",
+    "cricket", "football", "777", "fortune", "super ace", "money coming",
+)
+
+_UI_CHROME_NOISE = {
+    "home", "activity", "promotion", "promotions", "account", "login",
+    "log in", "register", "sign up", "deposit", "withdraw", "wallet",
+    "ok", "cancel", "close", "skip", "confirm", "submit", "back", "menu",
+}
+
+
+async def omniparser_extract_lobby_labels(
+    page: Page,
+    *,
+    forensic_store: dict[str, Any] | None = None,
+    raw_url: str | None = None,
+) -> dict[str, list[str]]:
+    """
+    Visual AI secondary discovery: when DOM lobby scraping returns empty
+    (e.g. Canvas/WebGL or icon-driven SPAs), extract lobby categories and
+    game titles via OmniParser OCR/vision.
+    """
+    empty = {"lobby_categories": [], "sample_game_titles": []}
+    if not await is_omniparser_available(raw_url=raw_url):
+        return empty
+
+    elements, (vw, vh), _ = await parse_screen(page, raw_url=raw_url)
+    if not elements or vw <= 0 or vh <= 0:
+        return empty
+
+    lobby_categories: list[str] = []
+    sample_game_titles: list[str] = []
+    seen_cats: set[str] = set()
+    seen_games: set[str] = set()
+
+    for el in elements:
+        raw_text = re.sub(r"\s+", " ", str(el.get("content") or "").strip())
+        if not raw_text or len(raw_text) < 2 or len(raw_text) > 36:
+            continue
+        low = raw_text.lower()
+        if low in _UI_CHROME_NOISE or re.fullmatch(r"[\d₹$.,+\-/%:\s]+", low):
+            continue
+
+        if any(kw in low for kw in _GAME_TITLE_KEYWORDS) and low not in seen_games:
+            seen_games.add(low)
+            sample_game_titles.append(raw_text)
+        elif any(kw in low for kw in _LOBBY_CATEGORY_KEYWORDS) and low not in seen_cats:
+            seen_cats.add(low)
+            lobby_categories.append(raw_text)
+
+    if (lobby_categories or sample_game_titles) and forensic_store is not None:
+        forensic_store.setdefault("omniparser_fallbacks", []).append({
+            "intent": "lobby_extract",
+            "method": "omniparser_vision_ocr",
+            "lobby_categories_count": len(lobby_categories),
+            "sample_game_titles_count": len(sample_game_titles),
+        })
+        logger.info(
+            "[OMNIPARSER-LOBBY] Extracted %d categories, %d game titles visually.",
+            len(lobby_categories), len(sample_game_titles),
+        )
+
+    return {
+        "lobby_categories": lobby_categories[:15],
+        "sample_game_titles": sample_game_titles[:20],
+    }
+
+
+async def inspect_image_bytes(
+    image_bytes: bytes,
+    *,
+    raw_url: str | None = None,
+    timeout: float = 25.0,
+) -> dict[str, Any]:
+    """
+    Run OmniParser /parse/ on raw image bytes and return structured UI elements,
+    optional SoM annotated image, and classified lobby/game labels.
+    """
+    parse_url, _ = _normalize_urls(raw_url)
+    if not parse_url:
+        return {"status": "unavailable", "detail": "OMNIPARSER_URL is not configured.", "elements": []}
+
+    payload = {"base64_image": base64.b64encode(image_bytes).decode("utf-8")}
+    try:
+        async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
+            resp = await client.post(parse_url, json=payload)
+            resp.raise_for_status()
+            data = resp.json()
+    except Exception as exc:
+        return {
+            "status": "unavailable",
+            "detail": f"OmniParser unreachable at {parse_url}: {exc}",
+            "elements": [],
+        }
+
+    elements = data.get("parsed_content_list") or []
+    lobby_categories: list[str] = []
+    sample_game_titles: list[str] = []
+    for el in elements:
+        raw_text = re.sub(r"\s+", " ", str(el.get("content") or "").strip())
+        if not raw_text or len(raw_text) < 2 or len(raw_text) > 36:
+            continue
+        low = raw_text.lower()
+        if low in _UI_CHROME_NOISE or re.fullmatch(r"[\d₹$.,+\-/%:\s]+", low):
+            continue
+        if any(kw in low for kw in _GAME_TITLE_KEYWORDS) and raw_text not in sample_game_titles:
+            sample_game_titles.append(raw_text)
+        elif any(kw in low for kw in _LOBBY_CATEGORY_KEYWORDS) and raw_text not in lobby_categories:
+            lobby_categories.append(raw_text)
+
+    return {
+        "status": "ok",
+        "elements": elements,
+        "som_image_base64": data.get("som_image_base64"),
+        "lobby_categories": lobby_categories[:15],
+        "sample_game_titles": sample_game_titles[:20],
+    }

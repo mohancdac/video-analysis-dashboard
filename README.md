@@ -21,42 +21,43 @@ flowchart TB
     CTT(["Complaint Tracking Tool<br/>(CTT Portal)"])
 
     subgraph Presentation["Presentation Layer"]
-        UI["Next.js 16 + React 19<br/>(:3000)"]
+        UI["Next.js Web UI (:3000)"]
     end
 
-    subgraph Engine["Processing & Analysis Engine"]
-        API["FastAPI Backend (:8000)<br/>(api.py)"]
-        Crawler["Stealth Browser Crawler<br/>(crawler_engine/)"]
-        Frames["Video, OCR & QR Engine<br/>(extractframes.py)"]
-        Worker["Scoring, AI & Report Worker<br/>(engine/worker.py)"]
-    end
-
-    subgraph External["External AI & Intelligence Services"]
-        Omni["OmniParser v2.0 + Gemma-4<br/>(:8005 / :1234)"]
-        Sim["Similarity Check (:8020)<br/>& SimilarWeb API"]
+    subgraph Engine["Processing Engine"]
+        API["FastAPI Backend (:8000)"]
+        Crawler["Stealth Browser<br/>(crawler_engine/)"]
+        Frames["Video, OCR & QR<br/>(extractframes.py)"]
+        Worker["AI & Report Worker<br/>(engine/worker.py)"]
     end
 
     subgraph Storage["Data & Storage"]
-        FS[/"File Storage<br/>(uploads/, outputs/)"/]
+        FS[/"File Storage<br/>(Videos, DOCX, PDF)"/]
         DB[("PostgreSQL / SQLite<br/>Database")]
     end
 
-    User -->|UI / Browser| UI
-    UI -->|REST API| API
-    CTT <-->|Webhook & Reports| API
+    subgraph External["External Services"]
+        Omni["OmniParser v2.0 + Gemma-4"]
+        Sim["Similarity Check & SimilarWeb"]
+    end
 
-    API -->|Crawl Task| Crawler
-    API -->|Subprocess| Worker
-    API <-->|Case State| DB
+    User --> UI
+    UI -->|REST API| API
+    CTT <-->|Jobs & Reports| API
+
+    API --> Crawler
+    API --> Worker
+    API --> DB
+
+    Crawler -->|Frames| Frames
+    Frames -->|Text & QR| Worker
+
+    Crawler -->|Video| FS
+    Worker -->|DOCX / PDF| FS
+    Worker -->|Results| DB
 
     Crawler -->|Visual Fallback| Omni
-    Crawler -->|.webm Video + JSON| FS
-    FS --> Frames
-    Frames -->|1 FPS + OCR + QR| Worker
-    Worker -->|Visual Summary| Omni
-    Worker -->|Mirror & Traffic Check| Sim
-    Worker -->|DOCX / PDF Reports| FS
-    Worker -->|Verdicts & Summaries| DB
+    Worker -->|Summary & Clones| Sim
 ```
 
 ---

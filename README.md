@@ -7,54 +7,15 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15+-336791.svg)](https://www.postgresql.org/)
 [![Docker](https://img.shields.io/badge/Docker-Enabled-2496ED.svg)](https://www.docker.com/)
 
-An enterprise-grade cyber-forensics and regulatory investigation platform built for **C-DAC** to autonomously navigate, record, analyze, and document illegal online gaming/betting web applications and their underlying payment infrastructure (UPI VPAs, QR codes, bank accounts, gateways, and crypto wallets).
+An automated technical assessment and regulatory investigation platform built for **C-DAC** to navigate, record, analyze, and document illegal online gaming/betting web applications and their underlying payment infrastructure (UPI VPAs, QR codes, bank accounts, gateways, and crypto wallets).
 
 ---
 
 ## 🏗️ High-Level Architecture
 
-The platform operates as a decoupled, multi-layer forensic stack with isolated subprocess execution and four direct external integrations:
+The platform operates as a modular, four-layer system with isolated background processing and four direct external integrations:
 
-```mermaid
-flowchart TB
-    User(["Investigator / Analyst"])
-
-    subgraph Presentation["Presentation Layer"]
-        UI["Next.js 16 + React 19 Command Center<br/>(:3000) • 8-Stage HUD & 19 Forensic Tabs"]
-    end
-
-    subgraph Core["Orchestration & Data Layer"]
-        API["FastAPI Backend (:8000)<br/>(api.py) • REST, Auth & Task Queue"]
-        DB[("PostgreSQL / SQLite<br/>(SQLAlchemy ORM)")]
-        FS[/"Artifact Storage<br/>(uploads/, outputs/{task_id}/)"/]
-    end
-
-    subgraph Engine["Autonomous Crawl & Isolated Forensic Pipeline"]
-        Crawler["Autonomous Stealth Crawler (crawler_engine/)<br/>Playwright Stealth • Solvers • 4-Hub Cashier • API Intercept"]
-        Worker["Isolated Forensic Worker (engine/worker.py)<br/>PyAV/OpenCV (1 FPS) • Tesseract OCR • Pyzbar/ZXing QR<br/>Rule Scorer • Gemma-4 VLM • DOCX / 300-DPI PDF"]
-    end
-
-    subgraph Integrations["Direct External Integrations"]
-        CTT["Complaint Tracking Tool (CTT)<br/>Webhook Ingestion & DOCX/PDF Callback"]
-        Omni["OmniParser v2.0 + LM Studio<br/>YOLOv9-E + Florence-2 (:8005) • Gemma-4 (:1234)"]
-        Sim["Similarity Check Service (:8020)<br/>(similarity_client.py) • Mirror Fleet Attribution"]
-        SW["SimilarWeb REST API (v5/v1)<br/>+ Cloudflare 1.1.1.1 DoH DNS (Disk-Cached)"]
-    end
-
-    User --> UI
-    UI -->|REST / Poll| API
-    CTT <-->|Job Webhook & Evidence Callback| API
-    API <--> DB
-    API <-->|15M Userbase Matrix| SW
-    API -->|Async Crawl| Crawler
-    Crawler <-->|POST /parse/ Visual Fallback| Omni
-    Crawler -->|1080p .webm + crawler_forensics.json| FS
-    API -->|Subprocess Dispatch| Worker
-    Worker -->|Frames, OCR, QR, DOCX/PDF| FS
-    Worker -->|Summary & Verdicts| DB
-    Worker <-->|Screenshot Vision| Omni
-    API <-->|POST /crawl-finished & Report| Sim
-```
+![High-Level Architecture](assets/high_level_architecture.png)
 
 ---
 
@@ -68,10 +29,10 @@ flowchart TB
    - **Payment-First 4-Hub Cashier Traversal (`cashier.py`)**: Executes deposit/cashier navigation immediately post-login while sessions are fresh, binding passive JSON API listeners (`page.on("response")`) to capture merchant VPAs, gateways, bank details, and crypto addresses.
    - Sweeps homepage Android APKs (`apk_hunter.py`), social/agent channels (`social_harvester.py`), and footer licensing/legal entities (`legal_harvester.py`).
 
-2. **Isolated Video Forensics, OCR & QR Decoding (`extractframes.py`, `engine/worker.py`)**:
+2. **Isolated Video Analysis, OCR & QR Decoding (`extractframes.py`, `engine/worker.py`)**:
    - Runs heavy C++/AI workloads in an isolated OS subprocess (`engine/worker.py`) so FastAPI remains non-blocking.
    - Decodes 1080p `.webm` evidence with **PyAV** (`1.0 FPS`), skips blank/static frames via pixel-delta filtering, and runs **dual-pass Tesseract OCR** + **Region-of-Interest (ROI)** upscaling.
-   - Scans keyframes with dual QR decoders (**Pyzbar** + **ZXing-CPP** in `engine/qr_scanner.py`) to extract NPCI `upi://pay` URIs, bank IFSCs, and crypto wallets, and stamps 7-color forensic bounding boxes (`engine/frame_annotator.py`).
+   - Scans keyframes with dual QR decoders (**Pyzbar** + **ZXing-CPP** in `engine/qr_scanner.py`) to extract NPCI `upi://pay` URIs, bank IFSCs, and crypto wallets, and stamps 7-color evidence bounding boxes (`engine/frame_annotator.py`).
 
 3. **Deterministic Scoring, Visual VLM & External Attribution (`engine/`)**:
    - **Multi-Signal Scoring (`engine/scoring.py`)**: Evaluates semantic segments against curated gambling and financial signal rules (`rules/bettingSignals.json`, `rules/transactionSignals.json`).
@@ -112,7 +73,7 @@ video-analysis-dashboard/
 │   ├── forensic_intel.py / endpoints_capture.py
 │   └── collector/                # Similarity capture hooks attached to browser context
 │
-├── engine/                       # Isolated forensic processing & report generation
+├── engine/                       # Isolated evidence analysis & report generation
 │   ├── worker.py                 # Subprocess pipeline runner (extractframes -> DB -> reports)
 │   ├── scoring.py                # Deterministic multi-vector risk scoring
 │   ├── qr_scanner.py             # Pyzbar + ZXing-CPP UPI/crypto QR decoder

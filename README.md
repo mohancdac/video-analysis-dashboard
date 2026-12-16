@@ -1,99 +1,87 @@
-# 🎬 Video Evidence Promotion & Regulatory Tracking System
+# 🌐 Web Gaming App Analysis
 
-[![Python Version](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688.svg)](https://fastapi.tiangolo.com)
-[![Streamlit](https://img.shields.io/badge/Streamlit-1.30+-FF4B4B.svg)](https://streamlit.io)
-[![Next.js](https://img.shields.io/badge/Next.js-15-black)](https://nextjs.org/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-336791.svg)](https://www.postgresql.org/)
+[![Python Version](https://img.shields.io/badge/python-3.12-blue)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.141+-009688.svg)](https://fastapi.tiangolo.com)
+[![Next.js](https://img.shields.io/badge/Next.js-16.3-black)](https://nextjs.org/)
+[![React](https://img.shields.io/badge/React-19-61DAFB.svg)](https://react.dev/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15+-336791.svg)](https://www.postgresql.org/)
 [![Docker](https://img.shields.io/badge/Docker-Enabled-2496ED.svg)](https://www.docker.com/)
 
-An enterprise-grade digital forensics and regulatory compliance investigation platform designed to identify, record, analyze, and document illegal online betting/gambling platforms and illicit financial transactions (fiat, UPI, crypto).
+An enterprise-grade cyber-forensics and regulatory investigation platform built for **C-DAC** to autonomously navigate, record, analyze, and document illegal online gaming/betting web applications and their underlying payment infrastructure (UPI VPAs, QR codes, bank accounts, gateways, and crypto wallets).
 
 ---
 
 ## 🏗️ High-Level Architecture
 
-The platform operates as a decoupled microservice stack:
+The platform operates as a decoupled, multi-layer forensic stack with isolated subprocess execution and four direct external integrations:
 
 ```mermaid
-graph TD
-    User([Investigator / User])
-    
-    subgraph Presentation Layer
-        UI_Streamlit["Streamlit Dashboard<br/>(:8501)"]
-        UI_NextJS["Next.js React Frontend<br/>(:3000)"]
-    end
-    
-    subgraph Processing Engine
-        API["FastAPI Backend (:8000)<br/>(api.py)"]
-        Crawler["Playwright Stealth Crawler<br/>(crawler.py)"]
-        CV_Engine["Frame Extraction & OCR<br/>(extractframes.py)"]
-        AI_Engine["Gemini Vision & Heuristic Scoring<br/>(engine/)"]
-    end
-    
-    subgraph Data & Storage
-        DB[(PostgreSQL Database)]
-        FS[/"File Storage<br/>(uploads/, outputs/)"/]
+flowchart TB
+    User(["Investigator / Analyst"])
+
+    subgraph Presentation["Presentation Layer"]
+        UI["Next.js 16 + React 19 Command Center<br/>(:3000) • 8-Stage HUD & 19 Forensic Tabs"]
     end
 
-    User --> UI_Streamlit
-    User -.-> UI_NextJS
-    
-    UI_Streamlit -->|REST API| API
-    UI_NextJS -->|REST API| API
-    
-    API --> Crawler
-    API --> CV_Engine
-    API --> DB
-    
-    Crawler -->|Browser Recordings| FS
-    CV_Engine -->|Extracted Frames| FS
-    CV_Engine --> AI_Engine
-    AI_Engine -->|Verdicts & Attribution| DB
+    subgraph Core["Orchestration & Data Layer"]
+        API["FastAPI Backend (:8000)<br/>(api.py) • REST, Auth & Task Queue"]
+        DB[("PostgreSQL / SQLite<br/>(SQLAlchemy ORM)")]
+        FS[/"Artifact Storage<br/>(uploads/, outputs/{task_id}/)"/]
+    end
+
+    subgraph Engine["Autonomous Crawl & Isolated Forensic Pipeline"]
+        Crawler["Autonomous Stealth Crawler (crawler_engine/)<br/>Playwright Stealth • Solvers • 4-Hub Cashier • API Intercept"]
+        Worker["Isolated Forensic Worker (engine/worker.py)<br/>PyAV/OpenCV (1 FPS) • Tesseract OCR • Pyzbar/ZXing QR<br/>Rule Scorer • Gemma-4 VLM • DOCX / 300-DPI PDF"]
+    end
+
+    subgraph Integrations["Direct External Integrations"]
+        CTT["Complaint Tracking Tool (CTT)<br/>Webhook Ingestion & DOCX/PDF Callback"]
+        Omni["OmniParser v2.0 + LM Studio<br/>YOLOv9-E + Florence-2 (:8005) • Gemma-4 (:1234)"]
+        Sim["Similarity Check Service (:8020)<br/>(similarity_client.py) • Mirror Fleet Attribution"]
+        SW["SimilarWeb REST API (v5/v1)<br/>+ Cloudflare 1.1.1.1 DoH DNS (Disk-Cached)"]
+    end
+
+    User --> UI
+    UI -->|REST / Poll| API
+    CTT <-->|Job Webhook & Evidence Callback| API
+    API <--> DB
+    API <-->|15M Userbase Matrix| SW
+    API -->|Async Crawl| Crawler
+    Crawler <-->|POST /parse/ Visual Fallback| Omni
+    Crawler -->|1080p .webm + crawler_forensics.json| FS
+    API -->|Subprocess Dispatch| Worker
+    Worker -->|Frames, OCR, QR, DOCX/PDF| FS
+    Worker -->|Summary & Verdicts| DB
+    Worker <-->|Screenshot Vision| Omni
+    API <-->|POST /crawl-finished & Report| Sim
 ```
 
 ---
 
 ## ✨ Key Capabilities
 
-1. **Automated Stealth Crawling & Session Recording**:
-   - Automated navigation using `playwright` with stealth plugins to bypass anti-bot protections.
-   - Seed account authentication with automatic OTP pause/resume handling.
-   - Dismisses promotional popups, banners, and modals.
-   - Records full-HD screen capture of user journeys into MP4/WebM.
+1. **Autonomous Stealth Navigation & Payment-First Discovery (`crawler_engine/`)**:
+   - Launches headless Chromium (`1920×1080`) with `playwright-stealth` across primary and popup payment tabs, with blank-DOM and `404` lobby-recovery guards.
+   - Solves anti-bot challenges automatically: **Cloudflare Turnstile**, **OpenCV slider puzzles**, **OCR graphic CAPTCHAs**, **ALTCHA proof-of-work**, and splash/cookie/age popups.
+   - Authenticates via domain-matched credentials (`rules/seed_accounts.csv`) with human-like typing cadence and **Human-in-the-Loop (HITL) OTP interception** on the live HUD.
+   - **OmniParser v2.0 Visual Fallback (`omniparser_fallback.py`)**: Calls local `YOLOv9-E + Florence-2` (with optional `LM Studio` VLM tie-breaking and a 120s cooldown circuit-breaker) whenever DOM selectors miss on Canvas/WebGL or icon-only UIs.
+   - **Payment-First 4-Hub Cashier Traversal (`cashier.py`)**: Executes deposit/cashier navigation immediately post-login while sessions are fresh, binding passive JSON API listeners (`page.on("response")`) to capture merchant VPAs, gateways, bank details, and crypto addresses.
+   - Sweeps homepage Android APKs (`apk_hunter.py`), social/agent channels (`social_harvester.py`), and footer licensing/legal entities (`legal_harvester.py`).
 
-2. **Computer Vision & Coordinate-Aware OCR**:
-   - Scene-change detection using PyAV (`av`) and OpenCV (`cv2`).
-   - Coordinate-aware OCR via `pytesseract.image_to_data()` to draw visual bounding boxes around sensitive terms:
-     - 🟢 **Financial**: Banking, UPI, deposit, withdrawal, crypto networks.
-     - 🔵 **Gaming**: Casino, sportsbook, odds, roulette, slots.
-     - 🔴 **Authentication**: Login, register, OTP, password, KYC.
-     - 🟡 **Legal / Social**: Terms, license entities (Curacao/Malta), Telegram, WhatsApp.
-   - Automated QR code detection and UPI payment gateway intent extraction via `pyzbar`.
+2. **Isolated Video Forensics, OCR & QR Decoding (`extractframes.py`, `engine/worker.py`)**:
+   - Runs heavy C++/AI workloads in an isolated OS subprocess (`engine/worker.py`) so FastAPI remains non-blocking.
+   - Decodes 1080p `.webm` evidence with **PyAV** (`1.0 FPS`), skips blank/static frames via pixel-delta filtering, and runs **dual-pass Tesseract OCR** + **Region-of-Interest (ROI)** upscaling.
+   - Scans keyframes with dual QR decoders (**Pyzbar** + **ZXing-CPP** in `engine/qr_scanner.py`) to extract NPCI `upi://pay` URIs, bank IFSCs, and crypto wallets, and stamps 7-color forensic bounding boxes (`engine/frame_annotator.py`).
 
-3. **Forensic AI & Transaction Attribution**:
-   - **Google Gemini Vision LLM**: Generates natural-language evidence summaries for key proof frames.
-   - **Heuristic Scoring**: Categorizes domain evidence (Betting vs. Non-Betting, Fiat vs. Crypto).
-   - **Payment Attribution**: Maps suspicious UPI handles, bank IFSCs, and crypto deposit addresses (TRC20, ERC20, BTC).
+3. **Deterministic Scoring, Visual VLM & External Attribution (`engine/`)**:
+   - **Multi-Signal Scoring (`engine/scoring.py`)**: Evaluates semantic segments against curated gambling and financial signal rules (`rules/bettingSignals.json`, `rules/transactionSignals.json`).
+   - **Air-Gapped Vision Synthesis (`engine/llm_summary.py`)**: Uses local **LM Studio (Google Gemma 4 E4B)** (with optional Gemini API fallback) to synthesize visual screenshot observations.
+   - **Similarity Check Integration (`similarity_client.py`)**: Notifies the standalone `similarity-check` microservice (`:8020`) to score mirror fleets, shared infrastructure, and UI/technical clones without blocking core reporting.
+   - **SimilarWeb + Live DNS (`engine/similarweb_client.py`, `engine/affiliate_radar.py`)**: Disk-cached 15-month userbase intelligence matrix paired with live Cloudflare `1.1.1.1` DoH DNS checks and honest quota/unindexed reporting.
 
-4. **Multi-Format Evidence Reports**:
-   - Generates downloadable forensic evidence packages in **PDF**, **Microsoft Word (.docx)**, **HTML5 (standalone with base64 screenshots)**, and structured **JSON**.
-
----
-
-## 📚 Handover & Onboarding Documentation
-
-For incoming engineers, managers, and external evaluators, start with these key resources:
-
-| Guide | Description |
-| :--- | :--- |
-| [**Knowledge Transfer & Handover Guide**](docs/KNOWLEDGE_TRANSFER_AND_HANDOVER_GUIDE.md) | Comprehensive engineering handover: system overview, data flows, operational playbooks, and troubleshooting procedures. |
-| [**Directory & File Architecture Encyclopedia**](docs/KNOWLEDGE_SHARING_STRUCTURE_GUIDE.md) | Exhaustive, file-by-file and folder-by-folder knowledge-sharing guide detailing every component's role and use case. |
-| [**Team Setup & Troubleshooting Guide**](docs/TEAM_SETUP_AND_TROUBLESHOOTING_GUIDE.md) | Zero-to-running local development environment guide, system dependencies, and port conflict recovery. |
-| [**System Architecture Reference**](ARCHITECTURE.md) | Microservice architecture, component interactions, and forensic pipeline design. |
-| [**Product Requirements & Design Specs**](docs/specifications/) | PRD, system design specifications, operational rules, memory logs, and roadmap task breakdown. |
-| [**Architecture Diagrams**](docs/architecture/diagrams/) | System diagrams, data flow schemas, and visual architecture blueprints (`.png`, `.svg`, `.drawio`). |
-| [**Reports & Executive Dossiers**](docs/reports_and_dossiers/) | Compiled academic research papers, cyber forensic scoring methodology, annotated case studies, and managerial dossiers. |
+4. **Court-Ready Report Compilation & CTT Delivery**:
+   - Compiles branded **Microsoft Word (`.docx`)** and **300-DPI PDF** dossiers (`engine/generate_docx_report.py`) featuring SHA-256 video seals, Section 65B certificates, SimilarWeb 12-row appendices, and similarity reports.
+   - Integrates with the **Complaint Tracking Tool (CTT)** (`integration.py`) for automated job ingestion and retry-enabled multipart DOCX/PDF evidence callbacks.
 
 ---
 
@@ -101,125 +89,98 @@ For incoming engineers, managers, and external evaluators, start with these key 
 
 ```text
 video-analysis-dashboard/
-├── .dockerignore                 # Docker context exclusion rules
-├── .gitignore                    # Git rules (excludes videos, DBs, and credentials)
-├── docker-compose.yml            # PostgreSQL & services container definition
-├── Dockerfile                    # Container definition for backend
-├── requirements.txt              # Python dependencies
-├── package.json                  # Root npm configuration
-├── dev.sh                        # Service & port management script (start/stop/clean-ports)
-├── README.md                     # Main project guide
-├── ARCHITECTURE.md               # Technical architectural reference
-├── PROJECT_TIMELINE.md           # Project roadmap and sprint milestones
-├── SETUP_GUIDE.md                # Quick link to setup documentation
+├── api.py                        # FastAPI REST API gateway, task orchestration & CTT endpoints
+├── crawler.py                    # CLI/helper wrapper around crawler_engine
+├── database.py                   # SQLAlchemy engine & PostgreSQL/SQLite session factory
+├── models.py                     # ORM models (VideoTask, AnalysisSummary, VideoSegment)
+├── extractframes.py              # PyAV 1 FPS extractor, OCR, segmentation & frame annotator
+├── integration.py                # Complaint Tracking Tool (CTT) webhook & callback client
+├── similarity_client.py          # HTTP client for standalone similarity-check service (:8020)
+├── dev.sh                        # Service & port manager (FastAPI :8000 + Next.js :3000)
+├── docker-compose.yml            # PostgreSQL & service containers
+├── Dockerfile                    # Backend container definition
+├── requirements.txt              # Python dependency manifest
 │
-├── api.py                        # FastAPI REST API endpoints
-├── dashboard.py                  # Streamlit forensic analytics dashboard
-├── database.py                   # SQLAlchemy engine & session factory
-├── models.py                     # Database tables & schemas
-├── crawler.py                    # Playwright crawler with stealth & OTP support
-├── extractframes.py              # Frame extraction & OCR engine
-├── integration.py                # External system sync & callbacks
+├── crawler_engine/               # Autonomous Playwright stealth crawler & solvers
+│   ├── runner.py                 # Main multi-phase crawl orchestrator (payment-first flow)
+│   ├── auth.py                   # Seed login, human typing & HITL OTP handler
+│   ├── cashier.py                # 4-Hub cashier traversal & payment API extraction
+│   ├── solvers.py                # Turnstile, OpenCV slider, OCR graphic & ALTCHA solvers
+│   ├── omniparser_fallback.py    # OmniParser v2.0 + LM Studio visual fallback adapter
+│   ├── apk_hunter.py / apk_analyzer.py
+│   ├── legal_harvester.py / social_harvester.py
+│   ├── forensic_intel.py / endpoints_capture.py
+│   └── collector/                # Similarity capture hooks attached to browser context
 │
-├── crawler_engine/               # Stealth crawler automation & APK hunter
-├── domain/                       # Core domain entities & interfaces (DDD)
-├── engine/                       # Core scoring, vision LLM, and report builders
-├── frontend/                     # Next.js React enterprise frontend
-├── infrastructure/               # Concrete repository & service implementations
-├── similarity_check/             # Cross-platform syndicate similarity pipeline
-├── use_cases/                    # Business use cases & workflows
-├── rules/                        # Detection patterns, seed accounts & sync configs
+├── engine/                       # Isolated forensic processing & report generation
+│   ├── worker.py                 # Subprocess pipeline runner (extractframes -> DB -> reports)
+│   ├── scoring.py                # Deterministic multi-vector risk scoring
+│   ├── qr_scanner.py             # Pyzbar + ZXing-CPP UPI/crypto QR decoder
+│   ├── llm_summary.py            # Local LM Studio (Gemma-4) & Gemini vision summarizer
+│   ├── similarweb_client.py      # Disk-cached 15M SimilarWeb REST client
+│   ├── affiliate_radar.py        # Live DNS (1.1.1.1 DoH) + SimilarWeb profile builder
+│   ├── generate_docx_report.py   # Branded DOCX + 300-DPI PDF + Section 65B compiler
+│   └── ...                       # Chart generators, HTML report, YouTube investigator
 │
-├── docs/                         # Documentation & Handover Center
-│   ├── KNOWLEDGE_TRANSFER_AND_HANDOVER_GUIDE.md
-│   ├── TEAM_SETUP_AND_TROUBLESHOOTING_GUIDE.md
-│   ├── specifications/           # PRD, design, memory, rules, and task specs
-│   ├── architecture/diagrams/    # Visual architecture assets (.png, .svg, .drawio)
-│   ├── reports_and_dossiers/     # Manager dossiers, research papers, and case studies
-│   └── crawler_architecture/     # Crawler lifecycle documentation
+├── frontend/                     # Next.js 16 + React 19 + Tailwind CSS v4 Command Center
+│   ├── next.config.ts            # Dev/LAN origins & /api -> :8000 proxy rewrites
+│   └── src/components/           # Live 8-stage HUD, 19 case tabs & Operations views
 │
-├── scripts/                      # Setup & maintenance scripts
-│   ├── generators/               # Offline document compilers & diagram renderers
-│   └── maintenance/              # Seed account benchmarking & sync utilities
-│
-└── tests/                        # Automated unit and integration tests
+├── rules/                        # Detection rules, seed_accounts.example.csv & sync configs
+├── docs/                         # Technical dossiers, deployment & hosting guides
+├── scripts/                      # Maintenance, benchmarking & dossier utilities
+└── tests/                        # Unit tests (e.g. test_omniparser_fallback.py)
 ```
 
 ---
 
-## 🚀 Quick Start Guide
+## 🚀 Quick Start
 
 ### 1. Prerequisites
-- **Operating System**: Linux (Ubuntu 22.04+ recommended), macOS, or Windows WSL2
-- **Python**: 3.10, 3.11, or 3.12
-- **Docker & Docker Compose**: For PostgreSQL
-- **Tesseract OCR**: 
+- **OS**: Linux (Ubuntu 22.04+ / 24.04 recommended)
+- **Python**: `3.12`
+- **Node.js**: `20+` (for Next.js 16 frontend)
+- **System Packages**:
   ```bash
-  sudo apt install tesseract-ocr libzbar0
+  sudo apt install -y tesseract-ocr libzbar0 libreoffice
   ```
 
-### 2. Installation
+### 2. Installation & Configuration
 ```bash
-# Clone the repository
-git clone https://github.com/your-org/video-analysis-dashboard.git
 cd video-analysis-dashboard
-
-# Create and activate virtual environment
 python3 -m venv venv
 source venv/bin/activate
-
-# Install dependencies
 pip install -r requirements.txt
 playwright install chromium
+
+# Frontend dependencies
+cd frontend && npm install && cd ..
+
+# Environment & Seed Accounts
+cp .env.example .env
+cp rules/seed_accounts.example.csv rules/seed_accounts.csv
 ```
 
-### 3. Configure Credentials & Environment
-1. **Seed Accounts Template**:
-   ```bash
-   cp rules/seed_accounts.example.csv rules/seed_accounts.csv
-   # Edit rules/seed_accounts.csv with your test credentials (never committed to git)
-   ```
-2. **Google Gemini API Key** (Optional, for Vision LLM summaries):
-   ```bash
-   export GEMINI_API_KEY="AIzaSyYourActualGeminiApiKey"
-   ```
+Key `.env` variables:
+- `DATABASE_URL`: PostgreSQL connection string (or SQLite fallback for local testing)
+- `OMNIPARSER_URL`: OmniParser v2.0 endpoint (e.g. `http://127.0.0.1:8005/parse`)
+- `SIMILARITY_URL`: Similarity Check service URL (default `http://127.0.0.1:8020`)
+- `LM_STUDIO_URL`: Local LM Studio OpenAI-compatible URL (e.g. `http://127.0.0.1:1234/v1`)
+- `SIMILARWEB_API_KEY`: SimilarWeb REST API key for Userbase Lookup
+- `OG_PRATS_CALLBACK_URL`: Complaint Tracking Tool (CTT) evidence callback endpoint
+
+### 3. Launch Services
+```bash
+# Start FastAPI backend (:8000) and Next.js frontend (:3000)
+./dev.sh
+```
+- **Command Center UI**: `http://localhost:3000`
+- **Backend API & Swagger Docs**: `http://localhost:8000/docs`
+
+*(Optional companion services: OmniParser v2.0 on `:8005`, Similarity Check on `:8020`, LM Studio on `:1234`.)*
 
 ---
 
-## 🏃 Running the Services
-
-### Terminal 1: Launch Database (PostgreSQL)
-```bash
-docker-compose up -d
-
-# Initialize database tables
-python scripts/init_db.py
-```
-
-### Terminal 2: Launch FastAPI Backend (Port 8000)
-```bash
-source venv/bin/activate
-uvicorn api:app --host 0.0.0.0 --port 8000 --reload
-```
-* Interactive API Documentation: [http://localhost:8000/docs](http://localhost:8000/docs)
-
-### Terminal 3: Launch Streamlit Dashboard (Port 8501)
-```bash
-source venv/bin/activate
-streamlit run dashboard.py
-```
-* Web Dashboard: [http://localhost:8501](http://localhost:8501)
-
-*(Optional) Launch Next.js React Frontend (Port 3000)*:
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
----
-
-## 🔒 Security & Privacy Guidelines
-* **Never commit `rules/seed_accounts.csv`**: Contains active test accounts and passwords.
-* **Keep Video Files Local**: All raw screen captures in `uploads/` and `temp_videos/` are ignored by `.gitignore` to prevent repository bloat.
-* **Database Binaries**: SQLite `.db` files are ignored; production state should live in managed PostgreSQL.
+## 🔒 Security & Data Hygiene
+- **Never commit `rules/seed_accounts.csv` or `.env`**: Both contain live credentials and API keys (excluded via `.gitignore`).
+- **Keep raw media & caches local**: `uploads/`, `temp_videos/`, `outputs/`, and `cache/` are excluded from Git.

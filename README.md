@@ -13,9 +13,51 @@ An automated technical assessment and regulatory investigation platform built fo
 
 ## 🏗️ High-Level Architecture
 
-The platform operates as a modular, four-layer system with isolated background processing and four direct external integrations:
+The platform operates as a modular, layered system with isolated background processing and direct external integrations:
 
-![High-Level Architecture](assets/high_level_architecture.png)
+```mermaid
+flowchart TB
+    User(["Investigator / User"])
+    CTT(["Complaint Tracking Tool<br/>(CTT Portal)"])
+
+    subgraph Presentation["Presentation Layer"]
+        UI["Next.js 16 + React 19<br/>(:3000)"]
+    end
+
+    subgraph Engine["Processing & Analysis Engine"]
+        API["FastAPI Backend (:8000)<br/>(api.py)"]
+        Crawler["Stealth Browser Crawler<br/>(crawler_engine/)"]
+        Frames["Video, OCR & QR Engine<br/>(extractframes.py)"]
+        Worker["Scoring, AI & Report Worker<br/>(engine/worker.py)"]
+    end
+
+    subgraph External["External AI & Intelligence Services"]
+        Omni["OmniParser v2.0 + Gemma-4<br/>(:8005 / :1234)"]
+        Sim["Similarity Check (:8020)<br/>& SimilarWeb API"]
+    end
+
+    subgraph Storage["Data & Storage"]
+        FS[/"File Storage<br/>(uploads/, outputs/)"/]
+        DB[("PostgreSQL / SQLite<br/>Database")]
+    end
+
+    User -->|UI / Browser| UI
+    UI -->|REST API| API
+    CTT <-->|Webhook & Reports| API
+
+    API -->|Crawl Task| Crawler
+    API -->|Subprocess| Worker
+    API <-->|Case State| DB
+
+    Crawler -->|Visual Fallback| Omni
+    Crawler -->|.webm Video + JSON| FS
+    FS --> Frames
+    Frames -->|1 FPS + OCR + QR| Worker
+    Worker -->|Visual Summary| Omni
+    Worker -->|Mirror & Traffic Check| Sim
+    Worker -->|DOCX / PDF Reports| FS
+    Worker -->|Verdicts & Summaries| DB
+```
 
 ---
 

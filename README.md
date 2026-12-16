@@ -17,28 +17,32 @@ The platform operates as a modular, layered system with isolated background proc
 
 ```mermaid
 flowchart TB
-    User(["Investigator / User"])
-    CTT(["Complaint Tracking Tool<br/>(CTT Portal)"])
+    User(["👤 Investigator / Analyst"]):::actor
+    CTT(["🏛️ Complaint Tracking Tool<br/>(CTT Portal)"]):::external
 
     subgraph Presentation["Presentation Layer"]
-        UI["Next.js Web UI (:3000)"]
+        direction TB
+        UI["🖥️ Next.js Web UI (:3000)"]:::ui
     end
 
     subgraph Engine["Processing Engine"]
-        API["FastAPI Backend (:8000)"]
-        Crawler["Stealth Browser<br/>(crawler_engine/)"]
-        Frames["Video, OCR & QR<br/>(extractframes.py)"]
-        Worker["AI & Report Worker<br/>(engine/worker.py)"]
-    end
-
-    subgraph Storage["Data & Storage"]
-        FS[/"File Storage<br/>(Videos, DOCX, PDF)"/]
-        DB[("PostgreSQL / SQLite<br/>Database")]
+        direction TB
+        API["⚡ FastAPI Backend (:8000)"]:::core
+        Crawler["🌐 Stealth Browser<br/>(crawler_engine/)"]:::process
+        Frames["🎞️ Video, OCR & QR<br/>(extractframes.py)"]:::process
+        Worker["🧠 AI & Report Worker<br/>(engine/worker.py)"]:::worker
     end
 
     subgraph External["External Services"]
-        Omni["OmniParser v2.0 + Gemma-4"]
-        Sim["Similarity Check & SimilarWeb"]
+        direction LR
+        Omni["👁️ OmniParser v2.0 + Gemma-4"]:::external
+        Sim["🔍 Similarity Check & SimilarWeb"]:::external
+    end
+
+    subgraph Storage["Data & Storage"]
+        direction LR
+        FS[/"📁 File Storage<br/>(Videos, DOCX, PDF)"/]:::storage
+        DB[("🗄️ PostgreSQL / SQLite<br/>Database")]:::storage
     end
 
     User --> UI
@@ -58,6 +62,19 @@ flowchart TB
 
     Crawler -->|Visual Fallback| Omni
     Worker -->|Summary & Clones| Sim
+
+    classDef actor fill:#1e293b,stroke:#64748b,stroke-width:1.5px,color:#f8fafc
+    classDef ui fill:#1d4ed8,stroke:#60a5fa,stroke-width:1.5px,color:#ffffff
+    classDef core fill:#4338ca,stroke:#818cf8,stroke-width:1.5px,color:#ffffff
+    classDef process fill:#0e7490,stroke:#22d3ee,stroke-width:1.5px,color:#ffffff
+    classDef worker fill:#047857,stroke:#34d399,stroke-width:1.5px,color:#ffffff
+    classDef external fill:#b45309,stroke:#fbbf24,stroke-width:1.5px,color:#ffffff
+    classDef storage fill:#334155,stroke:#94a3b8,stroke-width:1.5px,color:#f8fafc
+
+    style Presentation fill:#0f172a,stroke:#3b82f6,stroke-width:1.5px,color:#93c5fd
+    style Engine fill:#0f172a,stroke:#6366f1,stroke-width:1.5px,color:#c7d2fe
+    style External fill:#0f172a,stroke:#f59e0b,stroke-width:1.5px,color:#fcd34d
+    style Storage fill:#0f172a,stroke:#10b981,stroke-width:1.5px,color:#6ee7b7
 ```
 
 ---

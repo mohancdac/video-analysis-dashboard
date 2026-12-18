@@ -219,7 +219,7 @@ async def periodic_seed_sync_worker():
 
 
 def start_similarity_check(task_id: int):
-    """After a crawl: tell the similarity check service (similarity-check/service) to score it, in a
+    """After a crawl: tell the similarity check (similarity_check/) to score it, in a
     background thread (never blocks or fails the crawl/video pipeline). Result: GET /tasks/{id}/similarity."""
     def job():
         try:

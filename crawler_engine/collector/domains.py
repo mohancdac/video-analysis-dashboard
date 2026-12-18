@@ -1,6 +1,6 @@
 """
 Website identity rules shared by the crawler (endpoints_capture.py) and the similarity check
-(similarity-check/service): which registrable domain a host belongs to, and which domains are vendors.
+(similarity_check/): which registrable domain a host belongs to, and which domains are vendors.
 One copy here, so the dashboard and the similarity check always agree on what "the same website" is.
 """
 import re

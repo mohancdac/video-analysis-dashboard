@@ -1,27 +1,31 @@
 """
-The dashboard's only way to reach the similarity check (similarity-check/service, its own process).
+The dashboard's only way to reach the similarity check (similarity_check/, in this same process).
 Every call raises on failure; callers already treat a failure as "similarity unavailable" and carry on,
 so the crawl, the video pipeline, the reports and the OG-PRATS callback never depend on it.
 """
-import os
-
-import requests
-
-SIMILARITY_URL = os.environ.get("SIMILARITY_URL", "http://127.0.0.1:8020").rstrip("/")
 
 
 def crawl_finished(task_id: int):
-    """Tell the similarity check this task's crawl is done (it scores it in the background)."""
-    requests.post(f"{SIMILARITY_URL}/api/v1/tasks/{task_id}/crawl-finished", timeout=5).raise_for_status()
+    """This task's crawl is done: score it. api.py already calls this in a background thread."""
+    from similarity_check import pipeline
+    pipeline.on_crawl_finished(task_id)
 
 
 def task_report(task_id: int, max_values: int = 50) -> dict:
-    r = requests.get(f"{SIMILARITY_URL}/api/v1/tasks/{task_id}/report", params={"max_values": max_values}, timeout=60)
-    r.raise_for_status()
-    return r.json()
+    from similarity_check import pipeline
+    return pipeline.task_report(task_id, max_values)
 
 
 def site_kinds(domain: str) -> list:
-    r = requests.get(f"{SIMILARITY_URL}/api/v1/sites/{domain}/kinds", timeout=10)
-    r.raise_for_status()
-    return r.json()
+    """Which kinds of parameters (wallet, upi, cashier_host, ...) were found for this website."""
+    from similarity_check.models import SessionLocal, Site, SiteValue, Value
+    s = SessionLocal()
+    try:
+        site = s.query(Site).filter(Site.domain == domain).first()
+        if not site:
+            return []
+        rows = s.query(Value.kind).join(SiteValue, SiteValue.value_id == Value.id) \
+            .filter(SiteValue.site_id == site.id).distinct()
+        return sorted(k for (k,) in rows)
+    finally:
+        s.close()
